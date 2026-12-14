@@ -7,7 +7,7 @@ export const PRODUCTS: ProductConfig[] = [
   { code: 'UA0078' }, // 鑫動100
   { code: 'UA0053', complete: true }, // 好利成彰
   { code: 'UA0081', complete: true }, // 華利滿載
-  { code: 'UA0080' }, // 2026-12-14 比爾要求加入；系列名稱由保單全名自動產生
+  { code: 'UA0080', complete: true }, // 金色榮耀
 ];
 
 /** 與比爾範例一致的簡稱。 */

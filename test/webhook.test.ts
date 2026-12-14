@@ -9,7 +9,7 @@ import { handlePostback, handleText, welcome, type BotData, type UserStore } fro
 import { verifySignature } from '../src/webhook/signature.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
-const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
+const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
 // 經過 JSON 來回，模擬從 Firestore 讀出
 const catalog = catalogFromJSON(JSON.parse(JSON.stringify(catalogToJSON(buildCatalog(PRODUCTS, pages)))));
 const navs: Record<string, NavPoint> = Object.fromEntries(
@@ -94,6 +94,21 @@ describe('complete series', () => {
     expect(list[0].text).toContain('《好利成彰》整個系列');
     await handlePostback('unseries:好利成彰', 'U1', data, users);
     expect(users.db.U1.series).toEqual([]);
+  });
+
+  it('tags funds that belong to several series', async () => {
+    expect(catalog.funds.get('DMA094')!.allSeries).toEqual(['好利成彰', '金色榮耀']);
+    const r = await handleText('訂閱 ESG永續', 'U1', data, memUsers());
+    expect(r[0].text).toContain('(DMA094/095)《好利成彰》《金色榮耀》');
+  });
+
+  it('lists a shared fund inside every subscribed series', async () => {
+    const users = memUsers();
+    await handleText('訂閱 好利成彰', 'U1', data, users);
+    await handleText('訂閱 金色榮耀', 'U1', data, users);
+    const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t.match(/DMA094\/095/g)).toHaveLength(2);
+    expect(t.indexOf('《金色榮耀》')).toBeGreaterThan(t.indexOf('《好利成彰》'));
   });
 
   it('reads the legacy catalog format', () => {

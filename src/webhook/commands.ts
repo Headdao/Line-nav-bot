@@ -1,6 +1,6 @@
 import { FEATURED_CODES, NAME_OVERRIDES, QUERY_URL } from '../config.js';
 import { defaultShortName } from '../core/naming.js';
-import { buildSubscriptionLines, formatCodes, formatReport, siblings, type Catalog, type Subscription } from '../core/report.js';
+import { buildSubscriptionLines, formatCodes, formatReport, seriesTags, siblings, type Catalog, type Subscription } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { publicNavUrl } from '../scraper/fetch.js';
 
@@ -30,7 +30,7 @@ export const HELP = [
   'DMA118：直接查一檔淨值',
   '訂閱 DMA118：用代號訂閱',
   '訂閱 豐收：用名稱或投信搜尋後訂閱',
-  '訂閱 好利成彰：訂閱整個系列（好利成彰、華利滿載）',
+  '訂閱 好利成彰：訂閱整個系列（好利成彰、華利滿載、金色榮耀）',
   '取消訂閱 DMA118：取消訂閱',
   '我的標的：查看與移除已訂閱標的',
   '連結 DMA118：取得該檔官網頁面',
@@ -50,6 +50,10 @@ function displayName(data: BotData, code: string): string {
   const f = data.catalog.funds.get(code)!;
   return NAME_OVERRIDES[code] ?? defaultShortName(f);
 }
+
+/** 清單中的一行：名稱(代號)《所屬系列…》 */
+const fundItem = (data: BotData, code: string) =>
+  `${displayName(data, code)}(${formatCodes(siblings(data.catalog, code))})${seriesTags(data.catalog, code)}`;
 
 function report(data: BotData, sub: Subscription): OutMessage[] {
   return formatReport(buildSubscriptionLines(data.catalog, data.navs, sub, opts), opts).map((t) => text(t));
@@ -82,7 +86,7 @@ async function subscribe(data: BotData, users: UserStore, userId: string, codes:
   const add = known.flatMap((c) => siblings(data.catalog, c));
   const cur = await users.getSubs(userId);
   await users.setSubs(userId, { ...cur, codes: [...new Set([...cur.codes, ...add])].sort() });
-  const names = [...new Set(known.map((c) => `${displayName(data, c)}(${formatCodes(siblings(data.catalog, c))})`))];
+  const names = [...new Set(known.map((c) => fundItem(data, c)))];
   return [text(`✅ 已訂閱：\n${names.join('\n')}${unknown.length ? `\n找不到：${unknown.join('、')}` : ''}\n\n輸入「淨值」即可查看。`)];
 }
 
@@ -124,7 +128,7 @@ async function myFunds(data: BotData, users: UserStore, userId: string): Promise
   const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
   const lines = [
     ...sub.series.map((s) => `• 《${s}》整個系列`),
-    ...heads.map((h) => `• ${displayName(data, h)}(${formatCodes(siblings(data.catalog, h))})`),
+    ...heads.map((h) => `• ${fundItem(data, h)}`),
   ];
   const buttons = [
     ...sub.series.map((s) => ({ label: label(`移除 ${s}`), data: `unseries:${s}`, displayText: `取消訂閱 ${s}` })),
@@ -163,7 +167,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
     if (!hits.length) return [text(`找不到含「${m[1].trim()}」的標的，換個關鍵字試試，例如投信名稱「中信」。`)];
     if (hits.length > MAX_RESULTS)
       return [text(`「${m[1].trim()}」符合 ${hits.length} 檔，請再縮小關鍵字（例如加上投信名稱）。`)];
-    const lines = hits.map((h) => `• ${displayName(data, h)}(${formatCodes(siblings(data.catalog, h))})`);
+    const lines = hits.map((h) => `• ${fundItem(data, h)}`);
     return [
       text(`🔍 找到 ${hits.length} 檔，點下方按鈕加入：\n${lines.join('\n')}`, hits.map((h) => ({
         label: label(`加入 ${displayName(data, h)}`),

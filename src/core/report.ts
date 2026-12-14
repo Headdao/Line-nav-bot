@@ -13,7 +13,13 @@ export interface ReportOptions {
   footer?: string;
 }
 
-export type CatalogEntry = FundInfo & { seriesName: string; emoji: string; seriesOrder: number };
+export type CatalogEntry = FundInfo & {
+  seriesName: string;
+  emoji: string;
+  seriesOrder: number;
+  /** 這個標的出現的所有系列（依保單順序），例如 [好利成彰, 金色榮耀] */
+  allSeries: string[];
+};
 
 export interface SeriesInfo {
   name: string;
@@ -38,10 +44,15 @@ export interface Subscription {
 
 export const catalogToJSON = (c: Catalog) => ({ funds: Object.fromEntries(c.funds), series: c.series });
 export function catalogFromJSON(o: any): Catalog {
-  // 舊格式：直接是 代號 → 標的
-  if (o && !o.funds) return { funds: new Map(Object.entries(o)), series: [] };
-  return { funds: new Map(Object.entries(o?.funds ?? {})), series: o?.series ?? [] };
+  // 舊格式：直接是 代號 → 標的；舊資料沒有 allSeries
+  const raw: Record<string, CatalogEntry> = o && !o.funds ? o : (o?.funds ?? {});
+  const funds = new Map(Object.entries(raw).map(([k, f]) => [k, { ...f, allSeries: f.allSeries ?? [f.seriesName] }]));
+  return { funds, series: o?.series ?? [] };
 }
+
+/** 系列標籤，例如「《好利成彰》《金色榮耀》」 */
+export const seriesTags = (catalog: Catalog, code: string) =>
+  (catalog.funds.get(code)?.allSeries ?? []).map((s) => `《${s}》`).join('');
 
 /** 把一個系列的標的暫時歸到該系列，用來產生完整系列區塊。 */
 function withSeries(catalog: Catalog, s: SeriesInfo): Catalog {
@@ -87,7 +98,8 @@ export function buildCatalog(products: ProductConfig[], pages: ProductPage[]): C
       const page = pages.find((p) => p.code.toUpperCase() === products[s.order].code.toUpperCase())!;
       for (const raw of page.funds) {
         if (funds.has(raw.code)) continue;
-        funds.set(raw.code, { ...parseFundName(raw), seriesName: s.name, emoji: s.emoji, seriesOrder: s.order });
+        const allSeries = series.filter((x) => x.codes.includes(raw.code)).map((x) => x.name);
+        funds.set(raw.code, { ...parseFundName(raw), seriesName: s.name, emoji: s.emoji, seriesOrder: s.order, allSeries });
       }
     }
   }
