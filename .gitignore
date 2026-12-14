@@ -1,0 +1,8 @@
+node_modules/
+dist/
+lib/
+.env*
+*.local
+*service-account*.json
+.firebase/
+*.log
