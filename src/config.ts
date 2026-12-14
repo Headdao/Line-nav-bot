@@ -5,6 +5,8 @@ export const PRODUCTS: ProductConfig[] = [
   { code: 'UA0054', emoji: '🔸' }, // 豐收富利
   { code: 'UA0093', emoji: '📈' }, // 價值大師
   { code: 'UA0078' }, // 鑫動100
+  { code: 'UA0053', complete: true }, // 好利成彰
+  { code: 'UA0081', complete: true }, // 華利滿載
 ];
 
 /** 與比爾範例一致的簡稱。 */

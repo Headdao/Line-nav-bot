@@ -6,6 +6,8 @@ export interface ProductConfig {
   seriesName?: string;
   /** 系列行首符號，預設 🔸 */
   emoji?: string;
+  /** 完整列出：與其他保單重疊的標的也列在此系列，且可整個系列訂閱 */
+  complete?: boolean;
 }
 
 /** 保單頁上的一個 DMA 帳戶（原始資料）。 */

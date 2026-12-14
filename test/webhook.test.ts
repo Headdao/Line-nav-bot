@@ -2,14 +2,14 @@ import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PRODUCTS } from '../src/config.js';
-import { buildCatalog, catalogFromJSON, catalogToJSON } from '../src/core/report.js';
+import { buildCatalog, catalogFromJSON, catalogToJSON, type Subscription } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 import { handlePostback, handleText, welcome, type BotData, type UserStore } from '../src/webhook/commands.js';
 import { verifySignature } from '../src/webhook/signature.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
-const pages = ['UA0054', 'UA0093', 'UA0078'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
+const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
 // 經過 JSON 來回，模擬從 Firestore 讀出
 const catalog = catalogFromJSON(JSON.parse(JSON.stringify(catalogToJSON(buildCatalog(PRODUCTS, pages)))));
 const navs: Record<string, NavPoint> = Object.fromEntries(
@@ -17,9 +17,9 @@ const navs: Record<string, NavPoint> = Object.fromEntries(
 );
 const data: BotData = { catalog, navs };
 
-function memUsers(): UserStore & { db: Record<string, string[]> } {
-  const db: Record<string, string[]> = {};
-  return { db, getCodes: async (u) => db[u] ?? [], setCodes: async (u, c) => void (db[u] = c) };
+function memUsers(): UserStore & { db: Record<string, Subscription> } {
+  const db: Record<string, Subscription> = {};
+  return { db, getSubs: async (u) => db[u] ?? { codes: [], series: [] }, setSubs: async (u, sub) => void (db[u] = sub) };
 }
 
 describe('webhook commands', () => {
@@ -33,7 +33,7 @@ describe('webhook commands', () => {
     const users = memUsers();
     const r = await handleText('訂閱 dma118', 'U1', data, users);
     expect(r[0].text).toContain('中信-豐收富利3 AB雙核心(DMA118/119)');
-    expect(users.db.U1).toEqual(['DMA118', 'DMA119']);
+    expect(users.db.U1.codes).toEqual(['DMA118', 'DMA119']);
     const out = await handleText('淨值', 'U1', data, users);
     expect(out).toHaveLength(1);
     expect(out[0].text).toContain('(DMA118/119)：9.31');
@@ -57,7 +57,7 @@ describe('webhook commands', () => {
     const list = await handleText('我的標的', 'U1', data, users);
     expect(list[0].quickReply!.items[0].action.data).toBe('unsub:DMA128');
     await handlePostback('unsub:DMA128', 'U1', data, users);
-    expect(users.db.U1).toEqual([]);
+    expect(users.db.U1.codes).toEqual([]);
   });
 
   it('answers a direct code query and link request', async () => {
@@ -70,6 +70,35 @@ describe('webhook commands', () => {
   it('greets new friends and handles unknown input', async () => {
     expect(welcome(data)[0].text).toContain('歡迎');
     expect((await handleText('你好', 'U1', data, memUsers()))[0].text).toContain('指令說明');
+  });
+});
+
+describe('complete series', () => {
+  it('keeps primary series for overlapping funds', () => {
+    expect(catalog.funds.get('DMA115')!.seriesName).toBe('豐收富利');
+    expect(catalog.funds.get('DMA190')!.seriesName).toBe('好利成彰');
+    expect(catalog.series.find((s) => s.name === '好利成彰')!.codes).toContain('DMA115');
+  });
+
+  it('subscribes a whole series and lists overlaps inside it', async () => {
+    const users = memUsers();
+    expect((await handleText('訂閱 好利成彰', 'U1', data, users))[0].text).toContain('已訂閱整個《好利成彰》');
+    await handleText('訂閱 DMA118', 'U1', data, users);
+    await handleText('訂閱 DMA083', 'U1', data, users); // 已在好利成彰內，不重複
+    const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t).toContain('《好利成彰》');
+    expect(t.match(/DMA083/g)).toHaveLength(1);
+    expect(t.indexOf('DMA114/115')).toBeGreaterThan(t.indexOf('《好利成彰》'));
+    expect(t.indexOf('DMA118/119')).toBeLessThan(t.indexOf('《好利成彰》'));
+    const list = await handleText('我的標的', 'U1', data, users);
+    expect(list[0].text).toContain('《好利成彰》整個系列');
+    await handlePostback('unseries:好利成彰', 'U1', data, users);
+    expect(users.db.U1.series).toEqual([]);
+  });
+
+  it('reads the legacy catalog format', () => {
+    const legacy = catalogFromJSON(Object.fromEntries(buildCatalog([{ code: 'UA0093' }], [pages[1]]).funds));
+    expect(legacy.funds.has('DMA128')).toBe(true);
   });
 });
 

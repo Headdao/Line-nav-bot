@@ -1,6 +1,6 @@
 import { FEATURED_CODES, NAME_OVERRIDES, QUERY_URL } from '../config.js';
 import { defaultShortName } from '../core/naming.js';
-import { buildLines, formatCodes, formatReport, siblings, type Catalog } from '../core/report.js';
+import { buildSubscriptionLines, formatCodes, formatReport, siblings, type Catalog, type Subscription } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { publicNavUrl } from '../scraper/fetch.js';
 
@@ -10,8 +10,8 @@ export interface BotData {
 }
 
 export interface UserStore {
-  getCodes(userId: string): Promise<string[]>;
-  setCodes(userId: string, codes: string[]): Promise<void>;
+  getSubs(userId: string): Promise<Subscription>;
+  setSubs(userId: string, sub: Subscription): Promise<void>;
 }
 
 /** LINE 訊息物件（只用到文字＋快速回覆）。 */
@@ -30,6 +30,7 @@ export const HELP = [
   'DMA118：直接查一檔淨值',
   '訂閱 DMA118：用代號訂閱',
   '訂閱 豐收：用名稱或投信搜尋後訂閱',
+  '訂閱 好利成彰：訂閱整個系列（好利成彰、華利滿載）',
   '取消訂閱 DMA118：取消訂閱',
   '我的標的：查看與移除已訂閱標的',
   '連結 DMA118：取得該檔官網頁面',
@@ -50,9 +51,12 @@ function displayName(data: BotData, code: string): string {
   return NAME_OVERRIDES[code] ?? defaultShortName(f);
 }
 
-function report(data: BotData, codes: string[]): OutMessage[] {
-  return formatReport(buildLines(data.catalog, data.navs, codes, opts), opts).map((t) => text(t));
+function report(data: BotData, sub: Subscription): OutMessage[] {
+  return formatReport(buildSubscriptionLines(data.catalog, data.navs, sub, opts), opts).map((t) => text(t));
 }
+
+const completeSeries = (data: BotData, name: string) =>
+  data.catalog.series.find((s) => s.complete && s.name === name.trim().replace(/[《》]/g, ''));
 
 /** 正規化代號：dma118、DMA 118 → DMA118 */
 function parseCodes(s: string): string[] {
@@ -76,32 +80,43 @@ async function subscribe(data: BotData, users: UserStore, userId: string, codes:
   const unknown = codes.filter((c) => !data.catalog.funds.has(c));
   if (!known.length) return [text(`找不到 ${unknown.join('、')}，請確認代號。`)];
   const add = known.flatMap((c) => siblings(data.catalog, c));
-  const next = [...new Set([...(await users.getCodes(userId)), ...add])].sort();
-  await users.setCodes(userId, next);
+  const cur = await users.getSubs(userId);
+  await users.setSubs(userId, { ...cur, codes: [...new Set([...cur.codes, ...add])].sort() });
   const names = [...new Set(known.map((c) => `${displayName(data, c)}(${formatCodes(siblings(data.catalog, c))})`))];
   return [text(`✅ 已訂閱：\n${names.join('\n')}${unknown.length ? `\n找不到：${unknown.join('、')}` : ''}\n\n輸入「淨值」即可查看。`)];
 }
 
 async function unsubscribe(data: BotData, users: UserStore, userId: string, codes: string[]): Promise<OutMessage[]> {
   const remove = new Set(codes.flatMap((c) => (data.catalog.funds.has(c) ? siblings(data.catalog, c) : [c])));
-  const cur = await users.getCodes(userId);
-  const next = cur.filter((c) => !remove.has(c));
-  await users.setCodes(userId, next);
-  return [text(next.length === cur.length ? '你沒有訂閱這檔標的。' : `已取消訂閱 ${formatCodes([...remove])}。`)];
+  const cur = await users.getSubs(userId);
+  const next = cur.codes.filter((c) => !remove.has(c));
+  await users.setSubs(userId, { ...cur, codes: next });
+  return [text(next.length === cur.codes.length ? '你沒有訂閱這檔標的。' : `已取消訂閱 ${formatCodes([...remove])}。`)];
+}
+
+async function setSeries(users: UserStore, userId: string, name: string, on: boolean): Promise<OutMessage[]> {
+  const cur = await users.getSubs(userId);
+  const has = cur.series.includes(name);
+  if (on === has) return [text(on ? `你已經訂閱《${name}》了。` : `你沒有訂閱《${name}》。`)];
+  const series = on ? [...cur.series, name] : cur.series.filter((s) => s !== name);
+  await users.setSubs(userId, { ...cur, series });
+  return [text(on ? `✅ 已訂閱整個《${name}》系列。\n輸入「淨值」即可查看。` : `已取消訂閱《${name}》。`)];
 }
 
 async function myFunds(data: BotData, users: UserStore, userId: string): Promise<OutMessage[]> {
-  const codes = (await users.getCodes(userId)).filter((c) => data.catalog.funds.has(c));
-  if (!codes.length) return [text('你還沒有訂閱任何標的。\n輸入「訂閱 豐收」或「訂閱 DMA118」開始訂閱。')];
+  const sub = await users.getSubs(userId);
+  const codes = sub.codes.filter((c) => data.catalog.funds.has(c));
+  if (!codes.length && !sub.series.length) return [text('你還沒有訂閱任何標的。\n輸入「訂閱 豐收」或「訂閱 DMA118」開始訂閱。')];
   const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
-  const lines = heads.map((h) => `• ${displayName(data, h)}(${formatCodes(siblings(data.catalog, h))})`);
-  return [
-    text(`📋 你的標的（${heads.length} 檔）\n${lines.join('\n')}\n\n點下方按鈕可移除。`, heads.map((h) => ({
-      label: label(`移除 ${displayName(data, h)}`),
-      data: `unsub:${h}`,
-      displayText: `取消訂閱 ${h}`,
-    }))),
+  const lines = [
+    ...sub.series.map((s) => `• 《${s}》整個系列`),
+    ...heads.map((h) => `• ${displayName(data, h)}(${formatCodes(siblings(data.catalog, h))})`),
   ];
+  const buttons = [
+    ...sub.series.map((s) => ({ label: label(`移除 ${s}`), data: `unseries:${s}`, displayText: `取消訂閱 ${s}` })),
+    ...heads.map((h) => ({ label: label(`移除 ${displayName(data, h)}`), data: `unsub:${h}`, displayText: `取消訂閱 ${h}` })),
+  ];
+  return [text(`📋 你的訂閱（${lines.length} 項）\n${lines.join('\n')}\n\n點下方按鈕可移除。`, buttons)];
 }
 
 /** 處理一則文字訊息，回傳要回覆的訊息。 */
@@ -110,18 +125,23 @@ export async function handleText(input: string, userId: string, data: BotData, u
   if (!data.catalog.funds.size) return [text('淨值資料準備中，請稍後再試。')];
 
   if (msg === '淨值') {
-    const codes = (await users.getCodes(userId)).filter((c) => data.catalog.funds.has(c));
-    if (codes.length) return report(data, codes);
-    return [...report(data, FEATURED_CODES), text('以上是精選標的。想看自己的標的，輸入「訂閱 豐收」或「訂閱 DMA118」。')];
+    const sub = await users.getSubs(userId);
+    if (sub.codes.length || sub.series.length) return report(data, sub);
+    return [...report(data, { codes: FEATURED_CODES, series: [] }), text('以上是精選標的。想看自己的標的，輸入「訂閱 豐收」或「訂閱 DMA118」。')];
   }
   if (/^(說明|help|\?|？)$/i.test(msg)) return [text(HELP)];
   if (msg === '我的標的') return myFunds(data, users, userId);
 
   let m = msg.match(/^取消訂閱\s*(.+)$/);
-  if (m) return unsubscribe(data, users, userId, parseCodes(m[1]));
+  if (m) {
+    const s = completeSeries(data, m[1]);
+    return s ? setSeries(users, userId, s.name, false) : unsubscribe(data, users, userId, parseCodes(m[1]));
+  }
 
   m = msg.match(/^訂閱\s*(.+)$/);
   if (m) {
+    const s = completeSeries(data, m[1]);
+    if (s) return setSeries(users, userId, s.name, true);
     const codes = parseCodes(m[1]);
     if (codes.length) return subscribe(data, users, userId, codes);
     const hits = search(data, m[1]);
@@ -149,7 +169,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
   if (direct.length && /^[\sDMAdma\d,，、/]+$/.test(msg)) {
     const codes = direct.filter((c) => data.catalog.funds.has(c)).flatMap((c) => siblings(data.catalog, c));
     if (!codes.length) return [text(`找不到 ${direct.join('、')}，請確認代號。`)];
-    return report(data, codes);
+    return report(data, { codes, series: [] });
   }
 
   return [text(`看不懂這個指令 🙏\n\n${HELP}`)];
@@ -159,10 +179,11 @@ export async function handlePostback(postback: string, userId: string, data: Bot
   const [action, code] = postback.split(':');
   if (action === 'sub' && code) return subscribe(data, users, userId, [code]);
   if (action === 'unsub' && code) return unsubscribe(data, users, userId, [code]);
+  if (action === 'unseries' && code) return setSeries(users, userId, code, false);
   return [];
 }
 
 export function welcome(data: BotData): OutMessage[] {
   const intro = text(`歡迎加入法巴人壽淨值速報 💎\n每個交易日中午後更新淨值。\n\n${HELP}`);
-  return data.catalog.funds.size ? [intro, ...report(data, FEATURED_CODES)].slice(0, 5) : [intro];
+  return data.catalog.funds.size ? [intro, ...report(data, { codes: FEATURED_CODES, series: [] })].slice(0, 5) : [intro];
 }

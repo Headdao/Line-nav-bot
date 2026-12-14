@@ -23,7 +23,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
       return (runs[date] = cur ? { ...cur, status: 'running', lockedAt: now } : { attempts: 0, pushed: false, status: 'running', lockedAt: now });
     },
     saveRun: async (d, s) => void (runs[d] = { ...s }),
-    getUserCodes: async () => undefined,
+    getUserSubs: async () => undefined,
   };
   return { store, runs, snap: () => snapshot };
 }
@@ -37,7 +37,7 @@ function fakeLine(used = 0) {
 // 2026/12/14（一）台北時間
 const at = (hhmm: string) => new Date(`2026-12-14T${hhmm}:00+08:00`);
 const allCodes = async () => {
-  const pages = await Promise.all(['UA0054', 'UA0093', 'UA0078'].map(fetchProduct));
+  const pages = await Promise.all(['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081'].map(fetchProduct));
   return [...new Set(pages.flatMap((p) => p.funds.map((f) => f.code)))];
 };
 const navsFor = (codes: string[], date: string) => ({

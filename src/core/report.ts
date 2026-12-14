@@ -15,15 +15,43 @@ export interface ReportOptions {
 
 export type CatalogEntry = FundInfo & { seriesName: string; emoji: string; seriesOrder: number };
 
-export interface Catalog {
-  /** 代號 → 標的資訊與所屬系列 */
-  funds: Map<string, CatalogEntry>;
+export interface SeriesInfo {
+  name: string;
+  emoji: string;
+  order: number;
+  /** 完整列出：重疊的標的也列在這個系列，可整個系列訂閱 */
+  complete: boolean;
+  codes: string[];
 }
 
-export const catalogToJSON = (c: Catalog): Record<string, CatalogEntry> => Object.fromEntries(c.funds);
-export const catalogFromJSON = (o: Record<string, CatalogEntry> | undefined): Catalog => ({
-  funds: new Map(Object.entries(o ?? {})),
-});
+export interface Catalog {
+  /** 代號 → 標的資訊與主要所屬系列 */
+  funds: Map<string, CatalogEntry>;
+  series: SeriesInfo[];
+}
+
+export interface Subscription {
+  codes: string[];
+  /** 訂閱的完整系列名稱 */
+  series: string[];
+}
+
+export const catalogToJSON = (c: Catalog) => ({ funds: Object.fromEntries(c.funds), series: c.series });
+export function catalogFromJSON(o: any): Catalog {
+  // 舊格式：直接是 代號 → 標的
+  if (o && !o.funds) return { funds: new Map(Object.entries(o)), series: [] };
+  return { funds: new Map(Object.entries(o?.funds ?? {})), series: o?.series ?? [] };
+}
+
+/** 把一個系列的標的暫時歸到該系列，用來產生完整系列區塊。 */
+function withSeries(catalog: Catalog, s: SeriesInfo): Catalog {
+  const funds = new Map(catalog.funds);
+  for (const c of s.codes) {
+    const f = funds.get(c);
+    if (f) funds.set(c, { ...f, seriesName: s.name, emoji: s.emoji, seriesOrder: s.order });
+  }
+  return { funds, series: catalog.series };
+}
 
 /** 與某代號同一組（只差撥回方式）的全部代號，例如 DMA118 → [DMA118, DMA119]。 */
 export function siblings(catalog: Catalog, code: string): string[] {
@@ -37,21 +65,59 @@ export function siblings(catalog: Catalog, code: string): string[] {
 }
 
 /**
- * 依保單順序建立標的目錄。同一標的出現在多張保單時，只歸在順序最前的系列。
+ * 依保單順序建立標的目錄。同一標的出現在多張保單時，主要系列為順序最前的「非完整列出」保單；
+ * 只出現在完整列出保單的標的，主要系列就是該保單。
  */
 export function buildCatalog(products: ProductConfig[], pages: ProductPage[]): Catalog {
   const funds: Catalog['funds'] = new Map();
+  const series: SeriesInfo[] = [];
   products.forEach((cfg, order) => {
     const page = pages.find((p) => p.code.toUpperCase() === cfg.code.toUpperCase());
     if (!page) return;
-    const seriesName = cfg.seriesName ?? seriesNameFromTitle(page.title);
-    const emoji = cfg.emoji ?? DEFAULT_EMOJI;
-    for (const raw of page.funds) {
-      if (funds.has(raw.code)) continue;
-      funds.set(raw.code, { ...parseFundName(raw), seriesName, emoji, seriesOrder: order });
-    }
+    series.push({
+      name: cfg.seriesName ?? seriesNameFromTitle(page.title),
+      emoji: cfg.emoji ?? DEFAULT_EMOJI,
+      order,
+      complete: !!cfg.complete,
+      codes: page.funds.map((f) => f.code),
+    });
   });
-  return { funds };
+  for (const pass of [false, true]) {
+    for (const s of series.filter((x) => x.complete === pass)) {
+      const page = pages.find((p) => p.code.toUpperCase() === products[s.order].code.toUpperCase())!;
+      for (const raw of page.funds) {
+        if (funds.has(raw.code)) continue;
+        funds.set(raw.code, { ...parseFundName(raw), seriesName: s.name, emoji: s.emoji, seriesOrder: s.order });
+      }
+    }
+  }
+  return { funds, series };
+}
+
+/**
+ * 依訂閱產生速報行：完整系列以整個區塊列出，單檔訂閱列在主要系列；
+ * 已被訂閱系列涵蓋的單檔不重複列，停售區塊依代號去重。
+ */
+export function buildSubscriptionLines(
+  catalog: Catalog,
+  navs: Record<string, NavPoint | undefined>,
+  sub: Subscription,
+  opts: ReportOptions = {},
+): ReportLine[] {
+  const subSeries = catalog.series.filter((s) => s.complete && sub.series.includes(s.name));
+  const covered = new Set(subSeries.flatMap((s) => s.codes));
+  const lines = buildLines(catalog, navs, sub.codes.filter((c) => !covered.has(c)), opts);
+  for (const s of subSeries) lines.push(...buildLines(withSeries(catalog, s), navs, s.codes, opts));
+  const seenClosed = new Set<string>();
+  return lines
+    .sort((a, b) => a.seriesOrder - b.seriesOrder || a.codes[0].localeCompare(b.codes[0]))
+    .filter((l) => {
+      if (!l.closed) return true;
+      const k = l.codes.join(',');
+      if (seenClosed.has(k)) return false;
+      seenClosed.add(k);
+      return true;
+    });
 }
 
 /** 代號串：DMA118/119 */

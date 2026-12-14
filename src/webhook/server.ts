@@ -5,7 +5,7 @@
  */
 import { createServer } from 'node:http';
 import { Firestore } from '@google-cloud/firestore';
-import { catalogFromJSON, type CatalogEntry } from '../core/report.js';
+import { catalogFromJSON } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { verifySignature } from './signature.js';
 import { handlePostback, handleText, welcome, type BotData, type OutMessage, type UserStore } from './commands.js';
@@ -20,7 +20,7 @@ async function loadData(): Promise<BotData> {
   if (cache && Date.now() - cache.at < 60_000) return cache.data;
   const s = await db.doc('snapshots/latest').get();
   const data: BotData = {
-    catalog: catalogFromJSON(s.get('catalog') as Record<string, CatalogEntry> | undefined),
+    catalog: catalogFromJSON(s.get('catalog')),
     navs: (s.get('funds') as Record<string, NavPoint> | undefined) ?? {},
   };
   cache = { at: Date.now(), data };
@@ -28,11 +28,12 @@ async function loadData(): Promise<BotData> {
 }
 
 const users: UserStore = {
-  async getCodes(userId) {
-    return ((await db.doc(`users/${userId}`).get()).get('codes') as string[] | undefined) ?? [];
+  async getSubs(userId) {
+    const s = await db.doc(`users/${userId}`).get();
+    return { codes: (s.get('codes') as string[] | undefined) ?? [], series: (s.get('series') as string[] | undefined) ?? [] };
   },
-  async setCodes(userId, codes) {
-    await db.doc(`users/${userId}`).set({ codes, updatedAt: new Date().toISOString() }, { merge: true });
+  async setSubs(userId, sub) {
+    await db.doc(`users/${userId}`).set({ ...sub, updatedAt: new Date().toISOString() }, { merge: true });
   },
 };
 

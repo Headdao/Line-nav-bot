@@ -32,10 +32,11 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
     async saveRun(date, state) {
       await db.doc(`runs/${date}`).set(state);
     },
-    async getUserCodes(userId) {
+    async getUserSubs(userId) {
       const s = await db.doc(`users/${userId}`).get();
-      const codes = s.get('codes') as string[] | undefined;
-      return codes?.length ? codes : undefined;
+      const codes = (s.get('codes') as string[] | undefined) ?? [];
+      const series = (s.get('series') as string[] | undefined) ?? [];
+      return codes.length || series.length ? { codes, series } : undefined;
     },
   };
 }

@@ -1,6 +1,6 @@
 import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS, QUERY_URL } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
-import { buildCatalog, buildLines, catalogToJSON, formatReport } from '../core/report.js';
+import { buildCatalog, buildSubscriptionLines, catalogToJSON, formatReport, type Subscription } from '../core/report.js';
 import type { NavPoint, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
 
@@ -20,7 +20,8 @@ export interface Store {
   /** 取得當日執行鎖；已完成或他人正在執行時回傳 null */
   lockRun(date: string, nowMs: number): Promise<RunState | null>;
   saveRun(date: string, state: RunState): Promise<void>;
-  getUserCodes(userId: string): Promise<string[] | undefined>;
+  /** 使用者訂閱；沒有任何訂閱時回傳 undefined */
+  getUserSubs(userId: string): Promise<Subscription | undefined>;
 }
 
 export interface JobDeps {
@@ -82,9 +83,9 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   const isLast = deps.force ? false : minutes >= WINDOW_END;
 
   if (!run.pushed && advanced / codes.length >= ratioNeeded) {
-    const adminCodes = (deps.adminUserId && (await deps.store.getUserCodes(deps.adminUserId))) || FEATURED_CODES;
+    const sub = (deps.adminUserId && (await deps.store.getUserSubs(deps.adminUserId))) || { codes: FEATURED_CODES, series: [] };
     const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
-    const texts = formatReport(buildLines(catalog, snapshot, adminCodes, opts), opts);
+    const texts = formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts);
     if (await sendToAdmin(deps, texts, log)) {
       run.pushed = true;
       pushed = 'report';
