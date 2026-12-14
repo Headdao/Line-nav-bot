@@ -1,18 +1,22 @@
 /**
  * LINE webhook（Cloud Run service）。輕量：不含爬蟲，只讀 Firestore。
  *
- * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、PORT
+ * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、ADMIN_USER_ID、PORT
  */
 import { createServer } from 'node:http';
 import { Firestore } from '@google-cloud/firestore';
 import { catalogFromJSON } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
+import { classifyPostback, classifyText, parseStatsCommand, type Command } from '../core/stats.js';
 import { verifySignature } from './signature.js';
+import { statsStore } from './stats-store.js';
 import { handlePostback, handleText, welcome, type BotData, type OutMessage, type UserStore } from './commands.js';
 
 const secret = process.env.LINE_CHANNEL_SECRET ?? '';
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '';
+const adminUserId = process.env.ADMIN_USER_ID ?? '';
 const db = new Firestore({ ignoreUndefinedProperties: true });
+const stats = statsStore(db, token);
 
 // 快照快取 60 秒，避免每則訊息都讀 Firestore
 let cache: { at: number; data: BotData } | undefined;
@@ -53,13 +57,32 @@ async function reply(replyToken: string, messages: OutMessage[]) {
 
 async function handleEvent(ev: any) {
   const userId: string | undefined = ev.source?.userId;
+  if (ev.type === 'unfollow') return stats.recordFollow(false);
   if (!userId || !ev.replyToken) return;
   const data = await loadData();
   let out: OutMessage[] = [];
-  if (ev.type === 'follow') out = welcome(data);
-  else if (ev.type === 'message' && ev.message?.type === 'text') out = await handleText(ev.message.text, userId, data, users);
-  else if (ev.type === 'postback') out = await handlePostback(ev.postback?.data ?? '', userId, data, users);
+  let cmd: Command | undefined;
+  if (ev.type === 'follow') {
+    out = welcome(data);
+  } else if (ev.type === 'message' && ev.message?.type === 'text') {
+    const msg: string = ev.message.text;
+    const days = parseStatsCommand(msg);
+    // 「統計」只回覆給管理者；其他人照一般指令處理
+    if (days && adminUserId && userId === adminUserId) {
+      out = [{ type: 'text', text: (await stats.report(days, data, adminUserId)).slice(0, 5000) }];
+    } else {
+      out = await handleText(msg, userId, data, users);
+      cmd = classifyText(msg) ?? 'other';
+    }
+  } else if (ev.type === 'postback') {
+    const pb: string = ev.postback?.data ?? '';
+    out = await handlePostback(pb, userId, data, users);
+    cmd = classifyPostback(pb);
+  }
   await reply(ev.replyToken, out);
+  // 先回覆再記錄，統計不拖慢回應
+  if (ev.type === 'follow') await stats.recordFollow(true);
+  if (cmd) await stats.record(userId, cmd);
 }
 
 createServer(async (req, res) => {
