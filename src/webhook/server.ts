@@ -1,0 +1,80 @@
+/**
+ * LINE webhook（Cloud Run service）。輕量：不含爬蟲，只讀 Firestore。
+ *
+ * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、PORT
+ */
+import { createServer } from 'node:http';
+import { Firestore } from '@google-cloud/firestore';
+import { catalogFromJSON } from '../core/report.js';
+import type { NavPoint } from '../core/types.js';
+import { verifySignature } from './signature.js';
+import { handlePostback, handleText, welcome, type BotData, type OutMessage, type UserStore } from './commands.js';
+
+const secret = process.env.LINE_CHANNEL_SECRET ?? '';
+const token = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '';
+const db = new Firestore({ ignoreUndefinedProperties: true });
+
+// 快照快取 60 秒，避免每則訊息都讀 Firestore
+let cache: { at: number; data: BotData } | undefined;
+async function loadData(): Promise<BotData> {
+  if (cache && Date.now() - cache.at < 60_000) return cache.data;
+  const s = await db.doc('snapshots/latest').get();
+  const data: BotData = {
+    catalog: catalogFromJSON(s.get('catalog')),
+    navs: (s.get('funds') as Record<string, NavPoint> | undefined) ?? {},
+  };
+  cache = { at: Date.now(), data };
+  return data;
+}
+
+const users: UserStore = {
+  async getSubs(userId) {
+    const s = await db.doc(`users/${userId}`).get();
+    return { codes: (s.get('codes') as string[] | undefined) ?? [], series: (s.get('series') as string[] | undefined) ?? [] };
+  },
+  async setSubs(userId, sub) {
+    await db.doc(`users/${userId}`).set({ ...sub, updatedAt: new Date().toISOString() }, { merge: true });
+  },
+};
+
+async function reply(replyToken: string, messages: OutMessage[]) {
+  if (!messages.length) return;
+  const res = await fetch('https://api.line.me/v2/bot/message/reply', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ replyToken, messages: messages.slice(0, 5) }),
+  });
+  if (!res.ok) console.error('reply failed', res.status, await res.text());
+}
+
+async function handleEvent(ev: any) {
+  const userId: string | undefined = ev.source?.userId;
+  if (!userId || !ev.replyToken) return;
+  const data = await loadData();
+  let out: OutMessage[] = [];
+  if (ev.type === 'follow') out = welcome(data);
+  else if (ev.type === 'message' && ev.message?.type === 'text') out = await handleText(ev.message.text, userId, data, users);
+  else if (ev.type === 'postback') out = await handlePostback(ev.postback?.data ?? '', userId, data, users);
+  await reply(ev.replyToken, out);
+}
+
+createServer(async (req, res) => {
+  if (req.method !== 'POST') {
+    res.writeHead(200).end('ok');
+    return;
+  }
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  const body = Buffer.concat(chunks).toString('utf8');
+  if (!verifySignature(body, req.headers['x-line-signature'] as string | undefined, secret)) {
+    res.writeHead(401).end();
+    return;
+  }
+  const events = (JSON.parse(body).events ?? []) as any[];
+  try {
+    await Promise.all(events.map(handleEvent));
+  } catch (e) {
+    console.error(e);
+  }
+  res.writeHead(200).end();
+}).listen(Number(process.env.PORT ?? 8080));

@@ -1,0 +1,192 @@
+import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS, QUERY_URL } from '../config.js';
+import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
+import { diffCatalog, formatUnlisted, scanUnlisted } from '../core/changes.js';
+import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, type Subscription } from '../core/report.js';
+import type { NavPoint, ProductPage } from '../core/types.js';
+import type { LineClient } from '../line/client.js';
+
+export interface RunState {
+  status: 'running' | 'pending' | 'done' | 'failed';
+  /** 當日第一次執行時，各標的在快照中的淨值日期；日期比它新才算「已更新」 */
+  baseline?: Record<string, string>;
+  attempts: number;
+  pushed: boolean;
+  lockedAt: number;
+}
+
+/** 跟著快照一起保存的狀態。 */
+export interface SnapshotMeta {
+  catalog?: unknown;
+  /** 尚未送達管理者的通知（新增／下架／掃描結果） */
+  pendingNotices?: string[];
+  /** 每週掃描已回報過的清單外 DMA，避免重複通知 */
+  reportedUnlisted?: string[];
+  /** 上次全站掃描日期 YYYY-MM-DD */
+  lastScanDate?: string;
+}
+
+export interface Store {
+  getSnapshot(): Promise<Record<string, NavPoint>>;
+  getMeta(): Promise<SnapshotMeta>;
+  saveSnapshot(funds: Record<string, NavPoint>, meta: Record<string, unknown>): Promise<void>;
+  archive(date: string, funds: Record<string, NavPoint>): Promise<void>;
+  /** 取得當日執行鎖；已完成或他人正在執行時回傳 null */
+  lockRun(date: string, nowMs: number): Promise<RunState | null>;
+  saveRun(date: string, state: RunState): Promise<void>;
+  /** 使用者訂閱；沒有任何訂閱時回傳 undefined */
+  getUserSubs(userId: string): Promise<Subscription | undefined>;
+}
+
+export interface JobDeps {
+  store: Store;
+  fetchProduct(code: string): Promise<ProductPage>;
+  fetchNavs(codes: string[]): Promise<{ navs: Record<string, NavPoint>; failed: string[] }>;
+  line?: LineClient;
+  adminUserId?: string;
+  now?: Date;
+  /** 忽略交易日與時段檢查（手動實測用） */
+  force?: boolean;
+  /** 多少比例的標的淨值日期推進才算當日已更新 */
+  updatedRatio?: number;
+  monthlyPushLimit?: number;
+  /** 全站保單掃描間隔天數，0 表示不掃描 */
+  scanEveryDays?: number;
+  log?: (msg: string) => void;
+}
+
+export type JobResult =
+  | { outcome: 'skipped'; reason: string }
+  | {
+      outcome: 'ran';
+      status: RunState['status'];
+      advanced: number;
+      total: number;
+      failed: string[];
+      pushed: string | null;
+      /** 這次一併送出的通知 */
+      notices: string[];
+    };
+
+export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
+  const log = deps.log ?? console.log;
+  const ratioNeeded = deps.updatedRatio ?? 0.8;
+  const now = deps.now ?? new Date();
+  const { date, minutes, weekday } = taipeiNow(now);
+
+  if (!deps.force) {
+    if (!isTradingDay(date, weekday)) return { outcome: 'skipped', reason: `${date} 非交易日` };
+    if (minutes < WINDOW_START || minutes > WINDOW_END + 10) return { outcome: 'skipped', reason: '不在 12:15–13:30 抓取時段' };
+  }
+
+  // 手動實測不鎖、不記錄當日狀態，可重複執行
+  const run = deps.force
+    ? ({ status: 'running', attempts: 0, pushed: false, lockedAt: now.getTime() } as RunState)
+    : await deps.store.lockRun(date, now.getTime());
+  if (!run) return { outcome: 'skipped', reason: '今日已完成或另一個執行中' };
+
+  const pages = await Promise.all(PRODUCTS.map((p) => deps.fetchProduct(p.code)));
+  const empty = pages.filter((p) => p.funds.length === 0).map((p) => p.code);
+  // 保單頁讀不到任何標的多半是網站暫時異常，不能當成全部下架
+  if (empty.length) throw new Error(`保單頁沒有任何標的：${empty.join(', ')}`);
+  const catalog = buildCatalog(PRODUCTS, pages);
+  const codes = [...catalog.funds.keys()];
+  const [snapshot, meta] = await Promise.all([deps.store.getSnapshot(), deps.store.getMeta()]);
+
+  // 新增／下架偵測與每週全站掃描，結果累積到下一次成功推播
+  const notices = [...(meta.pendingNotices ?? []), ...diffCatalog(meta.catalog ? catalogFromJSON(meta.catalog) : undefined, catalog)];
+  let reportedUnlisted = meta.reportedUnlisted ?? [];
+  let lastScanDate = meta.lastScanDate;
+  const scanEvery = deps.scanEveryDays ?? 7;
+  if (scanEvery > 0 && !deps.force && daysBetween(lastScanDate, date) >= scanEvery) {
+    const found = (await scanUnlisted(deps.fetchProduct, PRODUCTS, catalog))
+      .map((p) => ({ ...p, newCodes: p.newCodes.filter((c) => !reportedUnlisted.includes(c)) }))
+      .filter((p) => p.newCodes.length);
+    notices.push(...formatUnlisted(found));
+    reportedUnlisted = [...new Set([...reportedUnlisted, ...found.flatMap((p) => p.newCodes)])].sort();
+    lastScanDate = date;
+    log(`全站掃描：清單外新發現 ${found.length} 張保單`);
+  }
+  let noticesSent = false;
+
+  run.baseline ??= Object.fromEntries(codes.map((c) => [c, snapshot[c]?.date ?? '']));
+  const baseline = run.baseline;
+  const isAdvanced = (c: string) => !!snapshot[c] && snapshot[c].date > (baseline[c] ?? '');
+
+  const pending = codes.filter((c) => !isAdvanced(c));
+  const { navs, failed } = await deps.fetchNavs(pending);
+  for (const [c, p] of Object.entries(navs)) {
+    if (!snapshot[c] || p.date >= snapshot[c].date) snapshot[c] = p;
+  }
+  run.attempts += 1;
+
+  const advanced = codes.filter(isAdvanced).length;
+  log(`[${date}] 第 ${run.attempts} 次：抓 ${pending.length} 檔，失敗 ${failed.length}，已更新 ${advanced}/${codes.length}`);
+
+  let pushed: string | null = null;
+  const isLast = deps.force ? false : minutes >= WINDOW_END;
+
+  if (!run.pushed && advanced / codes.length >= ratioNeeded) {
+    const sub = (deps.adminUserId && (await deps.store.getUserSubs(deps.adminUserId))) || { codes: FEATURED_CODES, series: [] };
+    const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
+    const texts = withNotices(formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts), notices);
+    if (await sendToAdmin(deps, texts, log)) {
+      run.pushed = true;
+      pushed = 'report';
+      noticesSent = true;
+    }
+  }
+
+  if (advanced === codes.length) run.status = 'done';
+  else if (isLast) {
+    if (!run.pushed) {
+      const msg = `⚠️法巴淨值 ${date} 抓取未完成\n已更新 ${advanced}/${codes.length} 檔，失敗 ${failed.length} 檔。\n好友查詢會先顯示最近一次成功的資料。`;
+      if (await sendToAdmin(deps, withNotices([msg], notices), log)) {
+        pushed = 'failure-notice';
+        noticesSent = true;
+      }
+    }
+    run.status = run.pushed ? 'done' : 'failed';
+  } else run.status = 'pending';
+
+  await deps.store.saveSnapshot(snapshot, {
+    updatedAt: now.toISOString(),
+    products: pages.map((p) => p.code),
+    catalog: catalogToJSON(catalog),
+    pendingNotices: noticesSent ? [] : notices,
+    reportedUnlisted,
+    lastScanDate,
+  });
+  await deps.store.archive(date, Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]])));
+  if (!deps.force) await deps.store.saveRun(date, run);
+
+  return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };
+}
+
+/** 通知放在最後一則；超過 5 則訊息時併入最後一則。 */
+function withNotices(texts: string[], notices: string[]): string[] {
+  if (!notices.length) return texts;
+  const note = notices.join('\n\n');
+  if (texts.length < LINE_MAX_MESSAGES) return [...texts, note];
+  return [...texts.slice(0, -1), `${texts.at(-1)}\n\n${note}`.slice(0, 5000)];
+}
+
+function daysBetween(from: string | undefined, to: string): number {
+  if (!from) return Infinity;
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+/** 推播給比爾；檢查每月額度（Firestore 外再核對 LINE 官方用量）。 */
+async function sendToAdmin(deps: JobDeps, texts: string[], log: (m: string) => void): Promise<boolean> {
+  if (!deps.line || !deps.adminUserId) {
+    log('未設定 LINE token 或管理者 User ID，略過推播。內容：\n' + texts.join('\n---\n'));
+    return false;
+  }
+  const limit = deps.monthlyPushLimit ?? 200;
+  const [used, quota] = await Promise.all([deps.line.quotaConsumption(), deps.line.quota()]);
+  if (used >= Math.min(limit, quota ?? Infinity)) {
+    log(`本月推播已用 ${used} 則，達上限，不推播。`);
+    return false;
+  }
+  await deps.line.push(deps.adminUserId, texts);
+  return true;
+}

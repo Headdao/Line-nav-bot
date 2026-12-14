@@ -1,0 +1,68 @@
+import iconv from 'iconv-lite';
+import type { NavPoint, ProductPage } from '../core/types.js';
+import { parseNavPage, parseProductPage } from './parse.js';
+
+export const BASE_URL = 'https://cardif.moneydj.com';
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+export const productUrl = (ua: string) => `${BASE_URL}/w/prodinfo/productlistinfo2.djhtm?a=${ua.toLowerCase()}`;
+export const navUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp02.djhtm?a=${dma}`;
+/** 給使用者看的完整頁面（含外框）。網址格式比照保單頁推得，尚待實測。 */
+export const publicNavUrl = (dma: string) => `${BASE_URL}/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}${dma}`;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 取得頁面並以 Big5 解碼；失敗時重試。 */
+export async function fetchBig5(url: string, retries = 2): Promise<string> {
+  let lastErr: unknown;
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA, Accept: 'text/html', 'Accept-Language': 'zh-TW,zh;q=0.9', Referer: `${BASE_URL}/main.asp` },
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+      return iconv.decode(Buffer.from(await res.arrayBuffer()), 'big5');
+    } catch (e) {
+      lastErr = e;
+      await sleep(1000 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
+export async function fetchProduct(ua: string): Promise<ProductPage> {
+  return parseProductPage(ua, await fetchBig5(productUrl(ua)));
+}
+
+export async function fetchNav(dma: string): Promise<NavPoint | undefined> {
+  return parseNavPage(await fetchBig5(navUrl(dma)))[0];
+}
+
+/**
+ * 以有限併發抓多檔淨值。回傳成功的結果與失敗的代號（供斷點補抓）。
+ */
+export async function fetchNavs(
+  codes: string[],
+  { concurrency = 4, delayMs = 200 } = {},
+): Promise<{ navs: Record<string, NavPoint>; failed: string[] }> {
+  const navs: Record<string, NavPoint> = {};
+  const failed: string[] = [];
+  const queue = [...codes];
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
+      for (let code = queue.shift(); code; code = queue.shift()) {
+        try {
+          const p = await fetchNav(code);
+          if (p) navs[code] = p;
+          else failed.push(code);
+        } catch {
+          failed.push(code);
+        }
+        await sleep(delayMs);
+      }
+    }),
+  );
+  return { navs, failed };
+}
