@@ -102,6 +102,25 @@ describe('complete series', () => {
   });
 });
 
+describe('delisted subscriptions', () => {
+  it('removes delisted codes and series and tells the user', async () => {
+    const users = memUsers();
+    users.db.U1 = { codes: ['DMA118', 'DMA119', 'DMA001'], series: ['好利成彰', '舊系列'] };
+    const out = await handleText('淨值', 'U1', data, users);
+    expect(out[0].text).toContain('《舊系列》、DMA001 已從官網下架');
+    expect(out[1].text).toContain('DMA118/119');
+    expect(users.db.U1).toEqual({ codes: ['DMA118', 'DMA119'], series: ['好利成彰'] });
+  });
+
+  it('shows the featured report when everything was delisted', async () => {
+    const users = memUsers();
+    users.db.U1 = { codes: ['DMA001'], series: [] };
+    const out = await handleText('淨值', 'U1', data, users);
+    expect(out[0].text).toContain('已從官網下架');
+    expect(out[1].text).toContain('《豐收富利》');
+  });
+});
+
 describe('signature', () => {
   it('accepts valid and rejects invalid signatures', () => {
     const body = '{"events":[]}';

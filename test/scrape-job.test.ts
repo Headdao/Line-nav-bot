@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { PRODUCTS } from '../src/config.js';
 import { isTradingDay, taipeiNow } from '../src/core/calendar.js';
+import { buildCatalog, catalogToJSON } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
-import { runScrapeJob, type RunState, type Store } from '../src/job/scrape-job.js';
+import { runScrapeJob, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 
@@ -11,10 +13,15 @@ const fetchProduct = async (c: string) => parseProductPage(c, fx(`${c.toLowerCas
 
 function memoryStore(initial: Record<string, NavPoint> = {}) {
   let snapshot = { ...initial };
+  let meta: SnapshotMeta = {};
   const runs: Record<string, RunState | undefined> = {};
   const store: Store = {
     getSnapshot: async () => ({ ...snapshot }),
-    saveSnapshot: async (f) => void (snapshot = { ...f }),
+    getMeta: async () => JSON.parse(JSON.stringify(meta)),
+    saveSnapshot: async (f, m) => {
+      snapshot = { ...f };
+      meta = JSON.parse(JSON.stringify(m));
+    },
     archive: async () => {},
     lockRun: async (date, now) => {
       const cur = runs[date];
@@ -25,7 +32,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     saveRun: async (d, s) => void (runs[d] = { ...s }),
     getUserSubs: async () => undefined,
   };
-  return { store, runs, snap: () => snapshot };
+  return { store, runs, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
 }
 
 function fakeLine(used = 0) {
@@ -37,7 +44,7 @@ function fakeLine(used = 0) {
 // 2026/12/14（一）台北時間
 const at = (hhmm: string) => new Date(`2026-12-14T${hhmm}:00+08:00`);
 const allCodes = async () => {
-  const pages = await Promise.all(['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081'].map(fetchProduct));
+  const pages = await Promise.all(PRODUCTS.map((p) => fetchProduct(p.code)));
   return [...new Set(pages.flatMap((p) => p.funds.map((f) => f.code)))];
 };
 const navsFor = (codes: string[], date: string) => ({
@@ -71,13 +78,13 @@ describe('scrape job', () => {
 
     // 12:15 只有一半更新 → 不推
     const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs.filter((c) => half.includes(c)), '2026/12/11'));
-    let r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {} });
+    let r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {}, scanEveryDays: 0 });
     expect(r).toMatchObject({ outcome: 'ran', status: 'pending', pushed: null });
     expect(fetchNavs.mock.calls[0][0]).toHaveLength(codes.length);
 
     // 12:30 全部更新 → 只抓剩下的、推一次、完成
     fetchNavs.mockImplementation(async (cs: string[]) => navsFor(cs, '2026/12/11'));
-    r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:30'), log: () => {} });
+    r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
     expect(fetchNavs.mock.calls[1][0]).toHaveLength(codes.length - half.length);
     expect(r).toMatchObject({ status: 'done', pushed: 'report' });
     expect(push).toHaveBeenCalledTimes(1);
@@ -93,7 +100,7 @@ describe('scrape job', () => {
     const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
     const { line, push } = fakeLine();
     const fetchNavs = vi.fn(async () => ({ navs: {}, failed: codes }));
-    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('13:30'), log: () => {} });
+    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('13:30'), log: () => {}, scanEveryDays: 0 });
     expect(r).toMatchObject({ status: 'failed', pushed: 'failure-notice' });
     expect(push.mock.calls[0][1][0]).toContain('抓取未完成');
   });
@@ -102,8 +109,65 @@ describe('scrape job', () => {
     const { store } = memoryStore();
     const { line, push } = fakeLine(200);
     const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
-    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {} });
+    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {}, scanEveryDays: 0 });
     expect(r).toMatchObject({ status: 'done', pushed: null });
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('reports added and removed funds with the next push, then clears them', async () => {
+    const codes = await allCodes();
+    const { store, meta, setMeta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    // 上次目錄：少了 DMA129，多了已下架的 DMA001
+    const pages = await Promise.all(PRODUCTS.map((p) => fetchProduct(p.code)));
+    const prev = buildCatalog(PRODUCTS, pages);
+    const old = prev.funds.get('DMA128')!;
+    prev.funds.delete('DMA129');
+    prev.funds.set('DMA001', { ...old, code: 'DMA001' });
+    setMeta({ catalog: catalogToJSON(prev) });
+
+    const { line, push } = fakeLine();
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {}, scanEveryDays: 0 });
+    expect(r).toMatchObject({ pushed: 'report' });
+    const sent = push.mock.calls[0][1];
+    expect(sent.at(-1)).toContain('🆕新增標的');
+    expect(sent.at(-1)).toContain('DMA129');
+    expect(sent.at(-1)).toContain('⚠️下架標的');
+    expect(sent.at(-1)).toContain('DMA001');
+    expect(meta().pendingNotices).toEqual([]);
+  });
+
+  it('keeps notices pending until a push succeeds', async () => {
+    const codes = await allCodes();
+    const { store, meta, setMeta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    setMeta({ pendingNotices: ['🆕新增標的\nDMA130 測試'] });
+    const fetchNavs = vi.fn(async () => ({ navs: {}, failed: [] as string[] }));
+    await runScrapeJob({ store, fetchProduct, fetchNavs, now: at('12:15'), log: () => {}, scanEveryDays: 0 });
+    expect(meta().pendingNotices).toEqual(['🆕新增標的\nDMA130 測試']);
+  });
+
+  it('refuses to treat an empty product page as delisting everything', async () => {
+    const { store } = memoryStore();
+    const emptyFirst = async (c: string) => (c === 'UA0054' ? { code: c, title: 'x', funds: [] } : fetchProduct(c));
+    await expect(
+      runScrapeJob({ store, fetchProduct: emptyFirst, fetchNavs: vi.fn(), now: at('12:15'), log: () => {}, scanEveryDays: 0 }),
+    ).rejects.toThrow('UA0054');
+  });
+
+  it('runs a weekly scan of unlisted products and reports each new code once', async () => {
+    const codes = await allCodes();
+    const { store, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const D1 = '（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）';
+    const withExtra = async (c: string) => {
+      if (c === 'UA0099')
+        return { code: c, title: '法商法國巴黎人壽新保單變額年金保險', funds: [{ code: 'DMA140', currency: '美元', rawName: `法國巴黎人壽新帳戶投資帳戶(委託富達投信運用操作)-月撥現${D1}*` }] };
+      return fetchProduct(c);
+    };
+    const { line, push } = fakeLine();
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    await runScrapeJob({ store, fetchProduct: withExtra, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {} });
+    expect(push.mock.calls[0][1].at(-1)).toContain('UA0099');
+    expect(meta().reportedUnlisted).toEqual(['DMA140']);
+    expect(meta().lastScanDate).toBe('2026-12-14');
   });
 });

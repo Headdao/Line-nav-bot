@@ -1,6 +1,7 @@
 import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS, QUERY_URL } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
-import { buildCatalog, buildSubscriptionLines, catalogToJSON, formatReport, type Subscription } from '../core/report.js';
+import { diffCatalog, formatUnlisted, scanUnlisted } from '../core/changes.js';
+import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, type Subscription } from '../core/report.js';
 import type { NavPoint, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
 
@@ -13,8 +14,20 @@ export interface RunState {
   lockedAt: number;
 }
 
+/** 跟著快照一起保存的狀態。 */
+export interface SnapshotMeta {
+  catalog?: unknown;
+  /** 尚未送達管理者的通知（新增／下架／掃描結果） */
+  pendingNotices?: string[];
+  /** 每週掃描已回報過的清單外 DMA，避免重複通知 */
+  reportedUnlisted?: string[];
+  /** 上次全站掃描日期 YYYY-MM-DD */
+  lastScanDate?: string;
+}
+
 export interface Store {
   getSnapshot(): Promise<Record<string, NavPoint>>;
+  getMeta(): Promise<SnapshotMeta>;
   saveSnapshot(funds: Record<string, NavPoint>, meta: Record<string, unknown>): Promise<void>;
   archive(date: string, funds: Record<string, NavPoint>): Promise<void>;
   /** 取得當日執行鎖；已完成或他人正在執行時回傳 null */
@@ -36,12 +49,23 @@ export interface JobDeps {
   /** 多少比例的標的淨值日期推進才算當日已更新 */
   updatedRatio?: number;
   monthlyPushLimit?: number;
+  /** 全站保單掃描間隔天數，0 表示不掃描 */
+  scanEveryDays?: number;
   log?: (msg: string) => void;
 }
 
 export type JobResult =
   | { outcome: 'skipped'; reason: string }
-  | { outcome: 'ran'; status: RunState['status']; advanced: number; total: number; failed: string[]; pushed: string | null };
+  | {
+      outcome: 'ran';
+      status: RunState['status'];
+      advanced: number;
+      total: number;
+      failed: string[];
+      pushed: string | null;
+      /** 這次一併送出的通知 */
+      notices: string[];
+    };
 
 export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   const log = deps.log ?? console.log;
@@ -61,9 +85,28 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   if (!run) return { outcome: 'skipped', reason: '今日已完成或另一個執行中' };
 
   const pages = await Promise.all(PRODUCTS.map((p) => deps.fetchProduct(p.code)));
+  const empty = pages.filter((p) => p.funds.length === 0).map((p) => p.code);
+  // 保單頁讀不到任何標的多半是網站暫時異常，不能當成全部下架
+  if (empty.length) throw new Error(`保單頁沒有任何標的：${empty.join(', ')}`);
   const catalog = buildCatalog(PRODUCTS, pages);
   const codes = [...catalog.funds.keys()];
-  const snapshot = await deps.store.getSnapshot();
+  const [snapshot, meta] = await Promise.all([deps.store.getSnapshot(), deps.store.getMeta()]);
+
+  // 新增／下架偵測與每週全站掃描，結果累積到下一次成功推播
+  const notices = [...(meta.pendingNotices ?? []), ...diffCatalog(meta.catalog ? catalogFromJSON(meta.catalog) : undefined, catalog)];
+  let reportedUnlisted = meta.reportedUnlisted ?? [];
+  let lastScanDate = meta.lastScanDate;
+  const scanEvery = deps.scanEveryDays ?? 7;
+  if (scanEvery > 0 && !deps.force && daysBetween(lastScanDate, date) >= scanEvery) {
+    const found = (await scanUnlisted(deps.fetchProduct, PRODUCTS, catalog))
+      .map((p) => ({ ...p, newCodes: p.newCodes.filter((c) => !reportedUnlisted.includes(c)) }))
+      .filter((p) => p.newCodes.length);
+    notices.push(...formatUnlisted(found));
+    reportedUnlisted = [...new Set([...reportedUnlisted, ...found.flatMap((p) => p.newCodes)])].sort();
+    lastScanDate = date;
+    log(`全站掃描：清單外新發現 ${found.length} 張保單`);
+  }
+  let noticesSent = false;
 
   run.baseline ??= Object.fromEntries(codes.map((c) => [c, snapshot[c]?.date ?? '']));
   const baseline = run.baseline;
@@ -85,10 +128,11 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   if (!run.pushed && advanced / codes.length >= ratioNeeded) {
     const sub = (deps.adminUserId && (await deps.store.getUserSubs(deps.adminUserId))) || { codes: FEATURED_CODES, series: [] };
     const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
-    const texts = formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts);
+    const texts = withNotices(formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts), notices);
     if (await sendToAdmin(deps, texts, log)) {
       run.pushed = true;
       pushed = 'report';
+      noticesSent = true;
     }
   }
 
@@ -96,16 +140,39 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   else if (isLast) {
     if (!run.pushed) {
       const msg = `⚠️法巴淨值 ${date} 抓取未完成\n已更新 ${advanced}/${codes.length} 檔，失敗 ${failed.length} 檔。\n好友查詢會先顯示最近一次成功的資料。`;
-      if (await sendToAdmin(deps, [msg], log)) pushed = 'failure-notice';
+      if (await sendToAdmin(deps, withNotices([msg], notices), log)) {
+        pushed = 'failure-notice';
+        noticesSent = true;
+      }
     }
     run.status = run.pushed ? 'done' : 'failed';
   } else run.status = 'pending';
 
-  await deps.store.saveSnapshot(snapshot, { updatedAt: now.toISOString(), products: pages.map((p) => p.code), catalog: catalogToJSON(catalog) });
+  await deps.store.saveSnapshot(snapshot, {
+    updatedAt: now.toISOString(),
+    products: pages.map((p) => p.code),
+    catalog: catalogToJSON(catalog),
+    pendingNotices: noticesSent ? [] : notices,
+    reportedUnlisted,
+    lastScanDate,
+  });
   await deps.store.archive(date, Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]])));
   if (!deps.force) await deps.store.saveRun(date, run);
 
-  return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed };
+  return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };
+}
+
+/** 通知放在最後一則；超過 5 則訊息時併入最後一則。 */
+function withNotices(texts: string[], notices: string[]): string[] {
+  if (!notices.length) return texts;
+  const note = notices.join('\n\n');
+  if (texts.length < LINE_MAX_MESSAGES) return [...texts, note];
+  return [...texts.slice(0, -1), `${texts.at(-1)}\n\n${note}`.slice(0, 5000)];
+}
+
+function daysBetween(from: string | undefined, to: string): number {
+  if (!from) return Infinity;
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
 /** 推播給比爾；檢查每月額度（Firestore 外再核對 LINE 官方用量）。 */

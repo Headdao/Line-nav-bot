@@ -94,6 +94,19 @@ async function unsubscribe(data: BotData, users: UserStore, userId: string, code
   return [text(next.length === cur.codes.length ? '你沒有訂閱這檔標的。' : `已取消訂閱 ${formatCodes([...remove])}。`)];
 }
 
+/** 移除已下架的訂閱，回傳整理後的訂閱與提示（沒有下架時提示為 undefined）。 */
+async function pruneSubs(data: BotData, users: UserStore, userId: string): Promise<{ sub: Subscription; notice?: OutMessage }> {
+  const sub = await users.getSubs(userId);
+  const goneCodes = sub.codes.filter((c) => !data.catalog.funds.has(c));
+  const liveSeries = new Set(data.catalog.series.filter((s) => s.complete).map((s) => s.name));
+  const goneSeries = sub.series.filter((s) => !liveSeries.has(s));
+  if (!goneCodes.length && !goneSeries.length) return { sub };
+  const next = { codes: sub.codes.filter((c) => !goneCodes.includes(c)), series: sub.series.filter((s) => liveSeries.has(s)) };
+  await users.setSubs(userId, next);
+  const items = [...goneSeries.map((s) => `《${s}》`), ...(goneCodes.length ? [formatCodes(goneCodes)] : [])];
+  return { sub: next, notice: text(`⚠️ 你訂閱的 ${items.join('、')} 已從官網下架，已自動移除。`) };
+}
+
 async function setSeries(users: UserStore, userId: string, name: string, on: boolean): Promise<OutMessage[]> {
   const cur = await users.getSubs(userId);
   const has = cur.series.includes(name);
@@ -104,9 +117,10 @@ async function setSeries(users: UserStore, userId: string, name: string, on: boo
 }
 
 async function myFunds(data: BotData, users: UserStore, userId: string): Promise<OutMessage[]> {
-  const sub = await users.getSubs(userId);
-  const codes = sub.codes.filter((c) => data.catalog.funds.has(c));
-  if (!codes.length && !sub.series.length) return [text('你還沒有訂閱任何標的。\n輸入「訂閱 豐收」或「訂閱 DMA118」開始訂閱。')];
+  const { sub, notice } = await pruneSubs(data, users, userId);
+  const pre = notice ? [notice] : [];
+  const codes = sub.codes;
+  if (!codes.length && !sub.series.length) return [...pre, text('你還沒有訂閱任何標的。\n輸入「訂閱 豐收」或「訂閱 DMA118」開始訂閱。')];
   const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
   const lines = [
     ...sub.series.map((s) => `• 《${s}》整個系列`),
@@ -116,7 +130,7 @@ async function myFunds(data: BotData, users: UserStore, userId: string): Promise
     ...sub.series.map((s) => ({ label: label(`移除 ${s}`), data: `unseries:${s}`, displayText: `取消訂閱 ${s}` })),
     ...heads.map((h) => ({ label: label(`移除 ${displayName(data, h)}`), data: `unsub:${h}`, displayText: `取消訂閱 ${h}` })),
   ];
-  return [text(`📋 你的訂閱（${lines.length} 項）\n${lines.join('\n')}\n\n點下方按鈕可移除。`, buttons)];
+  return [...pre, text(`📋 你的訂閱（${lines.length} 項）\n${lines.join('\n')}\n\n點下方按鈕可移除。`, buttons)];
 }
 
 /** 處理一則文字訊息，回傳要回覆的訊息。 */
@@ -125,9 +139,10 @@ export async function handleText(input: string, userId: string, data: BotData, u
   if (!data.catalog.funds.size) return [text('淨值資料準備中，請稍後再試。')];
 
   if (msg === '淨值') {
-    const sub = await users.getSubs(userId);
-    if (sub.codes.length || sub.series.length) return report(data, sub);
-    return [...report(data, { codes: FEATURED_CODES, series: [] }), text('以上是精選標的。想看自己的標的，輸入「訂閱 豐收」或「訂閱 DMA118」。')];
+    const { sub, notice } = await pruneSubs(data, users, userId);
+    const pre = notice ? [notice] : [];
+    if (sub.codes.length || sub.series.length) return [...pre, ...report(data, sub)].slice(0, 5);
+    return [...pre, ...report(data, { codes: FEATURED_CODES, series: [] }), text('以上是精選標的。想看自己的標的，輸入「訂閱 豐收」或「訂閱 DMA118」。')];
   }
   if (/^(說明|help|\?|？)$/i.test(msg)) return [text(HELP)];
   if (msg === '我的標的') return myFunds(data, users, userId);

@@ -12,6 +12,15 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       const s = await snapshotRef.get();
       return (s.get('funds') as Record<string, NavPoint> | undefined) ?? {};
     },
+    async getMeta() {
+      const s = await snapshotRef.get();
+      return {
+        catalog: s.get('catalog'),
+        pendingNotices: s.get('pendingNotices'),
+        reportedUnlisted: s.get('reportedUnlisted'),
+        lastScanDate: s.get('lastScanDate'),
+      };
+    },
     async saveSnapshot(funds, meta) {
       await snapshotRef.set({ funds, ...meta });
     },
