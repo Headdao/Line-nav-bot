@@ -1,6 +1,6 @@
 # LINE 淨值機器人 v2 開發規格書（超越精財網）
 
-最後更新：2026-12-14（r3，LIFF 改由 Rich Menu 開啟、「淨值」回覆維持一則）
+最後更新：2026-12-14（r3，LIFF 改由 Rich Menu 開啟、「淨值」回覆維持一則；使用統計對齊 v1 實作）
 依據：`docs/ROADMAP.md`（方向評估與路線圖）、`PLAN.md`（v1 規格）、`main` 上的 v1 程式碼（`src/`）
 狀態：草案。**v1 法巴機器人做穩之前不開工。** 標示「（推測）」者未實測，開工前要先驗證。
 
@@ -136,7 +136,7 @@ interface Alert {
 | `pushLog/{yyyy-mm}` | 當月實際送出的推播則數，`count` 以 `FieldValue.increment` 累加（v1 尚未實作，v2 補上） |
 | `pushDeliveries/{yyyy-mm-dd}` | 當日已成功推播的 userId 清單（付費推播的冪等紀錄） |
 | `payments/{autoId}` | 付費紀錄：userId、金額、方式、延長天數、新到期日、開通時間 |
-| `stats/{yyyy-mm-dd}` | 當日查詢次數、LIFF 開啟次數、`activeUsers: string[]`（當日活躍 userId，用於計算每週活躍人數） |
+| `stats/{yyyy-mm-dd}` | 台北日期的使用統計，v1 已實作（§3.11）：`counts.{指令}` 各指令次數、`users.{userId}.{指令}` 每人各指令次數、`follows`／`unfollows`。當日活躍好友就是 `users` 的鍵，不另存 `activeUsers`。第一階段再加 `liffOpens`（次數）與 `users.{userId}.liff` |
 | `config/app`（擴充） | `perfPeriods`、`disclaimers`、`liffId`、`liffUrl`、`priceMonthly`、`priceYearly`、`paidPushEnabled` |
 
 ---
@@ -311,6 +311,34 @@ interface InsurerAdapter {
 - 第一則：「歡迎加入法巴人壽淨值速報 💎 每個交易日中午後更新淨值。點下方選單『查詢淨值』看速報，『管理訂閱』『搜尋標的』挑選你要追蹤的標的。」不放 LIFF 連結，也不列出全部文字指令（改由「說明」提供）。
 - 第二則：7 檔精選速報（與 v1 相同），讓新朋友一加入就有內容可看。
 
+### 3.11 使用統計與個人排行（v1 已完成）
+
+v1 已上線（PR 6），第一階段只需補 LIFF 開啟次數。
+
+**記錄**
+- webhook 每收到一則文字或按鈕，就在 `stats/{台北日期}` 以 `FieldValue.increment` 累加：
+  - `counts.{指令}`：各指令次數
+  - `users.{userId}.{指令}`：每人各指令次數
+- 加好友記在 `follows`，封鎖記在 `unfollows`。
+- 指令代號：`nav` 淨值、`sub` 訂閱、`product` 商品、`link` 連結、`mine` 我的標的、`unsub` 取消訂閱、`query` 直接查代號、`place` 放在、`help` 說明、`other` 其他。
+- 按鈕歸類：加入算訂閱，移除算取消訂閱，選商品算放在。「統計」本身不記錄。
+- 先回覆，再於回應 HTTP 200 之前寫入（符合 §4 寫入時機）。寫入失敗只寫 log，不影響回覆。
+
+**查看**
+- 只有 `ADMIN_USER_ID` 輸入「統計」才回覆，「統計 30」查 30 天，預設 7 天，最多 90 天。其他人輸入「統計」照一般指令處理。
+- 回覆內容：
+  - 日期區間
+  - 好友數：LINE Insight API，取最近一天已算好的值，取不到顯示「—」。另列期間淨增（follows − unfollows）
+  - 查詢人數：期間內 `users` 鍵的聯集
+  - 淨值、訂閱、商品、連結、我的標的的次數與人數；其他指令有發生才列
+  - 今日淨值的次數與人數
+  - 最常被訂閱的前 5 名：讀 `users/*`，月撥現與轉投入算同一檔，整個商品另計
+  - 👥 查詢排行：每人各指令次數，依總次數排序，最多 20 人。顯示名稱查詢時用 getProfile 取得，查不到就顯示 userId 後四碼。管理者自己標「（你）」
+- 每週活躍人數，就是「統計 7」裡的查詢人數。
+
+**第一階段補充**
+- LIFF 每次開啟時，`POST /api/me/opened` 累加 `liffOpens` 與 `users.{userId}.liff`，「統計」多一行「LIFF 開啟：N 次／M 人」。
+
 ## 4. 非功能需求
 
 | 項目 | 要求 |
@@ -319,7 +347,7 @@ interface InsurerAdapter {
 | 寫入時機 | `stats`、`lastActiveAt` 與 LINE reply 並行送出，並在回應 HTTP 200 之前 `await` 完成（Cloud Run 回應後會降 CPU，不能留背景寫入） |
 | 成本 | Google Cloud 每月預算告警 NT$100（不含 LINE 方案費） |
 | 推播額度 | 所有推播都經過同一個額度檢查函式（`pushLog` + quota API），沒有其他推播路徑 |
-| 個資 | 只存 LINE userId、LIFF 取得的顯示名稱、訂閱、提醒、付費紀錄與比爾的備註；付費紀錄不存卡號 |
+| 個資 | 只存 LINE userId、LIFF 取得的顯示名稱、訂閱、提醒、付費紀錄、每人指令次數與比爾的備註；付費紀錄不存卡號。統計排行的顯示名稱查詢時才向 LINE 取得，不寫入資料庫，只回覆給管理者 |
 | 監控 | 績效全數失敗、額度達 80%：有速報時附在當日速報最後；當日未達更新門檻時，附在 13:30 的失敗通知中。都不另外推播 |
 | 測試 | 解析器以存檔的官網 HTML（Big5）做單元測試；每個 adapter 都要有 fixture；`series` 寫入、提醒的重新啟用、付費推播的冪等都要有單元測試 |
 
@@ -344,7 +372,8 @@ interface InsurerAdapter {
 - [ ] 「淨值」回覆維持一則速報（不附連結）、單檔查詢加績效
 - [ ] Rich Menu（第 3.10 節）：設計圖、`assets/rich-menu/rich-menu.json`、`deploy/rich-menu.sh`，設為 API 預設選單；停用 Official Account Manager 的 v1 選單
 - [ ] 歡迎訊息改為引導使用選單（第 3.10 節）
-- [ ] `stats` 每日統計（含 `activeUsers`）
+- [x] `stats` 每日統計：v1 已完成（§3.11）
+- [ ] `stats` 補記 LIFF 開啟次數（`liffOpens`、`users.{userId}.liff`），「統計」回覆加一行
 - 驗收：比爾從 Rich Menu 開 LIFF 完成搜尋、訂閱（含整組與整個系列），文字指令「我的標的」看得到同樣結果；聊天室所有回覆都不含 LIFF 連結；新加好友看到的是新選單與新歡迎訊息；單檔頁走勢與績效與官網逐欄比對 5 檔，數字一致；警語逐條對照檢核表
 
 ### 第二階段：比較與提醒（約 1 到 2 週）
@@ -352,7 +381,7 @@ interface InsurerAdapter {
 - [ ] `/compare` 比較排行
 - [ ] `alerts/{userId}`、`/alerts` 設定頁、每日評估、`armed` 重新啟用
 - [ ] 置頂顯示與 `DELETE /api/me/alert-hits`
-- 進入條件：第一階段指標達標（好友數與每週活躍人數，門檻待比爾定，例如 30 位好友、每週 100 次查詢）
+- 進入條件：v1「統計」跑滿 4 週後，依實際的好友數、每週查詢人數與次數再定門檻（比爾 2026-12-14 決定）
 - 驗收：設一條必然觸發的提醒，隔天打「淨值」會在速報前多一則提醒且只出現一次，沒有提醒時只回一則速報；淨值持續低於門檻時不再重複提醒
 
 ### 第二階段後（視需求）
@@ -373,7 +402,7 @@ interface InsurerAdapter {
 需要比爾決定：
 
 - [ ] 從 `/Users/apple/compliance/outputs` 的檢核表挑出要用的警語條文（第一階段開工時一起整理）
-- [ ] 第二階段的啟動門檻（好友數、每週活躍人數）
+- [ ] 第二階段的啟動門檻：v1「統計」跑滿 4 週後，看實際數字再定
 - [ ] 第三階段優先哪 2 到 3 家保險公司
 - [ ] 付費推播的收款方式
 - [ ] Rich Menu 設計圖（三格文字與配色，第一階段開工時確認）
@@ -387,6 +416,7 @@ interface InsurerAdapter {
 - [x] LINE Login Channel 與 Messaging API Channel 建在同一個 Provider（2026-12-14 比爾同意，下同）
 - [x] LIFF 改由 Rich Menu「管理訂閱」「搜尋標的」開啟，「淨值」回覆維持一則乾淨速報，取消拆兩則（2026-12-14 r3）
 - [x] 補 Rich Menu 說明：版面、按鈕動作、圖片規格、與 v1 選單的關係（第 3.10 節）
+- [x] 使用統計與個人查詢排行提前在 v1 做，只有管理者看得到（第 3.11 節）
 - [x] 提醒觸發後，淨值跨回門檻另一側才重新啟用
 - [x] 付費名單存 `adminNote` 與 LIFF 顯示名稱
 - [x] 警語檢核表位置：比爾 Mac 上 `/Users/apple/compliance/outputs`
@@ -421,3 +451,4 @@ interface InsurerAdapter {
 | 「淨值」回覆 | 取消拆兩則，維持一則乾淨速報；提醒命中時才於速報前加一則（§3.4、§3.6、§5） |
 | Rich Menu | 新增 §3.10：三格版面、按鈕動作、圖片規格、API 建立方式、與 v1 選單的優先順序 |
 | 歡迎訊息 | 改為引導使用選單，第二則附 7 檔精選（§3.10） |
+| 使用統計 | v1 已實作，`stats/{日期}` 改為 `counts`／`users`（每人各指令次數），不另存 `activeUsers`；新增 §3.11 個人排行（只有管理者看得到）；第一階段只補 LIFF 開啟次數；第二階段門檻改為統計跑滿 4 週後再定 |
