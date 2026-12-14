@@ -45,7 +45,8 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       const s = await db.doc(`users/${userId}`).get();
       const codes = (s.get('codes') as string[] | undefined) ?? [];
       const series = (s.get('series') as string[] | undefined) ?? [];
-      return codes.length || series.length ? { codes, series } : undefined;
+      const placement = (s.get('placement') as Record<string, string> | undefined) ?? {};
+      return codes.length || series.length ? { codes, series, placement } : undefined;
     },
   };
 }

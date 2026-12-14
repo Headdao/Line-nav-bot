@@ -32,6 +32,7 @@ export const HELP = [
   '訂閱 豐收：用名稱或投信搜尋後訂閱',
   '訂閱 好利成彰：訂閱整個商品（好利成彰、華利滿載、金色榮耀）',
   '商品 DMA094：查這檔標的上架在哪些商品',
+  '放在 DMA094 金色榮耀：指定查淨值時放在哪個商品下',
   '取消訂閱 DMA118：取消訂閱',
   '我的標的：查看與移除已訂閱標的',
   '連結 DMA118：取得該檔官網頁面',
@@ -102,14 +103,43 @@ async function subscribe(data: BotData, users: UserStore, userId: string, codes:
   const cur = await users.getSubs(userId);
   await users.setSubs(userId, { ...cur, codes: [...new Set([...cur.codes, ...add])].sort() });
   const names = [...new Set(known.map((c) => fundItem(data, c)))];
-  return [text(`✅ 已訂閱：\n${names.join('\n')}${unknown.length ? `\n找不到：${unknown.join('、')}` : ''}\n\n輸入「淨值」即可查看。`)];
+  const done = text(`✅ 已訂閱：\n${names.join('\n')}${unknown.length ? `\n找不到：${unknown.join('、')}` : ''}\n\n輸入「淨值」即可查看。`);
+  // 上架多個商品的標的，請好友選擇要放在哪個商品下
+  const heads = [...new Set(known.map((c) => siblings(data.catalog, c)[0]))];
+  const asks = heads
+    .map((h) => ({ h, products: productNames(data, h) }))
+    .filter((x) => x.products.length > 1)
+    .map(({ h, products }) =>
+      text(
+        `${displayName(data, h)}(${formatCodes(siblings(data.catalog, h))}) 上架在 ${products.length} 個商品，查淨值時要放在哪個商品下？\n（沒選的話放在《${products[0]}》）`,
+        products.map((p) => ({ label: label(`放在 ${p}`), data: `place:${h}:${p}`, displayText: `${h} 放在 ${p}` })),
+      ),
+    );
+  return [done, ...asks].slice(0, 5);
+}
+
+/** 標的上架的商品名稱；主要商品排第一。 */
+function productNames(data: BotData, code: string): string[] {
+  const f = data.catalog.funds.get(code)!;
+  const all = data.catalog.series.filter((s) => s.codes.includes(code)).map((s) => s.name);
+  const names = all.length ? all : f.allSeries;
+  return [f.seriesName, ...names.filter((n) => n !== f.seriesName)];
+}
+
+async function place(data: BotData, users: UserStore, userId: string, code: string, product: string): Promise<OutMessage[]> {
+  const head = siblings(data.catalog, code)[0];
+  if (!head || !productNames(data, head).includes(product)) return [text('這檔標的沒有上架在這個商品。')];
+  const cur = await users.getSubs(userId);
+  await users.setSubs(userId, { ...cur, placement: { ...(cur.placement ?? {}), [head]: product } });
+  return [text(`好的，${displayName(data, head)}(${formatCodes(siblings(data.catalog, head))}) 會放在《${product}》下。`)];
 }
 
 async function unsubscribe(data: BotData, users: UserStore, userId: string, codes: string[]): Promise<OutMessage[]> {
   const remove = new Set(codes.flatMap((c) => (data.catalog.funds.has(c) ? siblings(data.catalog, c) : [c])));
   const cur = await users.getSubs(userId);
   const next = cur.codes.filter((c) => !remove.has(c));
-  await users.setSubs(userId, { ...cur, codes: next });
+  const placement = Object.fromEntries(Object.entries(cur.placement ?? {}).filter(([k]) => !remove.has(k)));
+  await users.setSubs(userId, { ...cur, codes: next, placement });
   return [text(next.length === cur.codes.length ? '你沒有訂閱這檔標的。' : `已取消訂閱 ${formatCodes([...remove])}。`)];
 }
 
@@ -120,7 +150,7 @@ async function pruneSubs(data: BotData, users: UserStore, userId: string): Promi
   const liveSeries = new Set(data.catalog.series.filter((s) => s.complete).map((s) => s.name));
   const goneSeries = sub.series.filter((s) => !liveSeries.has(s));
   if (!goneCodes.length && !goneSeries.length) return { sub };
-  const next = { codes: sub.codes.filter((c) => !goneCodes.includes(c)), series: sub.series.filter((s) => liveSeries.has(s)) };
+  const next = { ...sub, codes: sub.codes.filter((c) => !goneCodes.includes(c)), series: sub.series.filter((s) => liveSeries.has(s)) };
   await users.setSubs(userId, next);
   const items = [...goneSeries.map((s) => `《${s}》`), ...(goneCodes.length ? [formatCodes(goneCodes)] : [])];
   return { sub: next, notice: text(`⚠️ 你訂閱的 ${items.join('、')} 已從官網下架，已自動移除。`) };
@@ -192,6 +222,13 @@ export async function handleText(input: string, userId: string, data: BotData, u
     ];
   }
 
+  m = msg.match(/^放在\s*(DMA\s*\d{1,3})\s*(.+)$/i);
+  if (m) {
+    const code = parseCodes(m[1])[0];
+    if (!code || !data.catalog.funds.has(code)) return [text('請輸入正確代號，例如「放在 DMA094 金色榮耀」。')];
+    return place(data, users, userId, code, m[2].trim().replace(/[《》]/g, ''));
+  }
+
   m = msg.match(/^商品\s*(.+)$/);
   if (m) {
     const codes = parseCodes(m[1]).filter((c) => data.catalog.funds.has(c));
@@ -218,7 +255,8 @@ export async function handleText(input: string, userId: string, data: BotData, u
 }
 
 export async function handlePostback(postback: string, userId: string, data: BotData, users: UserStore): Promise<OutMessage[]> {
-  const [action, code] = postback.split(':');
+  const [action, code, arg] = postback.split(':');
+  if (action === 'place' && code && arg) return place(data, users, userId, code, arg);
   if (action === 'sub' && code) return subscribe(data, users, userId, [code]);
   if (action === 'unsub' && code) return unsubscribe(data, users, userId, [code]);
   if (action === 'unseries' && code) return setSeries(users, userId, code, false);
