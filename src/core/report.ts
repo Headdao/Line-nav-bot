@@ -13,9 +13,27 @@ export interface ReportOptions {
   footer?: string;
 }
 
+export type CatalogEntry = FundInfo & { seriesName: string; emoji: string; seriesOrder: number };
+
 export interface Catalog {
   /** 代號 → 標的資訊與所屬系列 */
-  funds: Map<string, FundInfo & { seriesName: string; emoji: string; seriesOrder: number }>;
+  funds: Map<string, CatalogEntry>;
+}
+
+export const catalogToJSON = (c: Catalog): Record<string, CatalogEntry> => Object.fromEntries(c.funds);
+export const catalogFromJSON = (o: Record<string, CatalogEntry> | undefined): Catalog => ({
+  funds: new Map(Object.entries(o ?? {})),
+});
+
+/** 與某代號同一組（只差撥回方式）的全部代號，例如 DMA118 → [DMA118, DMA119]。 */
+export function siblings(catalog: Catalog, code: string): string[] {
+  const f = catalog.funds.get(code);
+  if (!f) return [];
+  const key = `${f.seriesOrder}|${f.closed}|${mergeKey(f)}`;
+  return [...catalog.funds.values()]
+    .filter((x) => `${x.seriesOrder}|${x.closed}|${mergeKey(x)}` === key)
+    .map((x) => x.code)
+    .sort();
 }
 
 /**

@@ -1,6 +1,6 @@
 import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS, QUERY_URL } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
-import { buildCatalog, buildLines, formatReport } from '../core/report.js';
+import { buildCatalog, buildLines, catalogToJSON, formatReport } from '../core/report.js';
 import type { NavPoint, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
 
@@ -53,7 +53,10 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     if (minutes < WINDOW_START || minutes > WINDOW_END + 10) return { outcome: 'skipped', reason: '不在 12:15–13:30 抓取時段' };
   }
 
-  const run = await deps.store.lockRun(date, now.getTime());
+  // 手動實測不鎖、不記錄當日狀態，可重複執行
+  const run = deps.force
+    ? ({ status: 'running', attempts: 0, pushed: false, lockedAt: now.getTime() } as RunState)
+    : await deps.store.lockRun(date, now.getTime());
   if (!run) return { outcome: 'skipped', reason: '今日已完成或另一個執行中' };
 
   const pages = await Promise.all(PRODUCTS.map((p) => deps.fetchProduct(p.code)));
@@ -97,9 +100,9 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     run.status = run.pushed ? 'done' : 'failed';
   } else run.status = 'pending';
 
-  await deps.store.saveSnapshot(snapshot, { updatedAt: now.toISOString(), products: pages.map((p) => p.code) });
+  await deps.store.saveSnapshot(snapshot, { updatedAt: now.toISOString(), products: pages.map((p) => p.code), catalog: catalogToJSON(catalog) });
   await deps.store.archive(date, Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]])));
-  await deps.store.saveRun(date, run);
+  if (!deps.force) await deps.store.saveRun(date, run);
 
   return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed };
 }
