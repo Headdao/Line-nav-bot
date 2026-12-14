@@ -1,8 +1,8 @@
 # LINE 淨值機器人 v2 開發規格書（超越精財網）
 
-最後更新：2026-12-14
-依據：`docs/ROADMAP.md`（方向評估與路線圖）、`PLAN.md`（v1 規格，法巴速報機器人）
-狀態：草案。**v1 法巴機器人做穩之前不開工。** 標示「（推測）」者未實測，開工前要先驗證。
+最後更新：2026-12-14（r2，依審查意見修訂）
+依據：`docs/ROADMAP.md`（方向評估與路線圖）、`PLAN.md`（v1 規格）、`main` 上的 v1 程式碼（`src/`）
+狀態：草案。**v1 法巴機器人做穩之前不開工。** 標示「（推測）」者未實測，開工前要先驗證。標示「（預設，待確認）」者是暫定做法，見第 6 節。
 
 ---
 
@@ -12,9 +12,10 @@
 |---|---|
 | 個人專案 | 不以公司名義經營。主要使用者是業務員，他們把資料轉給客戶看是預期用途。 |
 | 好友端不推播 | 免費版只用 reply 與 LIFF，不吃推播額度。主動推播只給比爾，以及日後的付費訂閱者（第 3.7 節）。 |
-| 不回補、不自算 | 不回補歷史淨值，也不自行計算報酬率。績效一律照抄官網單檔頁現成欄位。走勢圖從上線日起每天累積。 |
+| 不回補、不自算 | 不回補歷史淨值，也不自行計算報酬率。績效一律照抄官網現成欄位。走勢圖從上線日起每天累積。 |
 | 官網有才放 | 官網沒有的數字一律不提供，也不估算。 |
-| 警語 | 所有警語文字以 `/compliance` 資料夾的檢核表為準（位置待比爾提供），放在設定檔，不寫死在程式。 |
+| 警語先到位 | 警語文字以 `/compliance` 資料夾的檢核表為準，存在 `config/app.disclaimers`，不寫死在程式。**凡是對外呈現績效或撥回率的功能，上線前警語必須到位**（第一階段就要）。 |
+| 相容 v1 | 沿用 v1 現有的資料格式與欄位名（`users.codes/series/placement`、`navs/{date}.funds`、`NavPoint`），新增欄位只擴充、不改名。 |
 
 不在 v2 範圍：歷史淨值回補、自算報酬率或年化數字、好友端的免費主動推播、App 版。
 
@@ -22,84 +23,121 @@
 
 ## 1. 架構延伸
 
-在 v1 架構（`scraper/` Cloud Run Job + `webhook/` + Firestore）上新增：
+v1 是單一 TypeScript 專案：`src/scraper`（抓取與解析）、`src/job`（Cloud Run Job）、`src/webhook`（LINE webhook，Cloud Run）、`src/core`（命名、速報、行事曆）、`src/line`（LINE client）。v2 依同樣結構新增：
 
 ```
-scraper/        + 績效抓取、每日淨值歸檔、提醒評估、保險公司 adapter
-webhook/        + 回覆加上 LIFF 連結與置頂提醒；新增付費指令
-api/            新增：LIFF 用的 REST API（Cloud Run，可與 webhook 同一服務的不同路由）
-liff/           新增：LIFF 前端（靜態網站，Firebase Hosting）
-cardgen/        新增（第二階段後）：分享圖卡產生（Cloud Run，伺服器端產 PNG）
+src/scraper/perf.ts      績效頁抓取與解析
+src/job/                 + 績效步驟、series 追加、提醒評估、付費推播
+src/api/                 LIFF 用 REST API（與 webhook 同一個 Cloud Run 服務的 /api/** 路由）
+src/insurers/            第三階段：保險公司 adapter
+liff/                    LIFF 前端（Vite + React，Firebase Hosting）
+src/cardgen/             第二階段後：分享圖卡（satori + @resvg/resvg-js，同一服務）
 ```
 
-- LIFF 前端：建議 Vite + React + 輕量圖表庫（例如 uPlot 或 Chart.js），部署在 Firebase Hosting。
-- API 驗證：LIFF 前端取 `liff.getIDToken()`，API 以 LINE `POST /oauth2/v2.1/verify` 驗證後取得 `userId`。不接受前端自報的 userId。
-- 所有讀取盡量走 `snapshots/latest` 一份文件，避免 Firestore 讀取量隨標的數增加。
+### 1.1 LINE 與 LIFF 前置條件
+
+- **LIFF 建在 LINE Login Channel，且必須與 Bot 的 Messaging API Channel 在同一個 Provider 下。** 不同 Provider 時同一個人的 userId 不同，LIFF 與 Bot 的訂閱會串不起來。部署前先確認（第 6 節）。
+- LIFF App 的 scope 要開 `openid`（`liff.getIDToken()` 才有值），另開 `profile` 以取得顯示名稱（付費對帳用，第 3.7 節）。
+- 後端以 `POST https://api.line.me/oauth2/v2.1/verify`（`id_token` + `client_id`）驗證，`client_id` 是 **LINE Login Channel ID**，不是 Messaging API 的。驗證結果的 `sub` 即 userId。不接受前端自報的 userId。
+
+### 1.2 網域與效能
+
+- LIFF 放 Firebase Hosting，以 `rewrites` 把 `/api/**` 轉到 Cloud Run 服務，前端同網域呼叫，**不需設定 CORS**。
+- ID token 驗證結果在服務記憶體內快取（key = token 雜湊，存到 token 的 `exp` 為止），避免每個請求都多一次對 LINE 的往返。
+- `GET /api/funds` 是公開資料，不需 ID token，可設 `Cache-Control: max-age=300`。
 
 ---
 
-## 2. 資料模型（Firestore 新增與變更）
+## 2. 資料模型（Firestore）
 
-### 2.1 `snapshots/latest`（擴充）
+### 2.1 `snapshots/latest`（擴充，第一階段）
 
-每檔標的增加 `perf` 欄位：
+v1 已有頂層欄位 `funds`、`catalog`、`pendingNotices`、`reportedUnlisted`、`lastScanDate`。新增**頂層** `perf`，與 `funds` 平行，績效失敗時可整欄沿用舊值：
 
 ```ts
-type PerfPeriod = '1M' | '3M' | '6M' | 'YTD' | '1Y' | '2Y' | '3Y' | '5Y' | 'SINCE'; // 實際期間以官網表頭為準
+// snapshots/latest.perf: Record<code, FundPerf>
 interface FundPerf {
-  asOf: string;                              // 官網績效資料日期
-  withDist: Partial<Record<string, number>>; // 含撥回，key = 官網表頭原文
-  withoutDist: Partial<Record<string, number>>; // 不含撥回
-  distRate?: number;                         // 官網若有撥回率/配息率欄位才填
+  asOf: string;                          // 官網績效資料日期，YYYY/MM/DD（與 NavPoint.date 同格式）
+  withDist: Record<string, number>;      // 含撥回，key = 官網表頭原文（例如「一個月」「成立以來」）
+  withoutDist: Record<string, number>;   // 不含撥回
+  distRate?: number;                     // 官網有撥回率／配息率欄位才填
   sourceUrl: string;
 }
 ```
 
-- key 直接用官網表頭原文（例如「一個月」「成立以來」），另有 `config/app.perfPeriods` 設定顯示順序與簡稱，表頭改名時只改設定。
-- 值為 `--` 或空白時不寫入該 key。
+- 每個撥回方式（DMA118、DMA119…）各自一筆，不合併（第 3.3 節說明顯示方式）。
+- 值為 `--`、空白或解析不出數字時，不寫入該 key。數字去掉 `%` 與千分位後以 `Number()` 轉換，`NaN` 一律丟棄。
+- `config/app.perfPeriods` 設定顯示順序與簡稱，官網表頭改名時只改設定。
+- 大小估算：法巴約 150 檔 × 2 組 × 約 10 期間，加上現有欄位約 100 到 200KB，低於 1MB 上限。第三階段改為每家一份文件（第 3.9 節）。
 
-### 2.2 `navs/{yyyy-mm-dd}`（v1 已有，確認保留）
+### 2.2 `navs/{yyyy-mm-dd}`（v1 已有，不變）
 
-一天一份，存 `{ [dmaCode]: { nav, navDate } }`。走勢圖只讀這個集合。
+格式維持 v1：`{ funds: { [code]: NavPoint } }`，`NavPoint = { date: 'YYYY/MM/DD', nav: '9.94' }`（字串）。**用途改為每日備份與稽核，走勢圖不讀這個集合。**
 
-### 2.3 `series/{dmaCode}`（新增，走勢圖用）
+### 2.3 `series/{code}`（新增，走勢圖專用，第一階段）
 
-為了 LIFF 單檔頁一次讀完，另存每檔的時間序列：
-
-```ts
-{ points: Array<[string /*navDate*/, number /*nav*/]> } // 只追加，按日期排序
-```
-
-- 每天 scraper 更新完成後追加一筆（同 navDate 不重複）。
-- 一年約 250 筆，一份文件遠低於 1MB 上限。
-
-### 2.4 `users/{lineUserId}`（擴充）
+Firestore 不支援陣列裡放陣列，所以用兩個平行陣列：
 
 ```ts
 {
-  subs: string[];                 // v1 已有
-  alerts?: Alert[];               // 第二階段
-  paidUntil?: string;             // 付費推播到期日（yyyy-mm-dd），沒有 = 免費版
-  role?: 'admin' | 'agent' | 'friend'; // 預設 friend；agent 由比爾手動標記，用於統計
-  createdAt, lastQueryAt
-}
-interface Alert {
-  id: string;
-  type: 'navBelow' | 'navAbove' | 'distRateChange' | 'newFund';
-  dma?: string;                   // newFund 不需要
-  threshold?: number;
-  lastTriggeredNavDate?: string;  // 同一淨值日不重複觸發
+  dates: string[];   // YYYY/MM/DD，遞增
+  navs: number[];    // 與 dates 一一對應；由 NavPoint.nav 去千分位後轉 number，NaN 不寫
+  updatedAt: Timestamp;
 }
 ```
 
-### 2.5 其他新增
+- **只在該檔本次抓到新的淨值日期，或同一日期的淨值被更正時才寫入**，12:15 到 13:30 的重試不會重寫沒變的標的。
+- 一年約 250 筆，一份文件約 6KB。
+- 每個代號各存一份（含合併列示的各撥回方式），走勢圖讀取規則見第 3.2 節。
+
+### 2.4 `users/{lineUserId}`（擴充）
+
+v1 已有欄位保留原名：
+
+```ts
+{
+  // v1 已有
+  codes: string[];                        // 單檔訂閱
+  series: string[];                       // 整個系列訂閱（完整列出的保單，如好利成彰）
+  placement?: Record<string, string>;     // 多商品標的要列在哪個系列
+  // v2 新增
+  hasAlerts?: boolean;                    // 有啟用中的提醒（提醒評估只查這些人，第 3.6 節）
+  paidUntil?: string;                     // 付費推播到期日 YYYY-MM-DD；沒有 = 免費版
+  displayName?: string;                   // 從 LIFF profile 取得，付費對帳用
+  adminNote?: string;                     // 比爾手動加的備註（預設，待確認）
+  shortId?: string;                       // 6 碼英數短碼，建立時產生且全站唯一，用於管理指令
+  createdAt?: Timestamp;
+  lastActiveAt?: Timestamp;
+}
+```
+
+### 2.5 `alerts/{userId}`（新增，第二階段）
+
+提醒獨立成集合，評估時不需掃 `users/`：
+
+```ts
+{ items: Alert[] }   // 每人最多 20 條
+interface Alert {
+  id: string;
+  type: 'navBelow' | 'navAbove' | 'distRateChange' | 'newFund';
+  code?: string;                 // navBelow / navAbove / distRateChange 必填
+  series?: string;               // newFund：指定系列；不填 = 全站新增標的
+  threshold?: number;            // navBelow / navAbove 必填
+  armed: boolean;                // true 才會觸發（跨回門檻才重新啟用，見第 3.6 節）
+  lastTriggeredDate?: string;    // 觸發時的淨值日期
+}
+```
+
+### 2.6 其他集合
 
 | 集合 | 用途 |
 |---|---|
-| `alertHits/{userId}` | 尚未被看到的提醒觸發紀錄；使用者下次查詢或開 LIFF 時顯示並清除 |
-| `payments/{autoId}` | 付費紀錄：userId、金額、方式、期間、開通人 |
-| `stats/{yyyy-mm-dd}` | 每日查詢次數、LIFF 開啟次數、活躍好友數（用於階段門檻判斷） |
-| `config/app`（擴充） | `perfPeriods`、`disclaimers`、`liffId`、`priceMonthly`、`priceYearly`、`paidPushEnabled` |
+| `alertHits/{userId}` | 尚未確認看過的提醒觸發紀錄，`{ hits: { alertId, text, navDate }[] }` |
+| `pushLog/{yyyy-mm}` | 當月實際送出的推播則數，`count` 以 `FieldValue.increment` 累加（v1 尚未實作，v2 補上） |
+| `pushDeliveries/{yyyy-mm-dd}` | 當日已成功推播的 userId 清單（付費推播的冪等紀錄） |
+| `payments/{autoId}` | 付費紀錄：userId、金額、方式、延長天數、新到期日、開通時間 |
+| `stats/{yyyy-mm-dd}` | 當日查詢次數、LIFF 開啟次數、`activeUsers: string[]`（當日活躍 userId，用於計算每週活躍人數） |
+| `config/app`（擴充） | `perfPeriods`、`disclaimers`、`liffId`、`liffUrl`、`priceMonthly`、`priceYearly`、`paidPushEnabled` |
 
 ---
 
@@ -107,25 +145,25 @@ interface Alert {
 
 ### 3.1 績效抓取（第一階段）
 
-- **來源**：法巴官網單檔頁的績效欄位（比爾已確認存在）。抓**全部期間**，且**含撥回、不含撥回兩組都抓**。
-- **解析**：一律依表頭文字定位欄位，不依欄位順序（沿用 Appleline `fund-scraper.ts` 的作法：讀 `thead` 找到欄位索引，再讀第一列資料；雙層表頭取第二列）。
-- **頻率**：與淨值同一個 job，淨值更新完成後抓。官網績效若非每日更新，以 `asOf` 判斷，沒變就不寫。
-- **失敗處理**：單檔失敗只保留前一次 `perf`，不影響淨值推播。全部失敗時在比爾的速報最後加一行「⚠️ 績效資料今日未更新」。
+- **來源**：法巴官網單檔的「基金績效」頁（比爾已確認有現成欄位）。抓**全部期間**，**含撥回、不含撥回兩組都抓**。
 - **Appleline 已驗證的取法**（`scheduledscraper/src/shared/fund-scraper.ts`，原本用於一般基金如 AB049）：
   1. 開 `https://cardif.moneydj.com/main.asp`，在 `#fundetfSearchCode` 輸入代號並送出。
-  2. 讀 `#SysJustIFRAME` 的 `src`，直接前往該網址（第二層頁面）。
-  3. 點擊文字為「基金績效」的連結（`//a[text()="基金績效"]`），等待 `#DataTables_Table_0`。
-  4. `#DataTables_Table_0`（單層表頭）：依表頭文字取「淨值」「淨值日期」「自今年以來報酬率(%)」「年化標準差(%)」「Sharpe」「Beta」。
-  5. `#DataTables_Table_1`（雙層表頭，累積報酬率）：期間名稱在 `thead` 第二列；資料列 `td[0]` 是隱藏控制欄、`td[1]` 是名稱、`td[2]` 起依序對應各期間。值為 `--` 時略過。
-- **v2 做法**：沿用上述流程與「依表頭文字定位」的解析，但盡量改成一般 HTTP：直接請求 iframe 網址，再找出「基金績效」連結的 `href` 直接請求，不點擊。只有在 HTTP 拿不到 DataTables 內容（例如表格由 JavaScript 產生）時才退回 Puppeteer。
-- **DMA 與一般基金的差異（開工時實測）**：Appleline 只抓過一般基金，DMA 單檔頁的「基金績效」頁是否同樣是這兩張表、含撥回與不含撥回是兩張表、同表兩組欄位，還是要切換分頁，都還沒驗證。解析程式要先把每張表的完整表頭存檔，對照 1 到 2 檔 DMA 後再定欄位對應。
-- 抓取量：約 55 到 150 檔，每檔多 1 次請求；與淨值抓取同一個 run lock 與重試機制。
+  2. 讀 `#SysJustIFRAME` 的 `src`，前往該網址（第二層頁面）。
+  3. 點「基金績效」連結（`//a[text()="基金績效"]`），等待 `#DataTables_Table_0`。
+  4. `#DataTables_Table_0`（單層表頭）：依表頭文字取「自今年以來報酬率(%)」「年化標準差(%)」「Sharpe」「Beta」等。
+  5. `#DataTables_Table_1`（雙層表頭，累積報酬率）：期間名稱在 `thead` 第二列；資料列 `td[0]` 是隱藏控制欄、`td[1]` 是名稱、`td[2]` 起依序對應各期間。
+- **v2 做法**：沿用「依表頭文字定位」的解析，但用 v1 的 `fetchBig5` 走一般 HTTP：直接請求 iframe 網址，再從「基金績效」連結的 `href` 直接請求，不點擊。HTTP 拿不到表格內容時才考慮 Puppeteer，屆時要另評估 Cloud Run Job 的記憶體與逾時（v1 目前是純 HTTP，沒有 Chromium）。
+- **編碼**：v1 實測官網是 Big5。績效頁開工時先確認編碼。
+- **開工時實測**：DMA 的績效頁是否同樣是這兩張表，含撥回與不含撥回是兩張表、同表兩組欄位，還是要切換分頁。先把 1 到 2 檔 DMA 的完整 HTML 存成測試 fixture，再定欄位對應。
+- **執行時機**：一天只抓一次。在 `runs/{date}` 加 `perfDone` 旗標；**比爾的淨值速報送出之後**才抓，不拖慢速報。之後的重試若 `perfDone` 已為 true 就跳過。
+- **失敗處理**：單檔失敗沿用前一次的 `perf[code]`。全部失敗時，在隔天速報最後加一行「⚠️ 昨日績效資料未更新」（當天速報已送出）。
+- 官網績效若非每日更新，以 `asOf` 比對，沒變就不寫。
 
 ### 3.2 淨值走勢（第一階段）
 
-- 每日 scraper 完成後追加 `series/{dma}`（第 2.3 節）。
-- LIFF 單檔頁顯示折線圖，區間切換：1 個月、3 個月、6 個月、1 年、全部。資料不足的區間按鈕停用，並註明「自 yyyy/mm/dd 起累積」。
-- 合併列示的標的（例如 DMA118/119）走勢只畫一條，取月撥現代號。
+- 每次抓取後，對「淨值日期有推進或淨值被更正」的代號追加 `series/{code}`。
+- LIFF 單檔頁顯示折線圖，區間：1 個月、3 個月、6 個月、1 年、全部。資料不足的區間按鈕停用，並註明「自 yyyy/mm/dd 起累積」。
+- **合併列示的標的**（例如 DMA118/119，淨值相同）：走勢圖只畫一條，讀同組第一個代號（與 v1 速報合併規則相同的代表代號）。使用者開 `/fund/DMA119` 時也顯示這條線。
 
 ### 3.3 LIFF 頁面（第一階段）
 
@@ -133,89 +171,110 @@ LIFF size：`full`。路由：
 
 | 路徑 | 內容 |
 |---|---|
-| `/` 我的標的 | 已訂閱清單：名稱、最新淨值、淨值日期、預設績效（含撥回，期間依 `perfPeriods` 第一個）；最上方置頂未讀提醒（第二階段） |
-| `/search` 搜尋 | 依系列分組列出全部標的，可用代號、名稱、投信搜尋；每列有勾選框，直接訂閱或取消 |
-| `/fund/:dma` 單檔頁 | 名稱、系列、停售標記、淨值；走勢圖；績效表（所有期間，含撥回與不含撥回兩欄）；撥回率（官網有才顯示）；官網連結；警語 |
+| `/` 我的標的 | 依 `codes`、`series`、`placement` 組出的清單（與「淨值」文字回覆同一套邏輯）：名稱、淨值、淨值日期、一個預設績效數字（含撥回，期間取 `perfPeriods` 第一個）；第二階段起最上方置頂未讀提醒 |
+| `/search` 搜尋 | 依系列分組列出全部標的，可用代號、名稱、投信搜尋；勾選即訂閱或取消。合併列示的標的勾一次就是整組（與文字指令「訂閱 DMA118」行為一致）；完整列出的保單可整個系列訂閱 |
+| `/fund/:code` 單檔頁 | 名稱、系列、停售標記、淨值；走勢圖；績效表；撥回率（官網有才顯示）；官網連結；警語 |
 | `/compare` 比較（第二階段） | 第 3.5 節 |
 | `/alerts` 提醒設定（第二階段） | 第 3.6 節 |
 
-API（`api/`，全部需 ID token）：
+**單檔頁的績效表**：列 = 期間，欄 = 含撥回、不含撥回。合併列示的標的若各撥回方式的績效數字相同，只顯示一組；不同時，上方加撥回方式切換（月撥現／轉投入／累積…），預設為網址上的代號。
+
+API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 
 | Method | Path | 說明 |
 |---|---|---|
-| GET | `/api/me` | 訂閱清單、付費狀態、未讀提醒 |
-| PUT | `/api/me/subs` | 整批更新訂閱（body: `string[]`），驗證代號存在 |
-| GET | `/api/funds` | 全部標的摘要（來自 `snapshots/latest`，可設 5 分鐘快取） |
-| GET | `/api/funds/:dma` | 單檔詳情 + `series` |
+| GET | `/api/funds` | 全部標的摘要（`catalog` + `funds` + 每檔預設績效） |
+| GET | `/api/funds/:code` | 單檔詳情：完整 `perf`、同組代號、`series` 走勢 |
+| GET | `/api/me` | `{ codes, series, placement, paidUntil, hits }` |
+| PUT | `/api/me/subs` | body `{ codes, series, placement }`，整批取代；伺服器驗證代號與系列存在、自動補齊合併列示的同組代號，與文字指令共用同一個寫入函式 |
+| DELETE | `/api/me/alert-hits` | 前端顯示完提醒後呼叫，清除 `alertHits`（第二階段） |
 | GET/PUT | `/api/me/alerts` | 第二階段 |
 
-- Rich Menu 從 3 格改為：「查詢淨值」（文字）、「我的標的」（開 LIFF `/`）、「搜尋訂閱」（開 LIFF `/search`）。
+- 第一次呼叫 `/api/me` 時，若 `users/{id}` 不存在就建立，並寫入 `displayName`、`shortId`。
+- Rich Menu 改為：「查詢淨值」（文字）、「我的標的」（開 LIFF `/`）、「搜尋訂閱」（開 LIFF `/search`）。
 - 文字指令全部保留，作為 LIFF 打不開時的備案。
 
 ### 3.4 文字回覆調整（第一階段）
 
-- 「淨值」回覆：每檔一行維持 v1 格式。績效**預設不放進文字**，以免超過複製轉貼的長度；最下方加一行「📊 走勢與績效：<LIFF 連結>」。（是否在每行附一個含撥回期間的數字，待比爾決定，見第 6 節）
-- 單檔查詢「DMA012」：增加含撥回的 1 個月、1 年、成立以來三個數字（期間可設定）。
-- 結尾警語改讀 `config/app.disclaimers`。
+- **「淨值」回覆拆成兩則訊息**（同一次 reply，最多 5 則，都免費）（預設，待確認）：
+  1. 第一則：v1 速報原樣，純文字，業務員長按整則轉貼給客戶時不會帶到 LIFF 連結。
+  2. 第二則：「📊 走勢與績效：<LIFF 連結>」，第二階段起前面再加置頂提醒。
+- 績效**不放進第一則速報**，維持好轉貼的長度。
+- 單檔查詢「DMA012」：增加含撥回的 3 個期間（預設一個月、一年、成立以來，可設定），並附撥回相關警語一行。
+- 所有警語改讀 `config/app.disclaimers`（第一階段就做）。
 
 ### 3.5 比較排行（第二階段）
 
 - 範圍：同一系列，或使用者勾選的 2 到 5 檔。
 - 指標：使用者選期間，以及含撥回或不含撥回；另可依撥回率排序（官網有才列）。
 - 只呈現官方數字，不加「推薦」「最佳」等字眼；表頭註明資料日期。
-- 底部固定警語（讀 `config/app.disclaimers.compare`）。
+- 底部固定警語（`config/app.disclaimers.compare`）。
 
 ### 3.6 查詢時提醒（第二階段）
 
-- 類型：淨值低於、淨值高於、撥回率變動（官網有才開放）、系列新增標的（沿用 v1 第 11 節新增偵測）。
-- 每人上限 20 條。
-- 評估時機：scraper 每天更新完成後，逐條比對，命中就寫入 `alertHits/{userId}`。同一淨值日不重複觸發。
+- 類型：淨值低於、淨值高於、撥回率變動（官網有才開放）、新增標的（可指定系列，不指定 = 全站；沿用 v1 的新增偵測）。
+- 每人上限 20 條，存在 `alerts/{userId}`；`users.hasAlerts` 同步更新。
+- **評估**：每天淨值更新完成後，讀 `alerts` 集合（不掃 `users/`），逐條比對，命中就寫入 `alertHits/{userId}`。
+- **重複觸發規則**（預設，待確認）：觸發後 `armed = false`；淨值回到門檻另一側時才重新 `armed = true`。所以連跌 5 天只提醒一次，反彈過門檻後再跌破才會再提醒。
 - **不推播**。顯示時機：
-  - 使用者打「淨值」時，在回覆最上方加「🔔 提醒：DMA115 淨值 9.48，低於你設的 9.50」。
-  - 開 LIFF 時置頂顯示。
-  - 顯示後清除。
-- 付費訂閱者例外：提醒併入其每日推播（第 3.7 節），不另外多推一則。
+  - 打「淨值」時，放在第二則訊息最上方，例如「🔔 DMA115 淨值 9.48，低於你設的 9.50」。reply 呼叫成功後才清除對應的 hits。
+  - 開 LIFF 時置頂顯示，前端顯示後呼叫 `DELETE /api/me/alert-hits` 才清除。讀取本身不清除，避免網路重試時漏看。
+- 付費訂閱者：提醒併入其每日推播（第 3.7 節），推播成功後清除。
 
 ### 3.7 付費推播（第二階段後，視需求）
 
 - 開關：`config/app.paidPushEnabled`，預設關閉。
-- 內容：每個交易日 1 則合併速報（訂閱標的 + 當日提醒命中），比爾的速報完成後依序推送。
+- 內容：每個交易日 1 則合併速報（訂閱標的 + 當日提醒）。**到期前 3 天起，在這則推播最後一行提醒續費**（付費者通常不會手動查詢，放在查詢回覆會漏看）。
 - 資格：`users.paidUntil >= 今天`。
-- 額度保護：推播前檢查 `pushLog` 與 LINE quota API；預估本月剩餘額度不足以推完全部付費者時，當天改為全部不推並通知比爾，避免部分人收到、部分人沒有。
-- 方案：輕用量時最多約 7 位付費者；超過就升中用量（NT$1,000／月，約 135 人）。
-- 定價建議：NT$99／月或 NT$990／年（打平需 11 位付費者，詳見 ROADMAP）。
-- 收款與開通：
-  - 初期以轉帳或 LINE Pay 轉帳，比爾以管理指令開通：「開通 <userId 末 6 碼> 30」→ 延長 30 天。
-  - 付費者超過 30 人時，再接金流定期定額（綠界或藍新，推測），以 webhook 自動延長 `paidUntil`。
-- 到期前 3 天：在該使用者查詢的回覆中提醒續費；到期後自動停推，恢復免費版。
-- 管理指令（只接受比爾的 userId）：`開通`、`停用`、`付費名單`、`本月推播用量`。
+- 時機：比爾的速報送出之後，依序推送。
+- **額度保護**：
+  - 每送出一則就 `pushLog/{yyyy-mm}.count` 加 1。
+  - 已用量取 `max(pushLog.count, LINE quota/consumption)`（LINE 的統計有延遲）。
+  - 送出前預估本月剩餘額度，不足以推完全部付費者時，當天全部不推，並在隔天比爾的速報中告知，避免部分人收到、部分人沒有。
+- **冪等與錯誤隔離**：
+  - 每成功送給一人，就把 userId 加進 `pushDeliveries/{date}`；重跑時跳過已送達者。
+  - 單一使用者失敗（例如已封鎖官方帳號）只記錄，不中斷後面的人；連續 3 天失敗的使用者自動暫停推播，並列入比爾的速報。
+- **方案容量**：輕用量最多約 7 位付費者；超過就升中用量（NT$1,000／月，約 135 人）。
+- **定價建議**：NT$99／月或 NT$990／年（打平需 11 位付費者，詳見 ROADMAP）。
+- **收款與開通**：
+  - 初期以轉帳或 LINE Pay 轉帳；付費者在 LIFF「我的帳號」頁看到自己的 `shortId`，轉帳時附上。
+  - 比爾用管理指令開通：「開通 <shortId> 30」，新到期日 = `max(今天, paidUntil) + 30 天`，提早續費不吃掉剩餘天數。同時寫一筆 `payments`。
+  - 付費者超過 30 人時，再接金流定期定額（綠界或藍新，推測），以 webhook 自動延長。
+- **管理指令**（只接受比爾的 userId）：
+  - `開通 <shortId> <天數>`、`停用 <shortId>`
+  - `備註 <shortId> <文字>`：寫入 `adminNote`（預設，待確認）
+  - `付費名單`：列出 shortId、`displayName`、`adminNote`、到期日
+  - `本月推播用量`
+- 到期後自動停推，恢復免費版。
 - 稅務：個人持續收費可能要辦營業登記或報稅，開放收費前先問會計師（推測）。
 
 ### 3.8 分享圖卡（第二階段後）
 
-- 從 LIFF 單檔頁或比較頁按「產生圖卡」，由 `cardgen/` 產生 1080×1350 PNG，用 `liff.shareTargetPicker` 或下載後轉傳。
+- 從 LIFF 單檔頁或比較頁按「產生圖卡」，產生 1080×1350 PNG，用 `liff.shareTargetPicker` 或下載後轉傳。
+- 產圖用 `satori`（版面轉 SVG）+ `@resvg/resvg-js`（轉 PNG），在現有 Cloud Run 服務內完成，不需 Chromium。中文字型選子集化的 Noto Sans TC，控制映像檔大小。
 - 內容：標題、資料日期、淨值、選定的績效數字（註明含撥回或不含撥回）、迷你走勢圖。
 - 底部固定：資料來源、「個人整理，非保險公司官方資訊」、「過去績效不代表未來」，以及撥回相關警語，逐條對照 `/compliance` 檢核表。
 - 不放個人聯絡方式（業務員要加自己的資訊時另議）。
-- 產圖結果快取（同一檔、同一資料日期只產一次），存 Cloud Storage，30 天自動刪除。
+- **快取鍵**：卡片類型 + 代號組合（比較頁要排序後串接）+ 期間 + 含／不含撥回 + 資料日期。存 Cloud Storage，30 天自動刪除。
 
 ### 3.9 多保險公司（第三階段）
 
-Adapter 介面，每家保險公司一個實作：
+Adapter 介面：
 
 ```ts
 interface InsurerAdapter {
-  id: string;                                 // 'cardif', ...
-  listFunds(): Promise<FundMeta[]>;           // 代號、名稱、系列（保單）、停售
-  fetchNav(code: string): Promise<{ nav: number; navDate: string }>;
-  fetchPerf?(code: string): Promise<FundPerf>; // 官網沒有就不實作
+  id: string;                                            // 'cardif', ...
+  listFunds(): Promise<FundInfoLike[]>;                  // 代號、名稱、系列（保單）、停售
+  fetchNavs(codes: string[]): Promise<Record<string, NavPoint>>;   // 逐檔或整頁一次抓都適用；沿用 v1 NavPoint
+  fetchPerf?(codes: string[]): Promise<Record<string, FundPerf>>;  // 官網沒有就不實作
 }
 ```
 
-- 代號加保險公司前綴避免衝突（例如 `cardif:DMA115`）；法巴維持原本的顯示代號以相容 v1 訂閱。
-- 先盤點各家的網站平台，同為 MoneyDJ 白牌平台者優先（推測可共用大部分解析程式）。
+- **代號規則**：內部一律帶前綴（`cardif:DMA115`、`<insurer>:<code>`）。**沒有前綴的代號一律視為 `cardif:`**，所以 v1 既有的 `users.codes`、`series/{code}`、文字指令都不用遷移。
+- **Snapshot 拆分**：改為每家一份 `snapshots/{insurerId}`（法巴沿用 `snapshots/latest` 直到重構完成），避免單一文件超過 1MB。
+- 先盤點各家網站平台，同為 MoneyDJ 白牌平台者優先（推測可共用大部分解析程式）。
 - 試行 2 到 3 家，每家須連續 2 週抓取成功率 ≥ 95% 才開放給好友。
-- 每家獨立失敗，不影響其他家的推播。
+- 每家獨立失敗，不影響其他家。
 
 ---
 
@@ -223,12 +282,13 @@ interface InsurerAdapter {
 
 | 項目 | 要求 |
 |---|---|
-| 回覆速度 | webhook 回覆 < 1 秒（只讀 `snapshots/latest`）；LIFF 首頁 < 2 秒 |
+| 回覆速度 | webhook 回覆 < 1 秒（只讀 `snapshots/latest` 與 `users/{id}`）；LIFF 首頁 < 2 秒 |
+| 寫入時機 | `stats`、`lastActiveAt` 與 LINE reply 並行送出，並在回應 HTTP 200 之前 `await` 完成（Cloud Run 回應後會降 CPU，不能留背景寫入） |
 | 成本 | Google Cloud 每月預算告警 NT$100（不含 LINE 方案費） |
-| 推播額度 | 不論任何功能，送出前一律經過額度檢查函式，沒有其他推播路徑 |
-| 個資 | 只存 LINE userId 與訂閱、提醒、付費紀錄；不存顯示名稱以外的個資；付費紀錄不存卡號 |
-| 監控 | scraper 失敗、績效全數失敗、額度達 80% 時通知比爾（併入當日速報，不另推） |
-| 測試 | 解析器以存檔的官網 HTML 做單元測試；每個 adapter 都要有 fixture |
+| 推播額度 | 所有推播都經過同一個額度檢查函式（`pushLog` + quota API），沒有其他推播路徑 |
+| 個資 | 只存 LINE userId、LIFF 取得的顯示名稱、訂閱、提醒、付費紀錄與比爾的備註；付費紀錄不存卡號 |
+| 監控 | 績效全數失敗、額度達 80%：有速報時附在當日速報最後；當日未達更新門檻時，附在 13:30 的失敗通知中。都不另外推播 |
+| 測試 | 解析器以存檔的官網 HTML（Big5）做單元測試；每個 adapter 都要有 fixture；`series` 寫入、提醒的重新啟用、付費推播的冪等都要有單元測試 |
 
 ---
 
@@ -238,50 +298,80 @@ interface InsurerAdapter {
 
 - [ ] 連續 4 週，每個交易日 13:30 前更新成功、無漏推
 - [ ] `navs/{date}` 每日歸檔正常
+- [ ] 確認 LINE Login Channel 與 Messaging API Channel 在同一個 Provider（第 6 節）
 
-### 第一階段：查詢體驗（約 1.5 到 2 週）
+### 第一階段：查詢體驗（約 2 週）
 
-- [ ] 績效抓取（全部期間，含撥回與不含撥回）寫入 `snapshots/latest`
-- [ ] `series/{dma}` 每日追加
-- [ ] `api/` 四個端點 + ID token 驗證
-- [ ] LIFF `/`、`/search`、`/fund/:dma`
-- [ ] 文字回覆加 LIFF 連結、單檔查詢加績效
+- [ ] 實測 DMA 績效頁，存 fixture，定欄位對應
+- [ ] 績效抓取寫入 `snapshots/latest.perf`（`perfDone` 一天一次，速報後執行）
+- [ ] `series/{code}` 在淨值日期推進時追加
+- [ ] **警語設定化：`config/app.disclaimers` 依 `/compliance` 檢核表填好**
+- [ ] `src/api`：ID token 驗證與快取、`/api/funds`、`/api/funds/:code`、`/api/me`、`PUT /api/me/subs`（與文字指令共用寫入函式）
+- [ ] LIFF `/`、`/search`、`/fund/:code`；Firebase Hosting rewrites
+- [ ] 「淨值」回覆拆兩則、單檔查詢加績效
 - [ ] Rich Menu 更新
-- [ ] `stats` 每日統計
-- 驗收：比爾在 LIFF 完成搜尋、訂閱、看單檔走勢與績效；與官網逐欄比對 5 檔，數字一致
+- [ ] `stats` 每日統計（含 `activeUsers`）
+- 驗收：比爾在 LIFF 完成搜尋、訂閱（含整組與整個系列），文字指令「我的標的」看得到同樣結果；單檔頁走勢與績效與官網逐欄比對 5 檔，數字一致；警語逐條對照檢核表
 
 ### 第二階段：比較與提醒（約 1 到 2 週）
 
 - [ ] `/compare` 比較排行
-- [ ] `/alerts` 與提醒評估、查詢時置頂顯示
-- [ ] 警語改讀設定（`/compliance` 檢核表內容）
-- 進入條件：第一階段指標達標（好友數與每週查詢量，門檻待比爾定，例如 30 位好友、每週 100 次查詢）
-- 驗收：設定一條必然觸發的提醒，隔天打「淨值」會在最上方看到，且只出現一次
+- [ ] `alerts/{userId}`、`/alerts` 設定頁、每日評估、`armed` 重新啟用
+- [ ] 置頂顯示與 `DELETE /api/me/alert-hits`
+- 進入條件：第一階段指標達標（好友數與每週活躍人數，門檻待比爾定，例如 30 位好友、每週 100 次查詢）
+- 驗收：設一條必然觸發的提醒，隔天打「淨值」會在第二則看到且只出現一次；淨值持續低於門檻時不再重複提醒
 
 ### 第二階段後（視需求）
 
-- [ ] 付費推播（第 3.7 節）：4 到 5 位業務員免費試用 1 個月，再決定是否開放收費
+- [ ] 付費推播（第 3.7 節）：`pushLog`、`pushDeliveries`、管理指令、`shortId`；先讓 4 到 5 位業務員免費試用 1 個月
 - [ ] 分享圖卡（第 3.8 節）：先給 2 到 3 位業務員看草稿
 
 ### 第三階段：其他保險公司（每家 1 到 3 天）
 
 - [ ] 盤點各家網站平台
-- [ ] adapter 介面重構法巴爬蟲
+- [ ] 以 adapter 介面重構法巴爬蟲，snapshot 拆分
 - [ ] 2 到 3 家試行
 
 ---
 
 ## 6. 待確認
 
-- [ ] `/compliance` 資料夾的位置（比爾的 Mac 上），以及檢核表中要用的警語條文
-- [ ] 「淨值」文字回覆是否在每行附一個含撥回期間的數字？（建議不附，績效看 LIFF）
-- [ ] 第二階段的啟動門檻（好友數、每週查詢量）
+需要比爾決定：
+
+- [ ] LINE Login Channel 是否已經（或將會）建在與 Messaging API Channel **同一個 Provider** 下？
+- [ ] 「淨值」回覆的 LIFF 連結獨立成第二則訊息（預設），還是附在速報最後？
+- [ ] 提醒觸發後的行為：跨回門檻才重新啟用（預設）、觸發一次就停用，還是每天都提醒直到刪除？
+- [ ] 付費名單是否存比爾自訂的備註 `adminNote` 與 LIFF 顯示名稱（預設：都存）？
+- [ ] `/compliance` 資料夾的位置（比爾的 Mac 上），以及要用的警語條文
+- [ ] 第二階段的啟動門檻（好友數、每週活躍人數）
 - [ ] 第三階段優先哪 2 到 3 家保險公司
 - [ ] 付費推播的收款方式
-- [ ] DMA 的「基金績效」頁表格結構，以及含撥回與不含撥回的呈現方式（流程已知，見第 3.1 節；開工時用 1 到 2 檔 DMA 實測）
+
+開工時實測：
+
+- [ ] DMA「基金績效」頁的網址、編碼、表格結構，以及含撥回與不含撥回的呈現方式（流程見第 3.1 節）
 
 已確認：
-- [x] 官網單檔頁有現成績效欄位；全部期間都抓，含撥回與不含撥回兩組都要
+
+- [x] 官網有現成績效欄位；全部期間都抓，含撥回與不含撥回兩組都要
 - [x] 不回補歷史淨值、不自算報酬率
 - [x] 好友端不推播；主動推播保留作為付費項目
 - [x] 個人專案，主要使用者是業務員
+
+---
+
+## 附錄：r2 修訂紀錄（依 2026-12-14 審查意見）
+
+| 審查項目 | 處理 |
+|---|---|
+| `series` 巢狀陣列 | 改為平行陣列 `dates` / `navs`（§2.3） |
+| `users` 欄位與 v1 不符 | 沿用 `codes` / `series` / `placement`，API 對齊（§2.4、§3.3） |
+| `navs` 與 `series` 用途矛盾、格式不符 | `navs` 僅作備份且維持 v1 格式；走勢只讀 `series`（§2.2、§2.3） |
+| 警語排在第二階段 | 提前到第一階段（§0、§5） |
+| LIFF Provider、openid、Login Channel ID、CORS、驗證延遲 | 新增 §1.1、§1.2 |
+| 績效抓取重跑、編碼、合併標的、series 白寫 | `perfDone` 速報後一天一次；Big5；單檔頁撥回方式切換；只在日期推進時寫（§3.1 到 §3.3） |
+| 提醒結構與邊界 | `alerts` 獨立集合、`series` 欄位、`armed` 重新啟用、明確清除（§2.5、§3.6） |
+| 付費推播 | `pushLog`、`pushDeliveries`、錯誤隔離、續費提醒放推播內、`shortId`、`max(today, paidUntil)`、`adminNote`（§2.6、§3.7） |
+| snapshot 1MB 風險 | 頂層 `perf`；第三階段每家一份（§2.1、§3.9） |
+| adapter 介面 | `fetchNavs(codes)`、沿用 `NavPoint`、無前綴視為 `cardif:`（§3.9） |
+| 回覆複製體驗、圖卡、統計、監控措辭 | 兩則 reply、satori 產圖與完整快取鍵、`activeUsers`、寫入時機、監控分情況（§3.4、§3.8、§4） |
