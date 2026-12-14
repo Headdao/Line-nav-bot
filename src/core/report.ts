@@ -23,6 +23,8 @@ export type CatalogEntry = FundInfo & {
 
 export interface SeriesInfo {
   name: string;
+  /** 官網保單代號，例如 UA0053 */
+  product?: string;
   emoji: string;
   order: number;
   /** 完整列出：重疊的標的也列在這個系列，可整個系列訂閱 */
@@ -40,6 +42,8 @@ export interface Subscription {
   codes: string[];
   /** 訂閱的完整系列名稱 */
   series: string[];
+  /** 單檔訂閱要放在哪個商品下：組內第一個代號 → 商品名稱。未指定時用主要商品。 */
+  placement?: Record<string, string>;
 }
 
 export const catalogToJSON = (c: Catalog) => ({ funds: Object.fromEntries(c.funds), series: c.series });
@@ -87,6 +91,7 @@ export function buildCatalog(products: ProductConfig[], pages: ProductPage[]): C
     if (!page) return;
     series.push({
       name: cfg.seriesName ?? seriesNameFromTitle(page.title),
+      product: cfg.code.toUpperCase(),
       emoji: cfg.emoji ?? DEFAULT_EMOJI,
       order,
       complete: !!cfg.complete,
@@ -118,10 +123,29 @@ export function buildSubscriptionLines(
 ): ReportLine[] {
   const subSeries = catalog.series.filter((s) => s.complete && sub.series.includes(s.name));
   const covered = new Set(subSeries.flatMap((s) => s.codes));
-  const lines = buildLines(catalog, navs, sub.codes.filter((c) => !covered.has(c)), opts);
+  // 單檔訂閱依使用者指定的商品分組，未指定或已無該商品時用主要商品
+  const byTarget = new Map<string, string[]>();
+  for (const c of sub.codes.filter((x) => !covered.has(x))) {
+    const head = siblings(catalog, c)[0] ?? c;
+    const want = sub.placement?.[head];
+    const target = want && catalog.series.some((s) => s.name === want && s.codes.includes(c)) ? want : '';
+    byTarget.set(target, [...(byTarget.get(target) ?? []), c]);
+  }
+  const lines: ReportLine[] = [];
+  for (const [target, cs] of byTarget) {
+    const s = catalog.series.find((x) => x.name === target);
+    lines.push(...buildLines(s ? withSeries(catalog, s) : catalog, navs, cs, opts));
+  }
   for (const s of subSeries) lines.push(...buildLines(withSeries(catalog, s), navs, s.codes, opts));
   const seenClosed = new Set<string>();
+  const seenLine = new Set<string>();
   return lines
+    .filter((l) => {
+      const k = `${l.seriesOrder}|${l.codes.join(',')}`;
+      if (seenLine.has(k)) return false;
+      seenLine.add(k);
+      return true;
+    })
     .sort((a, b) => a.seriesOrder - b.seriesOrder || a.codes[0].localeCompare(b.codes[0]))
     .filter((l) => {
       if (!l.closed) return true;

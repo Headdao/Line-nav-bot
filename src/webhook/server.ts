@@ -30,7 +30,11 @@ async function loadData(): Promise<BotData> {
 const users: UserStore = {
   async getSubs(userId) {
     const s = await db.doc(`users/${userId}`).get();
-    return { codes: (s.get('codes') as string[] | undefined) ?? [], series: (s.get('series') as string[] | undefined) ?? [] };
+    return {
+      codes: (s.get('codes') as string[] | undefined) ?? [],
+      series: (s.get('series') as string[] | undefined) ?? [],
+      placement: (s.get('placement') as Record<string, string> | undefined) ?? {},
+    };
   },
   async setSubs(userId, sub) {
     await db.doc(`users/${userId}`).set({ ...sub, updatedAt: new Date().toISOString() }, { merge: true });

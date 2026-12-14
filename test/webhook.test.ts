@@ -91,7 +91,7 @@ describe('complete series', () => {
     expect(t.indexOf('DMA114/115')).toBeGreaterThan(t.indexOf('《好利成彰》'));
     expect(t.indexOf('DMA118/119')).toBeLessThan(t.indexOf('《好利成彰》'));
     const list = await handleText('我的標的', 'U1', data, users);
-    expect(list[0].text).toContain('《好利成彰》整個系列');
+    expect(list[0].text).toContain('《好利成彰》整個商品');
     await handlePostback('unseries:好利成彰', 'U1', data, users);
     expect(users.db.U1.series).toEqual([]);
   });
@@ -109,6 +109,43 @@ describe('complete series', () => {
     const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
     expect(t.match(/DMA094\/095/g)).toHaveLength(2);
     expect(t.indexOf('《金色榮耀》')).toBeGreaterThan(t.indexOf('《好利成彰》'));
+  });
+
+  it('lists the products a fund is on', async () => {
+    const r = await handleText('商品 dma094', 'U1', data, memUsers());
+    expect(r[0].text).toContain('貝萊德-ESG永續享利(DMA094/095)');
+    expect(r[0].text).toContain('上架商品（2）');
+    expect(r[0].text).toContain('• 好利成彰\n');
+    expect(r[0].text).not.toContain('UA0053');
+    expect(r[0].text).toContain('• 金色榮耀\n');
+    expect(r[0].text).toContain('最新淨值：9.31（2026/12/10）');
+    const multi = await handleText('商品 DMA083', 'U1', data, memUsers());
+    expect(multi[0].text).toContain('上架商品（4）');
+  });
+
+  it('asks where to place a multi-product fund and uses the choice', async () => {
+    const users = memUsers();
+    const r = await handleText('訂閱 DMA094', 'U1', data, users);
+    expect(r[1].text).toContain('上架在 2 個商品');
+    expect(r[1].quickReply!.items.map((i) => i.action.data)).toEqual(['place:DMA094:好利成彰', 'place:DMA094:金色榮耀']);
+    let [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t).toContain('《好利成彰》');
+    expect(t).not.toContain('《金色榮耀》');
+
+    expect((await handlePostback('place:DMA094:金色榮耀', 'U1', data, users))[0].text).toContain('放在《金色榮耀》');
+    [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t).toContain('《金色榮耀》');
+    expect(t).not.toContain('《好利成彰》');
+    expect(t.match(/DMA094\/095/g)).toHaveLength(1);
+
+    await handleText('取消訂閱 DMA094', 'U1', data, users);
+    expect(users.db.U1.placement).toEqual({});
+  });
+
+  it('does not ask for single-product funds and rejects a wrong product', async () => {
+    const users = memUsers();
+    expect(await handleText('訂閱 DMA128', 'U1', data, users)).toHaveLength(1);
+    expect((await handleText('放在 DMA128 金色榮耀', 'U1', data, users))[0].text).toContain('沒有上架');
   });
 
   it('reads the legacy catalog format', () => {
