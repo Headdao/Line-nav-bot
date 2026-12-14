@@ -84,10 +84,10 @@ describe('complete series', () => {
     const users = memUsers();
     expect((await handleText('訂閱 好利成彰', 'U1', data, users))[0].text).toContain('已訂閱整個《好利成彰》');
     await handleText('訂閱 DMA118', 'U1', data, users);
-    await handleText('訂閱 DMA083', 'U1', data, users); // 已在好利成彰內，不重複
+    await handleText('訂閱 DMA083', 'U1', data, users); // 屬於 4 個系列，每個系列各列一次
     const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
     expect(t).toContain('《好利成彰》');
-    expect(t.match(/DMA083/g)).toHaveLength(1);
+    expect(t.match(/DMA083/g)).toHaveLength(4);
     expect(t.indexOf('DMA114/115')).toBeGreaterThan(t.indexOf('《好利成彰》'));
     expect(t.indexOf('DMA118/119')).toBeLessThan(t.indexOf('《好利成彰》'));
     const list = await handleText('我的標的', 'U1', data, users);
@@ -109,6 +109,23 @@ describe('complete series', () => {
     const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
     expect(t.match(/DMA094\/095/g)).toHaveLength(2);
     expect(t.indexOf('《金色榮耀》')).toBeGreaterThan(t.indexOf('《好利成彰》'));
+  });
+
+  it('shows a single subscription in every complete series it belongs to', async () => {
+    const users = memUsers();
+    await handleText('訂閱 DMA094', 'U1', data, users);
+    await handleText('訂閱 DMA118', 'U1', data, users);
+    const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t.match(/DMA094\/095/g)).toHaveLength(2);
+    expect(t).toContain('《好利成彰》');
+    expect(t).toContain('《金色榮耀》');
+    expect(t.match(/DMA118\/119/g)).toHaveLength(1);
+  });
+
+  it('keeps the featured report in the sample format', async () => {
+    const [t] = (await handleText('淨值', 'U9', data, memUsers())).map((m) => m.text);
+    expect(t).not.toContain('《好利成彰》');
+    expect(t.match(/DMA114\/115/g)).toHaveLength(1);
   });
 
   it('reads the legacy catalog format', () => {

@@ -55,9 +55,12 @@ function displayName(data: BotData, code: string): string {
 const fundItem = (data: BotData, code: string) =>
   `${displayName(data, code)}(${formatCodes(siblings(data.catalog, code))})${seriesTags(data.catalog, code)}`;
 
-function report(data: BotData, sub: Subscription): OutMessage[] {
-  return formatReport(buildSubscriptionLines(data.catalog, data.navs, sub, opts), opts).map((t) => text(t));
+function report(data: BotData, sub: Subscription, expandSeries = true): OutMessage[] {
+  return formatReport(buildSubscriptionLines(data.catalog, data.navs, sub, { ...opts, expandSeries }), opts).map((t) => text(t));
 }
+
+/** 精選速報維持比爾範例的格式，不展開到其他系列。 */
+const featured = (data: BotData) => report(data, { codes: FEATURED_CODES, series: [] }, false);
 
 const completeSeries = (data: BotData, name: string) =>
   data.catalog.series.find((s) => s.complete && s.name === name.trim().replace(/[《》]/g, ''));
@@ -146,7 +149,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
     const { sub, notice } = await pruneSubs(data, users, userId);
     const pre = notice ? [notice] : [];
     if (sub.codes.length || sub.series.length) return [...pre, ...report(data, sub)].slice(0, 5);
-    return [...pre, ...report(data, { codes: FEATURED_CODES, series: [] }), text('以上是精選標的。想看自己的標的，輸入「訂閱 豐收」或「訂閱 DMA118」。')];
+    return [...pre, ...featured(data), text('以上是精選標的。想看自己的標的，輸入「訂閱 豐收」或「訂閱 DMA118」。')];
   }
   if (/^(說明|help|\?|？)$/i.test(msg)) return [text(HELP)];
   if (msg === '我的標的') return myFunds(data, users, userId);
@@ -204,5 +207,5 @@ export async function handlePostback(postback: string, userId: string, data: Bot
 
 export function welcome(data: BotData): OutMessage[] {
   const intro = text(`歡迎加入法巴人壽淨值速報 💎\n每個交易日中午後更新淨值。\n\n${HELP}`);
-  return data.catalog.funds.size ? [intro, ...report(data, { codes: FEATURED_CODES, series: [] })].slice(0, 5) : [intro];
+  return data.catalog.funds.size ? [intro, ...featured(data)].slice(0, 5) : [intro];
 }

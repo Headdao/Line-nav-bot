@@ -126,9 +126,11 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   const isLast = deps.force ? false : minutes >= WINDOW_END;
 
   if (!run.pushed && advanced / codes.length >= ratioNeeded) {
-    const sub = (deps.adminUserId && (await deps.store.getUserSubs(deps.adminUserId))) || { codes: FEATURED_CODES, series: [] };
+    const own = deps.adminUserId ? await deps.store.getUserSubs(deps.adminUserId) : undefined;
+    const sub = own ?? { codes: FEATURED_CODES, series: [] };
     const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
-    const texts = withNotices(formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts), notices);
+    const lines = buildSubscriptionLines(catalog, snapshot, sub, { ...opts, expandSeries: !!own });
+    const texts = withNotices(formatReport(lines, opts), notices);
     if (await sendToAdmin(deps, texts, log)) {
       run.pushed = true;
       pushed = 'report';

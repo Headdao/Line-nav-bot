@@ -107,27 +107,33 @@ export function buildCatalog(products: ProductConfig[], pages: ProductPage[]): C
 }
 
 /**
- * 依訂閱產生速報行：完整系列以整個區塊列出，單檔訂閱列在主要系列；
- * 已被訂閱系列涵蓋的單檔不重複列，停售區塊依代號去重。
+ * 依訂閱產生速報行：
+ * - 訂閱的完整系列以整個區塊列出；
+ * - 單檔訂閱列在主要系列，並在它所屬的每個「完整列出」系列區塊各列一次（expandSeries，預設開啟）；
+ * - 同一系列同一行只列一次，停售區塊依代號去重。
  */
 export function buildSubscriptionLines(
   catalog: Catalog,
   navs: Record<string, NavPoint | undefined>,
   sub: Subscription,
-  opts: ReportOptions = {},
+  opts: ReportOptions & { expandSeries?: boolean } = {},
 ): ReportLine[] {
   const subSeries = catalog.series.filter((s) => s.complete && sub.series.includes(s.name));
-  const covered = new Set(subSeries.flatMap((s) => s.codes));
-  const lines = buildLines(catalog, navs, sub.codes.filter((c) => !covered.has(c)), opts);
+  const lines: ReportLine[] = buildLines(catalog, navs, sub.codes, opts);
+  if (opts.expandSeries ?? true) {
+    for (const s of catalog.series.filter((x) => x.complete && !sub.series.includes(x.name))) {
+      const inS = sub.codes.filter((c) => s.codes.includes(c) && catalog.funds.get(c)?.seriesOrder !== s.order);
+      if (inS.length) lines.push(...buildLines(withSeries(catalog, s), navs, inS, opts));
+    }
+  }
   for (const s of subSeries) lines.push(...buildLines(withSeries(catalog, s), navs, s.codes, opts));
-  const seenClosed = new Set<string>();
+  const seen = new Set<string>();
   return lines
     .sort((a, b) => a.seriesOrder - b.seriesOrder || a.codes[0].localeCompare(b.codes[0]))
     .filter((l) => {
-      if (!l.closed) return true;
-      const k = l.codes.join(',');
-      if (seenClosed.has(k)) return false;
-      seenClosed.add(k);
+      const k = l.closed ? `closed|${l.codes.join(',')}` : `${l.seriesOrder}|${l.codes.join(',')}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
       return true;
     });
 }
