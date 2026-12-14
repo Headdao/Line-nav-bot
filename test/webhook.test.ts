@@ -91,7 +91,7 @@ describe('complete series', () => {
     expect(t.indexOf('DMA114/115')).toBeGreaterThan(t.indexOf('《好利成彰》'));
     expect(t.indexOf('DMA118/119')).toBeLessThan(t.indexOf('《好利成彰》'));
     const list = await handleText('我的標的', 'U1', data, users);
-    expect(list[0].text).toContain('《好利成彰》整個系列');
+    expect(list[0].text).toContain('《好利成彰》整個商品');
     await handlePostback('unseries:好利成彰', 'U1', data, users);
     expect(users.db.U1.series).toEqual([]);
   });
@@ -109,6 +109,17 @@ describe('complete series', () => {
     const [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
     expect(t.match(/DMA094\/095/g)).toHaveLength(2);
     expect(t.indexOf('《金色榮耀》')).toBeGreaterThan(t.indexOf('《好利成彰》'));
+  });
+
+  it('lists the products a fund is on', async () => {
+    const r = await handleText('商品 dma094', 'U1', data, memUsers());
+    expect(r[0].text).toContain('貝萊德-ESG永續享利(DMA094/095)');
+    expect(r[0].text).toContain('上架商品（2）');
+    expect(r[0].text).toContain('• 好利成彰（UA0053）');
+    expect(r[0].text).toContain('• 金色榮耀（UA0080）');
+    expect(r[0].text).toContain('最新淨值：9.31（2026/12/10）');
+    const multi = await handleText('商品 DMA083', 'U1', data, memUsers());
+    expect(multi[0].text).toContain('上架商品（4）');
   });
 
   it('reads the legacy catalog format', () => {

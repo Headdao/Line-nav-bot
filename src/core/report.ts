@@ -23,6 +23,8 @@ export type CatalogEntry = FundInfo & {
 
 export interface SeriesInfo {
   name: string;
+  /** 官網保單代號，例如 UA0053 */
+  product?: string;
   emoji: string;
   order: number;
   /** 完整列出：重疊的標的也列在這個系列，可整個系列訂閱 */
@@ -87,6 +89,7 @@ export function buildCatalog(products: ProductConfig[], pages: ProductPage[]): C
     if (!page) return;
     series.push({
       name: cfg.seriesName ?? seriesNameFromTitle(page.title),
+      product: cfg.code.toUpperCase(),
       emoji: cfg.emoji ?? DEFAULT_EMOJI,
       order,
       complete: !!cfg.complete,
