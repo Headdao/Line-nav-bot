@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# 部署排程抓取工作到 Google Cloud（Cloud Run Job + Cloud Scheduler + Firestore）。
+# 需先 `gcloud auth login`。在 repo 根目錄執行：bash deploy/deploy-scraper.sh
+set -euo pipefail
+PROJECT=${PROJECT:-line-nav-bot}
+REGION=${REGION:-asia-east1}
+JOB=nav-scraper
+
+gcloud config set project "$PROJECT"
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  cloudscheduler.googleapis.com firestore.googleapis.com secretmanager.googleapis.com
+
+# Firestore（已存在會略過）
+gcloud firestore databases describe --database='(default)' >/dev/null 2>&1 || \
+  gcloud firestore databases create --database='(default)' --location="$REGION"
+
+# 建置並部署 Job
+gcloud run jobs deploy "$JOB" --source . --region "$REGION" \
+  --memory 512Mi --task-timeout 600 --max-retries 0
+
+# 交易日 12:00–13:45 每 15 分鐘觸發（程式只在 12:15–13:30 實際執行）
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+gcloud run jobs add-iam-policy-binding "$JOB" --region "$REGION" \
+  --member "serviceAccount:$SA" --role roles/run.invoker >/dev/null
+URI="https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/$JOB:run"
+if gcloud scheduler jobs describe "$JOB-trigger" --location "$REGION" >/dev/null 2>&1; then
+  gcloud scheduler jobs update http "$JOB-trigger" --location "$REGION" --schedule '*/15 12-13 * * 1-5' \
+    --time-zone Asia/Taipei --uri "$URI" --http-method POST --oauth-service-account-email "$SA"
+else
+  gcloud scheduler jobs create http "$JOB-trigger" --location "$REGION" --schedule '*/15 12-13 * * 1-5' \
+    --time-zone Asia/Taipei --uri "$URI" --http-method POST --oauth-service-account-email "$SA"
+fi
+
+echo "部署完成。手動實測（忽略時段、只抓不推）："
+echo "  gcloud run jobs execute $JOB --region $REGION --update-env-vars FORCE=1 --wait"
