@@ -39,4 +39,6 @@ else
 fi
 
 echo "部署完成。手動實測（忽略時段、只抓不推）："
-echo "  gcloud run jobs execute $JOB --region $REGION --update-env-vars FORCE=1 --wait"
+echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1"
+echo "  gcloud run jobs execute $JOB --region $REGION --wait"
+echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE"
