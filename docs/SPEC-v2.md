@@ -2,7 +2,7 @@
 
 最後更新：2026-12-14（r2，依審查意見修訂）
 依據：`docs/ROADMAP.md`（方向評估與路線圖）、`PLAN.md`（v1 規格）、`main` 上的 v1 程式碼（`src/`）
-狀態：草案。**v1 法巴機器人做穩之前不開工。** 標示「（推測）」者未實測，開工前要先驗證。標示「（預設，待確認）」者是暫定做法，見第 6 節。
+狀態：草案。**v1 法巴機器人做穩之前不開工。** 標示「（推測）」者未實測，開工前要先驗證。
 
 ---
 
@@ -14,7 +14,7 @@
 | 好友端不推播 | 免費版只用 reply 與 LIFF，不吃推播額度。主動推播只給比爾，以及日後的付費訂閱者（第 3.7 節）。 |
 | 不回補、不自算 | 不回補歷史淨值，也不自行計算報酬率。績效一律照抄官網現成欄位。走勢圖從上線日起每天累積。 |
 | 官網有才放 | 官網沒有的數字一律不提供，也不估算。 |
-| 警語先到位 | 警語文字以 `/compliance` 資料夾的檢核表為準，存在 `config/app.disclaimers`，不寫死在程式。**凡是對外呈現績效或撥回率的功能，上線前警語必須到位**（第一階段就要）。 |
+| 警語先到位 | 警語文字以比爾 Mac 上 `/Users/apple/compliance/outputs` 的檢核表為準，存在 `config/app.disclaimers`，不寫死在程式。**凡是對外呈現績效或撥回率的功能，上線前警語必須到位**（第一階段就要）。 |
 | 相容 v1 | 沿用 v1 現有的資料格式與欄位名（`users.codes/series/placement`、`navs/{date}.funds`、`NavPoint`），新增欄位只擴充、不改名。 |
 
 不在 v2 範圍：歷史淨值回補、自算報酬率或年化數字、好友端的免費主動推播、App 版。
@@ -36,7 +36,7 @@ src/cardgen/             第二階段後：分享圖卡（satori + @resvg/resvg-
 
 ### 1.1 LINE 與 LIFF 前置條件
 
-- **LIFF 建在 LINE Login Channel，且必須與 Bot 的 Messaging API Channel 在同一個 Provider 下。** 不同 Provider 時同一個人的 userId 不同，LIFF 與 Bot 的訂閱會串不起來。部署前先確認（第 6 節）。
+- **LIFF 建在 LINE Login Channel，且必須與 Bot 的 Messaging API Channel 在同一個 Provider 下。** 不同 Provider 時同一個人的 userId 不同，LIFF 與 Bot 的訂閱會串不起來。比爾已確認會建在同一個 Provider。
 - LIFF App 的 scope 要開 `openid`（`liff.getIDToken()` 才有值），另開 `profile` 以取得顯示名稱（付費對帳用，第 3.7 節）。
 - 後端以 `POST https://api.line.me/oauth2/v2.1/verify`（`id_token` + `client_id`）驗證，`client_id` 是 **LINE Login Channel ID**，不是 Messaging API 的。驗證結果的 `sub` 即 userId。不接受前端自報的 userId。
 
@@ -104,7 +104,7 @@ v1 已有欄位保留原名：
   hasAlerts?: boolean;                    // 有啟用中的提醒（提醒評估只查這些人，第 3.6 節）
   paidUntil?: string;                     // 付費推播到期日 YYYY-MM-DD；沒有 = 免費版
   displayName?: string;                   // 從 LIFF profile 取得，付費對帳用
-  adminNote?: string;                     // 比爾手動加的備註（預設，待確認）
+  adminNote?: string;                     // 比爾手動加的備註
   shortId?: string;                       // 6 碼英數短碼，建立時產生且全站唯一，用於管理指令
   createdAt?: Timestamp;
   lastActiveAt?: Timestamp;
@@ -196,7 +196,7 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 
 ### 3.4 文字回覆調整（第一階段）
 
-- **「淨值」回覆拆成兩則訊息**（同一次 reply，最多 5 則，都免費）（預設，待確認）：
+- **「淨值」回覆拆成兩則訊息**（同一次 reply，最多 5 則，都免費）：
   1. 第一則：v1 速報原樣，純文字，業務員長按整則轉貼給客戶時不會帶到 LIFF 連結。
   2. 第二則：「📊 走勢與績效：<LIFF 連結>」，第二階段起前面再加置頂提醒。
 - 績效**不放進第一則速報**，維持好轉貼的長度。
@@ -215,7 +215,7 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 - 類型：淨值低於、淨值高於、撥回率變動（官網有才開放）、新增標的（可指定系列，不指定 = 全站；沿用 v1 的新增偵測）。
 - 每人上限 20 條，存在 `alerts/{userId}`；`users.hasAlerts` 同步更新。
 - **評估**：每天淨值更新完成後，讀 `alerts` 集合（不掃 `users/`），逐條比對，命中就寫入 `alertHits/{userId}`。
-- **重複觸發規則**（預設，待確認）：觸發後 `armed = false`；淨值回到門檻另一側時才重新 `armed = true`。所以連跌 5 天只提醒一次，反彈過門檻後再跌破才會再提醒。
+- **重複觸發規則**：觸發後 `armed = false`；淨值回到門檻另一側時才重新 `armed = true`。所以連跌 5 天只提醒一次，反彈過門檻後再跌破才會再提醒。
 - **不推播**。顯示時機：
   - 打「淨值」時，放在第二則訊息最上方，例如「🔔 DMA115 淨值 9.48，低於你設的 9.50」。reply 呼叫成功後才清除對應的 hits。
   - 開 LIFF 時置頂顯示，前端顯示後呼叫 `DELETE /api/me/alert-hits` 才清除。讀取本身不清除，避免網路重試時漏看。
@@ -242,7 +242,7 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
   - 付費者超過 30 人時，再接金流定期定額（綠界或藍新，推測），以 webhook 自動延長。
 - **管理指令**（只接受比爾的 userId）：
   - `開通 <shortId> <天數>`、`停用 <shortId>`
-  - `備註 <shortId> <文字>`：寫入 `adminNote`（預設，待確認）
+  - `備註 <shortId> <文字>`：寫入 `adminNote`
   - `付費名單`：列出 shortId、`displayName`、`adminNote`、到期日
   - `本月推播用量`
 - 到期後自動停推，恢復免費版。
@@ -253,7 +253,7 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 - 從 LIFF 單檔頁或比較頁按「產生圖卡」，產生 1080×1350 PNG，用 `liff.shareTargetPicker` 或下載後轉傳。
 - 產圖用 `satori`（版面轉 SVG）+ `@resvg/resvg-js`（轉 PNG），在現有 Cloud Run 服務內完成，不需 Chromium。中文字型選子集化的 Noto Sans TC，控制映像檔大小。
 - 內容：標題、資料日期、淨值、選定的績效數字（註明含撥回或不含撥回）、迷你走勢圖。
-- 底部固定：資料來源、「個人整理，非保險公司官方資訊」、「過去績效不代表未來」，以及撥回相關警語，逐條對照 `/compliance` 檢核表。
+- 底部固定：資料來源、「個人整理，非保險公司官方資訊」、「過去績效不代表未來」，以及撥回相關警語，逐條對照 `/Users/apple/compliance/outputs` 的檢核表。
 - 不放個人聯絡方式（業務員要加自己的資訊時另議）。
 - **快取鍵**：卡片類型 + 代號組合（比較頁要排序後串接）+ 期間 + 含／不含撥回 + 資料日期。存 Cloud Storage，30 天自動刪除。
 
@@ -298,14 +298,14 @@ interface InsurerAdapter {
 
 - [ ] 連續 4 週，每個交易日 13:30 前更新成功、無漏推
 - [ ] `navs/{date}` 每日歸檔正常
-- [ ] 確認 LINE Login Channel 與 Messaging API Channel 在同一個 Provider（第 6 節）
+- [ ] 建立 LINE Login Channel（與 Messaging API Channel 同一個 Provider）與 LIFF App
 
 ### 第一階段：查詢體驗（約 2 週）
 
 - [ ] 實測 DMA 績效頁，存 fixture，定欄位對應
 - [ ] 績效抓取寫入 `snapshots/latest.perf`（`perfDone` 一天一次，速報後執行）
 - [ ] `series/{code}` 在淨值日期推進時追加
-- [ ] **警語設定化：`config/app.disclaimers` 依 `/compliance` 檢核表填好**
+- [ ] **警語設定化：`config/app.disclaimers` 依 `/Users/apple/compliance/outputs` 檢核表填好**
 - [ ] `src/api`：ID token 驗證與快取、`/api/funds`、`/api/funds/:code`、`/api/me`、`PUT /api/me/subs`（與文字指令共用寫入函式）
 - [ ] LIFF `/`、`/search`、`/fund/:code`；Firebase Hosting rewrites
 - [ ] 「淨值」回覆拆兩則、單檔查詢加績效
@@ -338,11 +338,7 @@ interface InsurerAdapter {
 
 需要比爾決定：
 
-- [ ] LINE Login Channel 是否已經（或將會）建在與 Messaging API Channel **同一個 Provider** 下？
-- [ ] 「淨值」回覆的 LIFF 連結獨立成第二則訊息（預設），還是附在速報最後？
-- [ ] 提醒觸發後的行為：跨回門檻才重新啟用（預設）、觸發一次就停用，還是每天都提醒直到刪除？
-- [ ] 付費名單是否存比爾自訂的備註 `adminNote` 與 LIFF 顯示名稱（預設：都存）？
-- [ ] `/compliance` 資料夾的位置（比爾的 Mac 上），以及要用的警語條文
+- [ ] 從 `/Users/apple/compliance/outputs` 的檢核表挑出要用的警語條文（第一階段開工時一起整理）
 - [ ] 第二階段的啟動門檻（好友數、每週活躍人數）
 - [ ] 第三階段優先哪 2 到 3 家保險公司
 - [ ] 付費推播的收款方式
@@ -353,6 +349,11 @@ interface InsurerAdapter {
 
 已確認：
 
+- [x] LINE Login Channel 與 Messaging API Channel 建在同一個 Provider（2026-12-14 比爾同意，下同）
+- [x] 「淨值」回覆拆兩則：第一則純文字速報，第二則 LIFF 連結
+- [x] 提醒觸發後，淨值跨回門檻另一側才重新啟用
+- [x] 付費名單存 `adminNote` 與 LIFF 顯示名稱
+- [x] 警語檢核表位置：比爾 Mac 上 `/Users/apple/compliance/outputs`
 - [x] 官網有現成績效欄位；全部期間都抓，含撥回與不含撥回兩組都要
 - [x] 不回補歷史淨值、不自算報酬率
 - [x] 好友端不推播；主動推播保留作為付費項目
