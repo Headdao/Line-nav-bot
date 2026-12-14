@@ -115,8 +115,9 @@ describe('complete series', () => {
     const r = await handleText('商品 dma094', 'U1', data, memUsers());
     expect(r[0].text).toContain('貝萊德-ESG永續享利(DMA094/095)');
     expect(r[0].text).toContain('上架商品（2）');
-    expect(r[0].text).toContain('• 好利成彰（UA0053）');
-    expect(r[0].text).toContain('• 金色榮耀（UA0080）');
+    expect(r[0].text).toContain('• 好利成彰\n');
+    expect(r[0].text).not.toContain('UA0053');
+    expect(r[0].text).toContain('• 金色榮耀\n');
     expect(r[0].text).toContain('最新淨值：9.31（2026/12/10）');
     const multi = await handleText('商品 DMA083', 'U1', data, memUsers());
     expect(multi[0].text).toContain('上架商品（4）');

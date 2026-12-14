@@ -56,7 +56,7 @@ function displayName(data: BotData, code: string): string {
 function productsOf(data: BotData, code: string): string {
   const f = data.catalog.funds.get(code)!;
   const products = data.catalog.series.filter((s) => s.codes.includes(code));
-  const names = products.length ? products.map((s) => `• ${s.name}${s.product ? `（${s.product}）` : ''}`) : f.allSeries.map((n) => `• ${n}`);
+  const names = (products.length ? products.map((s) => s.name) : f.allSeries).map((n) => `• ${n}`);
   const nav = data.navs[code];
   return [
     `🏷️ ${displayName(data, code)}(${formatCodes(siblings(data.catalog, code))})`,
