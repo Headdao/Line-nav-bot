@@ -14,13 +14,19 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 gcloud firestore databases describe --database='(default)' >/dev/null 2>&1 || \
   gcloud firestore databases create --database='(default)' --location="$REGION"
 
+# 新專案的預設服務帳戶沒有建置與執行權限，先補上
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
+for ROLE in roles/run.builder roles/datastore.user roles/logging.logWriter roles/secretmanager.secretAccessor; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$SA" --role "$ROLE" \
+    --condition=None >/dev/null
+done
+
 # 建置並部署 Job
 gcloud run jobs deploy "$JOB" --source . --region "$REGION" \
   --memory 512Mi --task-timeout 600 --max-retries 0
 
 # 交易日 12:00–13:45 每 15 分鐘觸發（程式只在 12:15–13:30 實際執行）
-PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
-SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 gcloud run jobs add-iam-policy-binding "$JOB" --region "$REGION" \
   --member "serviceAccount:$SA" --role roles/run.invoker >/dev/null
 URI="https://run.googleapis.com/v2/projects/$PROJECT/locations/$REGION/jobs/$JOB:run"
