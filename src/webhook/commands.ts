@@ -1,4 +1,4 @@
-import { FEATURED_CODES, NAME_OVERRIDES, QUERY_URL } from '../config.js';
+import { FEATURED_CODES, NAME_OVERRIDES } from '../config.js';
 import { defaultShortName } from '../core/naming.js';
 import { buildSubscriptionLines, formatCodes, formatReport, seriesTags, siblings, type Catalog, type Subscription } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
@@ -22,7 +22,8 @@ export interface OutMessage {
 }
 
 const MAX_RESULTS = 10;
-const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
+// 比爾 2026-12-15：速報最下方不放查詢連結
+const opts = { nameOverrides: NAME_OVERRIDES };
 
 export const HELP = [
   '📖 指令說明',
