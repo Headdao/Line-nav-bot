@@ -7,6 +7,7 @@ import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 import { handlePostback, handleText, welcome, type BotData, type UserStore } from '../src/webhook/commands.js';
 import { verifySignature } from '../src/webhook/signature.js';
+import { shortLinkCode } from '../src/webhook/short-link.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
 const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080', 'UA0072'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
@@ -23,6 +24,20 @@ function memUsers(): UserStore & { db: Record<string, Subscription> } {
 }
 
 describe('webhook commands', () => {
+  it('uses the short link domain when set', async () => {
+    const out = await handleText('DMA100', 'U1', { ...data, linkBase: 'https://n.example.com/' }, memUsers());
+    expect(out.at(-1)!.text).toContain('DMA100：https://n.example.com/DMA100');
+    const link = await handleText('連結 DMA118', 'U1', { ...data, linkBase: 'https://n.example.com' }, memUsers());
+    expect(link[0].text).toContain('https://n.example.com/DMA118');
+  });
+
+  it('maps short link paths to codes', () => {
+    expect(shortLinkCode('/DMA100')).toBe('DMA100');
+    expect(shortLinkCode('/dma071/?x=1')).toBe('DMA071');
+    expect(shortLinkCode('/')).toBeUndefined();
+    expect(shortLinkCode('/DMA1000')).toBeUndefined();
+  });
+
   it('adds each fund\'s own NAV page link to a direct code query', async () => {
     const out = await handleText('DMA118 dma128', 'U1', data, memUsers());
     expect(out).toHaveLength(1);
