@@ -117,12 +117,11 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
         const names = await deps.fetchProductList();
         const known = new Set(products.map((p) => p.seriesName ?? '').filter(Boolean));
         // 設定檔裡的保單沒有寫名稱，從保單頁標題取得
+        // 有任何一張讀不到就整週略過，避免把已有的商品誤判成新商品或「沒有類全委」
         for (const p of products.filter((p) => !p.seriesName)) {
-          const page = await deps.fetchProduct(p.code).catch(() => undefined);
-          if (page) {
-            scanned.set(p.code.toUpperCase(), page);
-            known.add(seriesNameFromTitle(page.title));
-          }
+          const page = await deps.fetchProduct(p.code);
+          scanned.set(p.code.toUpperCase(), page);
+          known.add(seriesNameFromTitle(page.title));
         }
         const found = discoverProducts(names, [...scanned.values()], known);
         const skipped = found.skipped.filter((n) => !reportedSkipped.includes(n));

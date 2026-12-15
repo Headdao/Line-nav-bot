@@ -109,9 +109,11 @@ export function discoverProducts(names: string[], pages: ProductPage[], known: S
   const norm = (s: string) => s.replace(/\s/g, '');
   const knownNorm = new Set([...known].map(norm));
   const byName = new Map<string, ProductPage>();
-  for (const p of pages) {
+  // 同名的變額年金保險有多張時（例如改版），取代號最大、也就是最新的那張
+  for (const p of [...pages].sort((a, b) => a.code.localeCompare(b.code))) {
     const n = annuityName(p.title);
-    if (n && !byName.has(norm(n))) byName.set(norm(n), p);
+    if (n && p.funds.length) byName.set(norm(n), p);
+    else if (n && !byName.has(norm(n))) byName.set(norm(n), p);
   }
   const added: Discovery['added'] = [];
   const skipped: string[] = [];

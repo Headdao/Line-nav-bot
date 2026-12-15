@@ -204,4 +204,21 @@ describe('scrape job', () => {
     expect(note).toContain('UA0098');
     expect(meta().reportedSkipped).toEqual(['純基金', '只有壽險']);
   });
+
+  it('skips discovery for the week when a listed product page cannot be read', async () => {
+    const codes = await allCodes();
+    const { store, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    let calls = 0;
+    // UA0054 第一次讀取失敗（探索時），之後正常
+    const flaky = async (c: string) => {
+      if (c === 'UA0054' && calls++ === 0) throw new Error('timeout');
+      return fetchProduct(c);
+    };
+    const logs: string[] = [];
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    await runScrapeJob({ store, fetchProduct: flaky, fetchProductList: async () => ['豐收富利'], fetchNavs, now: at('12:15'), log: (m) => logs.push(m) });
+    expect(logs.some((l) => l.includes('本週略過'))).toBe(true);
+    expect(meta().reportedSkipped ?? []).toEqual([]);
+    expect(meta().autoProducts ?? []).toEqual([]);
+  });
 });
