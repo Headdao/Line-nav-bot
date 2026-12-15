@@ -1,13 +1,16 @@
 /**
  * LINE webhook（Cloud Run service）。輕量：不含爬蟲，只讀 Firestore。
  *
- * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、ADMIN_USER_ID、PORT
+ * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、ADMIN_USER_ID、PORT、
+ *   LINK_BASE_URL（短網址網域，例如 https://n.example.com；GET /DMA100 會轉到官網淨值頁）
  */
 import { createServer } from 'node:http';
 import { Firestore } from '@google-cloud/firestore';
 import { catalogFromJSON } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { classifyPostback, classifyText, parseStatsCommand, type Command } from '../core/stats.js';
+import { publicNavUrl } from '../scraper/fetch.js';
+import { shortLinkCode } from './short-link.js';
 import { verifySignature } from './signature.js';
 import { statsStore } from './stats-store.js';
 import { handlePostback, handleText, welcome, type BotData, type OutMessage, type UserStore } from './commands.js';
@@ -15,6 +18,7 @@ import { handlePostback, handleText, welcome, type BotData, type OutMessage, typ
 const secret = process.env.LINE_CHANNEL_SECRET ?? '';
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '';
 const adminUserId = process.env.ADMIN_USER_ID ?? '';
+const linkBase = process.env.LINK_BASE_URL || undefined;
 const db = new Firestore({ ignoreUndefinedProperties: true });
 const stats = statsStore(db, token);
 
@@ -26,6 +30,7 @@ async function loadData(): Promise<BotData> {
   const data: BotData = {
     catalog: catalogFromJSON(s.get('catalog')),
     navs: (s.get('funds') as Record<string, NavPoint> | undefined) ?? {},
+    linkBase,
   };
   cache = { at: Date.now(), data };
   return data;
@@ -87,7 +92,10 @@ async function handleEvent(ev: any) {
 
 createServer(async (req, res) => {
   if (req.method !== 'POST') {
-    res.writeHead(200).end('ok');
+    // 短網址：GET /DMA100 → 302 到官網淨值頁
+    const code = shortLinkCode(req.url ?? '');
+    if (code) res.writeHead(302, { Location: publicNavUrl(code), 'Cache-Control': 'public, max-age=86400' }).end();
+    else res.writeHead(200).end('ok');
     return;
   }
   const chunks: Buffer[] = [];

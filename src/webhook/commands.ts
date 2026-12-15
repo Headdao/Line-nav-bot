@@ -7,6 +7,13 @@ import { publicNavUrl } from '../scraper/fetch.js';
 export interface BotData {
   catalog: Catalog;
   navs: Record<string, NavPoint>;
+  /** 短網址網域，例如 https://n.example.com；有設定時回覆用 {linkBase}/DMA100，否則用官網長網址 */
+  linkBase?: string;
+}
+
+/** 某檔標的的官網淨值頁連結（有短網址網域時用短網址）。 */
+export function navLink(data: BotData, code: string): string {
+  return data.linkBase ? `${data.linkBase.replace(/\/+$/, '')}/${code}` : publicNavUrl(code);
 }
 
 export interface UserStore {
@@ -242,7 +249,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
   if (m) {
     const code = parseCodes(m[1])[0];
     if (!code || !data.catalog.funds.has(code)) return [text('請輸入正確代號，例如「連結 DMA118」。')];
-    return [text(`🔗 ${displayName(data, code)}(${code})\n${publicNavUrl(code)}`)];
+    return [text(`🔗 ${displayName(data, code)}(${code})\n${navLink(data, code)}`)];
   }
 
   const direct = parseCodes(msg);
@@ -251,7 +258,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
     if (!codes.length) return [text(`找不到 ${direct.join('、')}，請確認代號。`)];
     // 直接查代號時附上每檔自己的官網淨值頁（月撥現／轉投入同淨值，連到第一個代號）
     const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
-    const links = heads.map((h) => `${h}：${publicNavUrl(h)}`).join('\n');
+    const links = heads.map((h) => `${h}：${navLink(data, h)}`).join('\n');
     const out = report(data, { codes, series: [] });
     const last = out.at(-1)!;
     const withLinks = `${last.text}\n\n🔗 官網淨值\n${links}`;
