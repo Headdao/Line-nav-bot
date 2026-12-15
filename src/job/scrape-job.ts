@@ -1,8 +1,9 @@
 import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS, QUERY_URL } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
-import { diffCatalog, formatUnlisted, scanUnlisted } from '../core/changes.js';
+import { diffCatalog, discoverProducts, findUnlisted, formatDiscovery, formatUnlisted, scanProducts } from '../core/changes.js';
 import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, type Subscription } from '../core/report.js';
-import type { NavPoint, ProductPage } from '../core/types.js';
+import { seriesNameFromTitle } from '../core/naming.js';
+import type { NavPoint, ProductConfig, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
 
 export interface RunState {
@@ -23,6 +24,10 @@ export interface SnapshotMeta {
   reportedUnlisted?: string[];
   /** 上次全站掃描日期 YYYY-MM-DD */
   lastScanDate?: string;
+  /** 從官網商品清單自動加入的保單（完整列出） */
+  autoProducts?: { code: string; name: string }[];
+  /** 已回報過「沒有類全委」的官網商品名稱，避免重複通知 */
+  reportedSkipped?: string[];
 }
 
 export interface Store {
@@ -40,6 +45,8 @@ export interface Store {
 export interface JobDeps {
   store: Store;
   fetchProduct(code: string): Promise<ProductPage>;
+  /** 官網投資型商品專區的商品名稱；未提供時不自動找新商品 */
+  fetchProductList?(): Promise<string[]>;
   fetchNavs(codes: string[]): Promise<{ navs: Record<string, NavPoint>; failed: string[] }>;
   line?: LineClient;
   adminUserId?: string;
@@ -51,6 +58,8 @@ export interface JobDeps {
   monthlyPushLimit?: number;
   /** 全站保單掃描間隔天數，0 表示不掃描 */
   scanEveryDays?: number;
+  /** 這次一定掃描（含手動實測），用於部署後立刻找新商品 */
+  scanNow?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -84,24 +93,65 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     : await deps.store.lockRun(date, now.getTime());
   if (!run) return { outcome: 'skipped', reason: '今日已完成或另一個執行中' };
 
-  const pages = await Promise.all(PRODUCTS.map((p) => deps.fetchProduct(p.code)));
+  const [snapshot, meta] = await Promise.all([deps.store.getSnapshot(), deps.store.getMeta()]);
+  const notices = [...(meta.pendingNotices ?? [])];
+  let reportedUnlisted = meta.reportedUnlisted ?? [];
+  let reportedSkipped = meta.reportedSkipped ?? [];
+  let lastScanDate = meta.lastScanDate;
+  let autoProducts = meta.autoProducts ?? [];
+  const products: ProductConfig[] = [
+    ...PRODUCTS,
+    ...autoProducts
+      .filter((a) => !PRODUCTS.some((p) => p.code.toUpperCase() === a.code.toUpperCase()))
+      .map((a) => ({ code: a.code, seriesName: a.name, complete: true })),
+  ];
+
+  // 每週全站掃描：官網商品清單上的新商品自動加入；清單外含新 DMA 的保單通知管理者
+  const scanEvery = deps.scanEveryDays ?? 7;
+  const scanned = new Map<string, ProductPage>();
+  const scanDue = !!deps.scanNow || (scanEvery > 0 && !deps.force && daysBetween(lastScanDate, date) >= scanEvery);
+  if (scanDue) {
+    for (const p of await scanProducts(deps.fetchProduct, new Set(products.map((p) => p.code.toUpperCase())))) scanned.set(p.code, p);
+    if (deps.fetchProductList) {
+      try {
+        const names = await deps.fetchProductList();
+        const known = new Set(products.map((p) => p.seriesName ?? '').filter(Boolean));
+        // 設定檔裡的保單沒有寫名稱，從保單頁標題取得
+        for (const p of products.filter((p) => !p.seriesName)) {
+          const page = await deps.fetchProduct(p.code).catch(() => undefined);
+          if (page) {
+            scanned.set(p.code.toUpperCase(), page);
+            known.add(seriesNameFromTitle(page.title));
+          }
+        }
+        const found = discoverProducts(names, [...scanned.values()], known);
+        const skipped = found.skipped.filter((n) => !reportedSkipped.includes(n));
+        notices.push(...formatDiscovery({ added: found.added, skipped }, scanned));
+        reportedSkipped = [...new Set([...reportedSkipped, ...skipped])];
+        products.push(...found.added);
+        autoProducts = [...autoProducts, ...found.added.map((p) => ({ code: p.code, name: p.seriesName }))];
+        log(`官網商品清單 ${names.length} 個，自動加入 ${found.added.length} 個`);
+      } catch (e) {
+        log(`讀取官網商品清單失敗，本週略過：${(e as Error).message}`);
+      }
+    }
+  }
+
+  const pages = await Promise.all(products.map((p) => scanned.get(p.code.toUpperCase()) ?? deps.fetchProduct(p.code)));
   // 整頁讀不到任何標的（連一般基金、ETF 都沒有）多半是網站暫時異常，不能當成全部下架
   const empty = pages.filter((p) => p.funds.length === 0 && !p.others).map((p) => p.code);
   if (empty.length) throw new Error(`保單頁沒有任何標的：${empty.join(', ')}`);
   // 頁面正常但只有一般基金或 ETF：這張保單目前沒有類全委，略過即可，不中止
   for (const p of pages.filter((p) => p.funds.length === 0 && p.others))
     console.warn(`${p.code} 只有一般基金或 ETF（${p.others} 列），沒有類全委，略過`);
-  const catalog = buildCatalog(PRODUCTS, pages);
+  const catalog = buildCatalog(products, pages);
   const codes = [...catalog.funds.keys()];
-  const [snapshot, meta] = await Promise.all([deps.store.getSnapshot(), deps.store.getMeta()]);
 
-  // 新增／下架偵測與每週全站掃描，結果累積到下一次成功推播
-  const notices = [...(meta.pendingNotices ?? []), ...diffCatalog(meta.catalog ? catalogFromJSON(meta.catalog) : undefined, catalog)];
-  let reportedUnlisted = meta.reportedUnlisted ?? [];
-  let lastScanDate = meta.lastScanDate;
-  const scanEvery = deps.scanEveryDays ?? 7;
-  if (scanEvery > 0 && !deps.force && daysBetween(lastScanDate, date) >= scanEvery) {
-    const found = (await scanUnlisted(deps.fetchProduct, PRODUCTS, catalog))
+  // 新增／下架偵測，結果累積到下一次成功推播
+  notices.push(...diffCatalog(meta.catalog ? catalogFromJSON(meta.catalog) : undefined, catalog));
+  if (scanDue) {
+    const listed = new Set(products.map((p) => p.code.toUpperCase()));
+    const found = findUnlisted([...scanned.values()].filter((p) => !listed.has(p.code)), catalog)
       .map((p) => ({ ...p, newCodes: p.newCodes.filter((c) => !reportedUnlisted.includes(c)) }))
       .filter((p) => p.newCodes.length);
     notices.push(...formatUnlisted(found));
@@ -157,7 +207,9 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     catalog: catalogToJSON(catalog),
     pendingNotices: noticesSent ? [] : notices,
     reportedUnlisted,
+    reportedSkipped,
     lastScanDate,
+    autoProducts,
   });
   await deps.store.archive(date, Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]])));
   if (!deps.force) await deps.store.saveRun(date, run);
