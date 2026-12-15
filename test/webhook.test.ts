@@ -38,6 +38,8 @@ describe('webhook commands', () => {
     expect(out).toHaveLength(1);
     expect(out[0].text).toContain('(DMA118/119)：9.31');
     expect(out[0].text).not.toContain('Shiller');
+    expect(out[0].text).not.toContain('reurl.cc');
+    expect(out[0].text).toContain('資料來源：法巴人壽官網，僅供參考');
   });
 
   it('searches by keyword and offers add buttons', async () => {

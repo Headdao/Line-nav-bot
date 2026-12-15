@@ -1,4 +1,4 @@
-import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS, QUERY_URL } from '../config.js';
+import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
 import { diffCatalog, discoverProducts, findUnlisted, formatDiscovery, formatUnlisted, scanProducts } from '../core/changes.js';
 import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, type Subscription } from '../core/report.js';
@@ -179,7 +179,7 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
 
   if (!run.pushed && advanced / codes.length >= ratioNeeded) {
     const sub = (deps.adminUserId && (await deps.store.getUserSubs(deps.adminUserId))) || { codes: FEATURED_CODES, series: [] };
-    const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
+    const opts = { nameOverrides: NAME_OVERRIDES };
     const texts = withNotices(formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts), notices);
     if (await sendToAdmin(deps, texts, log)) {
       run.pushed = true;
