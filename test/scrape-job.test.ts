@@ -179,4 +179,46 @@ describe('scrape job', () => {
     expect(meta().reportedUnlisted).toEqual(['DMA140']);
     expect(meta().lastScanDate).toBe('2026-12-14');
   });
+
+  it('auto-adds new products from the official product list', async () => {
+    const codes = await allCodes();
+    const { store, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const D1 = '（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）';
+    const fund = (code: string) => ({ code, currency: '美元', rawName: `法國巴黎人壽新帳戶投資帳戶(委託富達投信運用操作)-月撥現${D1}*` });
+    const pages: Record<string, { code: string; title: string; funds: ReturnType<typeof fund>[]; others?: number }> = {
+      UA0099: { code: 'UA0099', title: '法商法國巴黎人壽新保單變額年金保險', funds: [fund('DMA140')] },
+      UA0098: { code: 'UA0098', title: '法商法國巴黎人壽新保單外幣變額年金保險（乙型）', funds: [fund('DMA141')] },
+      UA0097: { code: 'UA0097', title: '法商法國巴黎人壽純基金變額年金保險', funds: [], others: 30 },
+    };
+    const withExtra = async (c: string) => pages[c] ?? fetchProduct(c);
+    const fetchProductList = async () => ['豐收富利', '新滿威利', '新保單', '純基金', '只有壽險'];
+    const { line, push } = fakeLine();
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    await runScrapeJob({ store, fetchProduct: withExtra, fetchProductList, fetchNavs, line, adminUserId: 'U1', now: at('12:15'), log: () => {} });
+    expect(meta().autoProducts).toEqual([{ code: 'UA0099', name: '新保單' }]);
+    expect(fetchNavs.mock.calls[0][0]).toContain('DMA140');
+    const note = push.mock.calls[0][1].at(-1) as string;
+    expect(note).toContain('《新保單》1 檔');
+    expect(note).toContain('未加入：純基金、只有壽險');
+    expect(note).not.toContain('UA0099');
+    expect(note).toContain('UA0098');
+    expect(meta().reportedSkipped).toEqual(['純基金', '只有壽險']);
+  });
+
+  it('skips discovery for the week when a listed product page cannot be read', async () => {
+    const codes = await allCodes();
+    const { store, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    let calls = 0;
+    // UA0054 第一次讀取失敗（探索時），之後正常
+    const flaky = async (c: string) => {
+      if (c === 'UA0054' && calls++ === 0) throw new Error('timeout');
+      return fetchProduct(c);
+    };
+    const logs: string[] = [];
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    await runScrapeJob({ store, fetchProduct: flaky, fetchProductList: async () => ['豐收富利'], fetchNavs, now: at('12:15'), log: (m) => logs.push(m) });
+    expect(logs.some((l) => l.includes('本週略過'))).toBe(true);
+    expect(meta().reportedSkipped ?? []).toEqual([]);
+    expect(meta().autoProducts ?? []).toEqual([]);
+  });
 });

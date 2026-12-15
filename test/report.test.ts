@@ -6,6 +6,7 @@ import { parseFundName, seriesNameFromTitle } from '../src/core/naming.js';
 import { buildCatalog, buildLines, formatCodes, formatReport, LINE_TEXT_LIMIT } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
 import { parseNavPage, parseProductPage } from '../src/scraper/parse.js';
+import { annuityName, discoverProducts, parseProductList } from '../src/core/changes.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
 const pages = ['UA0054', 'UA0093', 'UA0078'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
@@ -53,6 +54,27 @@ describe('parse', () => {
     const none = parseProductPage('ua9998', html.split('\n').filter((l) => !l.includes('DMA07')).join('\n'));
     expect(none.funds).toEqual([]);
     expect(none.others).toBe(3);
+  });
+
+  it('reads product names from the official product list page', () => {
+    const html = `<a class="link" href="http://cardif.moneydj.com/w/SearchFund/queryProd.djhtm?q=享富足" target="_blank">投資標的請按此</a>
+      <a href="http://cardif.moneydj.com/w/SearchFund/queryProd.djhtm?q=%E6%96%B0%E6%BB%BF%E5%A8%81%E5%88%A9">投資標的請按此</a>
+      <a href="http://cardif.moneydj.com/w/SearchFund/queryProd.djhtm?q=享富足">投資標的請按此</a>`;
+    expect(parseProductList(html)).toEqual(['享富足', '新滿威利']);
+    expect(annuityName('法商法國巴黎人壽新滿威利變額年金保險')).toBe('新滿威利');
+    expect(annuityName('法商法國巴黎人壽新滿威利外幣變額年金保險（乙型）')).toBeUndefined();
+    expect(annuityName('法商法國巴黎人壽新滿威利變額萬能壽險')).toBeUndefined();
+  });
+
+  it('picks the newest annuity page with DMA when names repeat', () => {
+    const f = { code: 'DMA200', currency: '美元', rawName: 'x' };
+    const t = '法商法國巴黎人壽重名變額年金保險';
+    const pages = [
+      { code: 'UA0120', title: t, funds: [f] },
+      { code: 'UA0030', title: t, funds: [{ ...f, code: 'DMA001' }] },
+      { code: 'UA0150', title: t, funds: [], others: 3 },
+    ];
+    expect(discoverProducts(['重名'], pages, new Set()).added).toEqual([{ code: 'UA0120', seriesName: '重名', complete: true }]);
   });
 
   it('reads latest NAV first, including from Big5 bytes', () => {

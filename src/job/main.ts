@@ -6,9 +6,10 @@
  *   LINE_CHANNEL_ACCESS_TOKEN  （Secret Manager）未設定時只抓資料不推播
  *   ADMIN_USER_ID              比爾的 LINE User ID
  *   FORCE=1                    忽略交易日與時段（手動實測）
+ *   SCAN=1                     這次一定做全站掃描並比對官網商品清單（自動加入新商品）
  */
 import { lineClient } from '../line/client.js';
-import { fetchNavs, fetchProduct } from '../scraper/fetch.js';
+import { fetchNavs, fetchProduct, fetchProductList } from '../scraper/fetch.js';
 import { firestoreStore } from './firestore-store.js';
 import { runScrapeJob } from './scrape-job.js';
 
@@ -16,9 +17,11 @@ const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
 const result = await runScrapeJob({
   store: firestoreStore(),
   fetchProduct,
+  fetchProductList,
   fetchNavs: (codes) => fetchNavs(codes),
   line: token ? lineClient(token) : undefined,
   adminUserId: process.env.ADMIN_USER_ID,
   force: process.env.FORCE === '1',
+  scanNow: process.env.SCAN === '1',
 });
 console.log(JSON.stringify(result));
