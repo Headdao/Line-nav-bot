@@ -12,6 +12,7 @@ gcloud config set project "$PROJECT"
 gcloud run deploy line-webhook --source . --region "$REGION" \
   --command node --args dist/src/webhook/server.js \
   --memory 256Mi --max-instances 2 --allow-unauthenticated \
+  --update-env-vars ADMIN_USER_ID="$ADMIN_USER_ID" \
   --set-secrets LINE_CHANNEL_SECRET=line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=line-channel-access-token:latest
 
 gcloud run jobs update nav-scraper --region "$REGION" \

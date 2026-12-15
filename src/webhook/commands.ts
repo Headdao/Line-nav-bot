@@ -48,7 +48,7 @@ const text = (t: string, quick?: { label: string; data: string; displayText: str
 
 const label = (s: string) => (s.length > 20 ? s.slice(0, 19) + '…' : s);
 
-function displayName(data: BotData, code: string): string {
+export function displayName(data: BotData, code: string): string {
   const f = data.catalog.funds.get(code)!;
   return NAME_OVERRIDES[code] ?? defaultShortName(f);
 }
