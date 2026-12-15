@@ -23,6 +23,16 @@ function memUsers(): UserStore & { db: Record<string, Subscription> } {
 }
 
 describe('webhook commands', () => {
+  it('adds each fund\'s own NAV page link to a direct code query', async () => {
+    const out = await handleText('DMA118 dma128', 'U1', data, memUsers());
+    expect(out).toHaveLength(1);
+    expect(out[0].text).toContain('🔗 官網淨值');
+    expect(out[0].text).toContain('DMA118：https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA118');
+    expect(out[0].text).toContain('DMA128：');
+    expect(out[0].text).not.toContain('DMA119：');
+    expect(out[0].text).not.toContain('reurl.cc');
+  });
+
   it('shows featured report with a hint to unsubscribed users', async () => {
     const out = await handleText('淨值', 'U1', data, memUsers());
     expect(out[0].text).toContain('《豐收富利》');

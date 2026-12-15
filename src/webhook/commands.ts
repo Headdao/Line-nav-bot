@@ -28,7 +28,7 @@ const opts = { nameOverrides: NAME_OVERRIDES };
 export const HELP = [
   '📖 指令說明',
   '淨值：查看你訂閱的標的（未訂閱時顯示精選）',
-  'DMA118：直接查一檔淨值',
+  'DMA118：直接查一檔淨值（附官網連結）',
   '訂閱 DMA118：用代號訂閱',
   '訂閱 豐收：用名稱或投信搜尋後訂閱',
   '訂閱 好利成彰：訂閱整個商品（好利成彰、華利滿載、金色榮耀、新滿威利）',
@@ -249,7 +249,13 @@ export async function handleText(input: string, userId: string, data: BotData, u
   if (direct.length && /^[\sDMAdma\d,，、/]+$/.test(msg)) {
     const codes = direct.filter((c) => data.catalog.funds.has(c)).flatMap((c) => siblings(data.catalog, c));
     if (!codes.length) return [text(`找不到 ${direct.join('、')}，請確認代號。`)];
-    return report(data, { codes, series: [] });
+    // 直接查代號時附上每檔自己的官網淨值頁（月撥現／轉投入同淨值，連到第一個代號）
+    const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
+    const links = heads.map((h) => `${h}：${publicNavUrl(h)}`).join('\n');
+    const out = report(data, { codes, series: [] });
+    const last = out.at(-1)!;
+    const withLinks = `${last.text}\n\n🔗 官網淨值\n${links}`;
+    return withLinks.length <= 5000 ? [...out.slice(0, -1), { ...last, text: withLinks }] : [...out, text(`🔗 官網淨值\n${links}`)].slice(0, 5);
   }
 
   return [text(`看不懂這個指令 🙏\n\n${HELP}`)];
