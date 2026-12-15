@@ -154,6 +154,15 @@ describe('scrape job', () => {
     ).rejects.toThrow('UA0054');
   });
 
+  it('keeps going when a product page has only mutual funds or ETFs', async () => {
+    const codes = await allCodes();
+    const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const fundsOnly = async (c: string) => (c === 'UA0072' ? { code: c, title: 'x', funds: [], others: 40 } : fetchProduct(c));
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    const r = await runScrapeJob({ store, fetchProduct: fundsOnly, fetchNavs, now: at('12:15'), log: () => {}, scanEveryDays: 0 });
+    expect(r.outcome).toBe('ran');
+  });
+
   it('runs a weekly scan of unlisted products and reports each new code once', async () => {
     const codes = await allCodes();
     const { store, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
