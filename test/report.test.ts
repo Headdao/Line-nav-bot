@@ -37,6 +37,24 @@ describe('parse', () => {
     expect(p.funds[0].rawName).toContain('台灣金贊');
   });
 
+  it('keeps only DMA rows when a page mixes mutual funds and ETFs', () => {
+    const row = (...c: string[]) => `<tr>${c.map((x) => `<td>${x}</td>`).join('')}</tr>`;
+    const html = `<h3>法商法國巴黎人壽測試變額年金保險</h3><table>
+      <tr><th>幣別</th><th>代碼</th><th>名稱</th></tr>
+      ${row('', '一般基金', '美元', 'AB009', '聯博 - 短期債券基金A2股')}
+      ${row('', 'ETF', '美元', 'VTI', 'Vanguard 整體股市ETF')}
+      ${row('', 'ETF', '新臺幣', '0050', '元大台灣50')}
+      ${row('', '美元', 'DMA071', '法國巴黎人壽環球得利投資帳戶(委託貝萊德投信運用操作)-月撥現')}
+      ${row('美元', 'DMA072', '法國巴黎人壽環球得利投資帳戶(委託貝萊德投信運用操作)-轉投入')}
+    </table>`;
+    const p = parseProductPage('ua9999', html);
+    expect(p.funds.map((f) => f.code)).toEqual(['DMA071', 'DMA072']);
+    expect(p.others).toBe(3);
+    const none = parseProductPage('ua9998', html.split('\n').filter((l) => !l.includes('DMA07')).join('\n'));
+    expect(none.funds).toEqual([]);
+    expect(none.others).toBe(3);
+  });
+
   it('reads latest NAV first, including from Big5 bytes', () => {
     const html = iconv.decode(iconv.encode(fx('nav-dma128.html'), 'big5'), 'big5');
     expect(parseNavPage(html)[0]).toEqual({ date: '2026/12/10', nav: '9.94' });

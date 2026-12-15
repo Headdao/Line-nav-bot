@@ -85,9 +85,12 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   if (!run) return { outcome: 'skipped', reason: '今日已完成或另一個執行中' };
 
   const pages = await Promise.all(PRODUCTS.map((p) => deps.fetchProduct(p.code)));
-  const empty = pages.filter((p) => p.funds.length === 0).map((p) => p.code);
-  // 保單頁讀不到任何標的多半是網站暫時異常，不能當成全部下架
+  // 整頁讀不到任何標的（連一般基金、ETF 都沒有）多半是網站暫時異常，不能當成全部下架
+  const empty = pages.filter((p) => p.funds.length === 0 && !p.others).map((p) => p.code);
   if (empty.length) throw new Error(`保單頁沒有任何標的：${empty.join(', ')}`);
+  // 頁面正常但只有一般基金或 ETF：這張保單目前沒有類全委，略過即可，不中止
+  for (const p of pages.filter((p) => p.funds.length === 0 && p.others))
+    console.warn(`${p.code} 只有一般基金或 ETF（${p.others} 列），沒有類全委，略過`);
   const catalog = buildCatalog(PRODUCTS, pages);
   const codes = [...catalog.funds.keys()];
   const [snapshot, meta] = await Promise.all([deps.store.getSnapshot(), deps.store.getMeta()]);

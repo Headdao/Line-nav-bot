@@ -21,6 +21,8 @@ export interface ProductPage {
   code: string;
   title: string;
   funds: RawFund[];
+  /** 頁面上其他投資標的（一般基金、ETF 等非 DMA）的列數；用來分辨「網站異常」與「這張保單沒有類全委」 */
+  others?: number;
 }
 
 export interface NavPoint {
