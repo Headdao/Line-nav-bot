@@ -28,6 +28,15 @@ describe('parse', () => {
     expect(pages[0].funds).toHaveLength(12);
   });
 
+  it('reads the mixed layout with mutual funds (UA0072)', () => {
+    const p = parseProductPage('ua0072', fx('ua0072.html'));
+    expect(seriesNameFromTitle(p.title)).toBe('新滿威利');
+    expect(p.funds).toHaveLength(15);
+    expect(p.funds.some((f) => f.code === 'AB009')).toBe(false);
+    expect(p.funds[0]).toMatchObject({ code: 'DMA127', currency: '新臺幣' });
+    expect(p.funds[0].rawName).toContain('台灣金贊');
+  });
+
   it('reads latest NAV first, including from Big5 bytes', () => {
     const html = iconv.decode(iconv.encode(fx('nav-dma128.html'), 'big5'), 'big5');
     expect(parseNavPage(html)[0]).toEqual({ date: '2026/12/10', nav: '9.94' });
