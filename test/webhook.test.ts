@@ -9,7 +9,7 @@ import { handlePostback, handleText, welcome, type BotData, type UserStore } fro
 import { verifySignature } from '../src/webhook/signature.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
-const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
+const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080', 'UA0072'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
 // 經過 JSON 來回，模擬從 Firestore 讀出
 const catalog = catalogFromJSON(JSON.parse(JSON.stringify(catalogToJSON(buildCatalog(PRODUCTS, pages)))));
 const navs: Record<string, NavPoint> = Object.fromEntries(
