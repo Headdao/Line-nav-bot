@@ -35,4 +35,5 @@ export const FEATURED_CODES = [
   'DMA128', 'DMA129', 'DMA068', 'DMA069', 'DMA087', 'DMA088',
 ];
 
+/** 舊的總查詢連結；2026-12-15 起速報不再附上（比爾）。 */
 export const QUERY_URL = 'https://reurl.cc/qabl4E';
