@@ -19,6 +19,8 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
         pendingNotices: s.get('pendingNotices'),
         reportedUnlisted: s.get('reportedUnlisted'),
         lastScanDate: s.get('lastScanDate'),
+        autoProducts: s.get('autoProducts'),
+        reportedSkipped: s.get('reportedSkipped'),
       };
     },
     async saveSnapshot(funds, meta) {

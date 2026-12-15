@@ -1,3 +1,4 @@
+import { parseProductList, PRODUCT_LIST_URL } from '../core/changes.js';
 import iconv from 'iconv-lite';
 import type { NavPoint, ProductPage } from '../core/types.js';
 import { parseNavPage, parseProductPage } from './parse.js';
@@ -65,4 +66,16 @@ export async function fetchNavs(
     }),
   );
   return { navs, failed };
+}
+
+/** 官網「投資型商品專區」的商品名稱清單（UTF-8 頁面）。 */
+export async function fetchProductList(): Promise<string[]> {
+  const res = await fetch(PRODUCT_LIST_URL, {
+    headers: { 'User-Agent': UA, Accept: 'text/html', 'Accept-Language': 'zh-TW,zh;q=0.9' },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${PRODUCT_LIST_URL}`);
+  const names = parseProductList(await res.text());
+  if (!names.length) throw new Error('商品清單是空的，頁面可能改版');
+  return names;
 }

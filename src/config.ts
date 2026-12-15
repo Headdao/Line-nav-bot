@@ -8,6 +8,7 @@ export const PRODUCTS: ProductConfig[] = [
   { code: 'UA0053', complete: true }, // 好利成彰
   { code: 'UA0081', complete: true }, // 華利滿載
   { code: 'UA0080', complete: true }, // 金色榮耀
+  { code: 'UA0072', complete: true }, // 新滿威利（版面混合一般基金）
 ];
 
 /** 與比爾範例一致的簡稱。 */
@@ -34,4 +35,5 @@ export const FEATURED_CODES = [
   'DMA128', 'DMA129', 'DMA068', 'DMA069', 'DMA087', 'DMA088',
 ];
 
+/** 舊的總查詢連結；2026-12-15 起速報不再附上（比爾）。 */
 export const QUERY_URL = 'https://reurl.cc/qabl4E';

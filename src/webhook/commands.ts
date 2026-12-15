@@ -1,4 +1,4 @@
-import { FEATURED_CODES, NAME_OVERRIDES, QUERY_URL } from '../config.js';
+import { FEATURED_CODES, NAME_OVERRIDES } from '../config.js';
 import { defaultShortName } from '../core/naming.js';
 import { buildSubscriptionLines, formatCodes, formatReport, seriesTags, siblings, type Catalog, type Subscription } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
@@ -7,6 +7,13 @@ import { publicNavUrl } from '../scraper/fetch.js';
 export interface BotData {
   catalog: Catalog;
   navs: Record<string, NavPoint>;
+  /** 短網址網域，例如 https://n.example.com；有設定時回覆用 {linkBase}/DMA100，否則用官網長網址 */
+  linkBase?: string;
+}
+
+/** 某檔標的的官網淨值頁連結（有短網址網域時用短網址）。 */
+export function navLink(data: BotData, code: string): string {
+  return data.linkBase ? `${data.linkBase.replace(/\/+$/, '')}/${code}` : publicNavUrl(code);
 }
 
 export interface UserStore {
@@ -22,15 +29,16 @@ export interface OutMessage {
 }
 
 const MAX_RESULTS = 10;
-const opts = { nameOverrides: NAME_OVERRIDES, queryUrl: QUERY_URL };
+// 比爾 2026-12-15：速報最下方不放查詢連結
+const opts = { nameOverrides: NAME_OVERRIDES };
 
 export const HELP = [
   '📖 指令說明',
   '淨值：查看你訂閱的標的（未訂閱時顯示精選）',
-  'DMA118：直接查一檔淨值',
+  'DMA118：直接查一檔淨值（附官網連結）',
   '訂閱 DMA118：用代號訂閱',
   '訂閱 豐收：用名稱或投信搜尋後訂閱',
-  '訂閱 好利成彰：訂閱整個商品（好利成彰、華利滿載、金色榮耀）',
+  '訂閱 好利成彰：訂閱整個商品（好利成彰、華利滿載、金色榮耀、新滿威利）',
   '商品 DMA094：查這檔標的上架在哪些商品',
   '放在 DMA094 金色榮耀：指定查淨值時放在哪個商品下',
   '取消訂閱 DMA118：取消訂閱',
@@ -48,7 +56,7 @@ const text = (t: string, quick?: { label: string; data: string; displayText: str
 
 const label = (s: string) => (s.length > 20 ? s.slice(0, 19) + '…' : s);
 
-function displayName(data: BotData, code: string): string {
+export function displayName(data: BotData, code: string): string {
   const f = data.catalog.funds.get(code)!;
   return NAME_OVERRIDES[code] ?? defaultShortName(f);
 }
@@ -241,14 +249,20 @@ export async function handleText(input: string, userId: string, data: BotData, u
   if (m) {
     const code = parseCodes(m[1])[0];
     if (!code || !data.catalog.funds.has(code)) return [text('請輸入正確代號，例如「連結 DMA118」。')];
-    return [text(`🔗 ${displayName(data, code)}(${code})\n${publicNavUrl(code)}`)];
+    return [text(`🔗 ${displayName(data, code)}(${code})\n${navLink(data, code)}`)];
   }
 
   const direct = parseCodes(msg);
   if (direct.length && /^[\sDMAdma\d,，、/]+$/.test(msg)) {
     const codes = direct.filter((c) => data.catalog.funds.has(c)).flatMap((c) => siblings(data.catalog, c));
     if (!codes.length) return [text(`找不到 ${direct.join('、')}，請確認代號。`)];
-    return report(data, { codes, series: [] });
+    // 直接查代號時附上每檔自己的官網淨值頁（月撥現／轉投入同淨值，連到第一個代號）
+    const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
+    const links = heads.map((h) => `${h}：${navLink(data, h)}`).join('\n');
+    const out = report(data, { codes, series: [] });
+    const last = out.at(-1)!;
+    const withLinks = `${last.text}\n\n🔗 官網淨值\n${links}`;
+    return withLinks.length <= 5000 ? [...out.slice(0, -1), { ...last, text: withLinks }] : [...out, text(`🔗 官網淨值\n${links}`)].slice(0, 5);
   }
 
   return [text(`看不懂這個指令 🙏\n\n${HELP}`)];

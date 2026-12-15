@@ -7,9 +7,10 @@ import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 import { handlePostback, handleText, welcome, type BotData, type UserStore } from '../src/webhook/commands.js';
 import { verifySignature } from '../src/webhook/signature.js';
+import { shortLinkCode } from '../src/webhook/short-link.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
-const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
+const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080', 'UA0072'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
 // 經過 JSON 來回，模擬從 Firestore 讀出
 const catalog = catalogFromJSON(JSON.parse(JSON.stringify(catalogToJSON(buildCatalog(PRODUCTS, pages)))));
 const navs: Record<string, NavPoint> = Object.fromEntries(
@@ -23,6 +24,30 @@ function memUsers(): UserStore & { db: Record<string, Subscription> } {
 }
 
 describe('webhook commands', () => {
+  it('uses the short link domain when set', async () => {
+    const out = await handleText('DMA100', 'U1', { ...data, linkBase: 'https://n.example.com/' }, memUsers());
+    expect(out.at(-1)!.text).toContain('DMA100：https://n.example.com/DMA100');
+    const link = await handleText('連結 DMA118', 'U1', { ...data, linkBase: 'https://n.example.com' }, memUsers());
+    expect(link[0].text).toContain('https://n.example.com/DMA118');
+  });
+
+  it('maps short link paths to codes', () => {
+    expect(shortLinkCode('/DMA100')).toBe('DMA100');
+    expect(shortLinkCode('/dma071/?x=1')).toBe('DMA071');
+    expect(shortLinkCode('/')).toBeUndefined();
+    expect(shortLinkCode('/DMA1000')).toBeUndefined();
+  });
+
+  it('adds each fund\'s own NAV page link to a direct code query', async () => {
+    const out = await handleText('DMA118 dma128', 'U1', data, memUsers());
+    expect(out).toHaveLength(1);
+    expect(out[0].text).toContain('🔗 官網淨值');
+    expect(out[0].text).toContain('DMA118：https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA118');
+    expect(out[0].text).toContain('DMA128：');
+    expect(out[0].text).not.toContain('DMA119：');
+    expect(out[0].text).not.toContain('reurl.cc');
+  });
+
   it('shows featured report with a hint to unsubscribed users', async () => {
     const out = await handleText('淨值', 'U1', data, memUsers());
     expect(out[0].text).toContain('《豐收富利》');
@@ -38,6 +63,8 @@ describe('webhook commands', () => {
     expect(out).toHaveLength(1);
     expect(out[0].text).toContain('(DMA118/119)：9.31');
     expect(out[0].text).not.toContain('Shiller');
+    expect(out[0].text).not.toContain('reurl.cc');
+    expect(out[0].text).toContain('資料來源：法巴人壽官網，僅供參考');
   });
 
   it('searches by keyword and offers add buttons', async () => {
