@@ -5,6 +5,9 @@
  * 這裡只放月報上「照抄」的數字；標示（辣度、保存方式、過敏原、特色徽章）由計畫 PR 12 的規則表產生。
  */
 
+import type { Catalog } from './report.js';
+import type { FundInfo } from './types.js';
+
 /** 月報解析結果：月報上直接寫的資料，原文照存，不估算 */
 export interface MonthlyReport {
   /** 資料日期 YYYY/MM/DD（月底） */
@@ -18,8 +21,6 @@ export interface MonthlyReport {
   custodian?: string;
   inception?: string;
   currency?: string;
-  /** 管理費等費用，原文 */
-  fees?: Record<string, string>;
   /** 帳戶淨值（原文） */
   nav?: string;
   /** 帳戶規模（原文，含幣別） */
@@ -85,7 +86,7 @@ export function diffMonthly(name: string, prev: MonthlyReport | undefined, next:
   if (!prev) return `📊 ${name} 月報（${month}）已讀入。`;
   const parts: string[] = [];
   if (prev.aum !== next.aum && next.aum) parts.push(`規模 ${prev.aum ?? '—'} → ${next.aum}`);
-  if (next.vol1y != null && prev.vol1y !== next.vol1y) parts.push(`一年波動 ${prev.vol1y != null ? pp(prev.vol1y) : '—'} → ${pp(next.vol1y)}`);
+  if (next.vol1y != null && (prev.vol1y == null || pp(prev.vol1y) !== pp(next.vol1y))) parts.push(`一年波動 ${prev.vol1y != null ? pp(prev.vol1y) : '—'} → ${pp(next.vol1y)}`);
   const before = new Map(prev.allocation.map((a) => [a.name, a.pct]));
   const after = new Map(next.allocation.map((a) => [a.name, a.pct]));
   for (const [k, v] of after) {
@@ -97,6 +98,27 @@ export function diffMonthly(name: string, prev: MonthlyReport | undefined, next:
   const cap = (r: MonthlyReport) => capitalDistMonths(r);
   if (cap(prev) !== cap(next)) parts.push(`近 12 個月撥回含本金 ${cap(prev)} → ${cap(next)} 個月`);
   return `📊 ${name} 月報（${month}）${parts.length ? '：' + parts.join('；') : '已更新，主要數字沒有明顯變化。'}`;
+}
+
+/**
+ * 同一個帳戶的全部代號：投信、帳戶名、尾碼、幣別相同的都算（含累積、N 類型，跟速報合併行的 siblings 不同），
+ * 代表代號排第一，其餘依代號排序。
+ */
+export function accountCodes(catalog: Catalog, code: string): string[] {
+  const f = catalog.funds.get(code);
+  if (!f) return [];
+  const key = (x: FundInfo) => [x.manager, x.account, x.suffix, x.currency].join('|');
+  const rest = [...catalog.funds.values()].filter((x) => x.code !== code && key(x) === key(f)).map((x) => x.code).sort();
+  return [code, ...rest];
+}
+
+/** 成立滿一年才會有一年波動度（成立日讀不到時當成應該要有） */
+export function volExpected(r: MonthlyReport): boolean {
+  const m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(r.inception ?? '');
+  if (!m) return true;
+  const [y, mo, d] = r.reportDate.split('/').map(Number);
+  const start = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  return Date.UTC(y - 1, mo - 1, d) >= start;
 }
 
 /** 近 12 個月撥回有動用本金的月數 */

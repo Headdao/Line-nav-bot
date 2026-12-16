@@ -3,8 +3,8 @@
  * 月報網址固定、就地覆蓋：同一帳戶先試代表代號，沒有再試同組其他代號。
  */
 import { createHash } from 'node:crypto';
-import { siblings, type Catalog } from '../core/report.js';
-import { diffMonthly, monthlyDue, monthlyUrl, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
+import type { Catalog } from '../core/report.js';
+import { accountCodes, diffMonthly, monthlyDue, monthlyUrl, previousMonth, volExpected, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
 
 export interface MonthlyDeps {
   fetchPdf(url: string): Promise<Uint8Array>;
@@ -25,8 +25,12 @@ export async function updateMonthly(
 ): Promise<{ updated: string[]; failed: string[]; notices: string[] }> {
   const log = opts.log ?? console.log;
   const nameOf = opts.nameOf ?? ((c: string) => c);
-  // 清單裡的代號換成帳戶代表代號（同組第一個）；已下架的略過
-  const focus = [...new Set((await deps.getFocus()).filter((c) => catalog.funds.has(c)).map((c) => siblings(catalog, c)[0]))];
+  // 清單裡的代號就是帳戶代表代號（labels/{代號}）；已下架的略過，同一帳戶列了兩個代號時只留第一個
+  const focus: string[] = [];
+  for (const c of await deps.getFocus()) {
+    if (!catalog.funds.has(c) || focus.some((f) => accountCodes(catalog, f).includes(c))) continue;
+    focus.push(c);
+  }
   const prev = await deps.getMonthly(focus);
   const due = opts.force ? focus : focus.filter((a) => monthlyDue(prev[a], date));
   const updated: string[] = [];
@@ -35,7 +39,8 @@ export async function updateMonthly(
   const next: Record<string, StoredMonthly> = {};
 
   for (const account of due) {
-    const codes = siblings(catalog, account);
+    // 同帳戶的全部撥回方式（含累積、N 類型），代表代號排第一：先抓它，沒有月報再試其他代號
+    const codes = accountCodes(catalog, account);
     let bytes: Uint8Array | undefined;
     let url = '';
     for (const c of codes) {
@@ -69,14 +74,20 @@ export async function updateMonthly(
       if (n) notices.push(n);
     }
     // 版面改了的徵兆：配置或績效讀不到就請比爾看一下（不猜）
-    const missing = [!report.allocation.length && '資產配置', !report.aum && '規模', report.vol1y == null && '一年波動'].filter(Boolean);
+    // 成立未滿一年的帳戶月報寫 0.00%（解析成沒有），不算讀不到
+    const missing = [!report.allocation.length && '資產配置', !report.aum && '規模', report.vol1y == null && volExpected(report) && '一年波動'].filter(Boolean);
     if (missing.length) notices.push(`⚠️ ${nameOf(account)} 月報讀不到：${missing.join('、')}（${url}），可能是版面改了。`);
   }
 
   if (Object.keys(next).length) await deps.saveMonthly(next);
   if (due.length) log(`帳戶月報：檢查 ${due.length} 檔，更新 ${updated.length} 檔，失敗 ${failed.length} 檔`);
-  // 月底還有讀不到的才通知，平常每天重試即可
+  // 月底（28 日起每個交易日）還沒有上個月月報的帳戶才通知：下載或解析失敗，或官網還放著舊的那份；平常每天重試即可
   const lastDays = Number(date.slice(8, 10)) >= 28;
-  if (failed.length && lastDays) notices.push(`⚠️ 帳戶月報這個月還沒讀到：${failed.map(nameOf).join('、')}。`);
+  const want = previousMonth(date);
+  const stale = focus.filter((a) => {
+    const have = next[a] ?? prev[a];
+    return !have || have.report.reportDate.slice(0, 7) < want;
+  });
+  if (stale.length && lastDays) notices.push(`⚠️ 帳戶月報這個月還沒讀到 ${want} 的：${stale.map(nameOf).join('、')}。`);
   return { updated, failed, notices };
 }

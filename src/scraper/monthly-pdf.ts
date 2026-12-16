@@ -197,11 +197,6 @@ function perfHeader(lines: Line[], idx: number): { name: string; x: number }[] |
 }
 
 type PerfKind = 'withDist' | 'exDist' | 'vol' | 'total';
-const ROW_LABELS: [RegExp, PerfKind][] = [
-  [/年化波動|年化標準差/, 'vol'],
-  [/含撥回|撥回前績效|總回報|加回/, 'withDist'],
-  [/不含撥回|撥回後績效|淨值變化|^報酬率$|扣除資產撥回/, 'exDist'],
-];
 
 function rowKind(label: string): PerfKind | undefined {
   const s = compact(label);
@@ -212,7 +207,7 @@ function rowKind(label: string): PerfKind | undefined {
   if (/^報酬率/.test(s)) return 'exDist';
   // 累積型只有一列（復華「帳戶績效」）：沒有撥回，含與不含相同
   if (/^帳戶績效$/.test(s)) return 'total';
-  return ROW_LABELS.find(([re]) => re.test(s))?.[1];
+  return undefined;
 }
 
 /** 績效表：{ withDist, exDist, vol } 各期間的數字（%） */
@@ -326,7 +321,8 @@ function blackrock(lines: Line[]): HouseParts {
   let fromChart = false;
   if (head) {
     const area = lines.filter((l) => l.y < head.y && l.y > head.y - 160);
-    const legend = area.flatMap((l) => l.toks.filter((t) => t.x > 480 && !PCT.test(t.str)).map((t) => t.str));
+    // 圖例一行一項；名稱裡有空白被拆成多段時接回去
+    const legend = area.map((l) => l.toks.filter((t) => t.x > 480 && !PCT.test(t.str)).map((t) => t.str).join(' ')).filter(Boolean);
     const vals = area.flatMap((l) => l.toks.filter((t) => t.x >= 340 && t.x < 480 && PCT.test(t.str)).map((t) => num(t.str)));
     if (legend.length && legend.length === vals.length) {
       vals.sort((a, b) => b - a);
@@ -382,9 +378,9 @@ function allianz(lines: Line[]): HouseParts {
     const cur = head.toks.find((t) => /^\d{4}\/\d{2}$/.test(t.str))!;
     for (const l of lines.filter((x) => x.y < head.y && x.y > head.y - 200)) {
       if (/合計|總計/.test(l.text)) continue;
-      const name = l.toks.find((t) => t.x >= 315 && t.x < 420 && !PCT.test(t.str));
+      const name = l.toks.filter((t) => t.x >= 315 && t.x < 420 && !PCT.test(t.str)).map((t) => t.str).join('');
       const v = l.toks.find((t) => PCT.test(t.str) && Math.abs(t.x - cur.x) < 20);
-      if (name && v) allocation.push({ name: name.str, pct: num(v.str) });
+      if (name && v) allocation.push({ name, pct: num(v.str) });
     }
   }
   const holdings = pairsLoose(lines, /^帳戶前五大投資標的$/, 235, 120);
@@ -394,8 +390,8 @@ function allianz(lines: Line[]): HouseParts {
   if (li >= 0) {
     const near = lines.filter((l) => Math.abs(l.y - lines[li].y) <= 10).map((l) => l.toks.filter((t) => t.x < 230).map((t) => t.str).join(' '));
     const amount = near.map((s) => /([\d.]+)\s*(台幣|美元)/.exec(s)?.[1]).find(Boolean);
-    const date = near.map((s) => /\((\d{4})\/(\d{2})\/\d{2}\)/.exec(s)).find(Boolean);
-    if (amount && date) dists.push({ month: `${date[1]}/${date[2]}`, amount });
+    const date = near.map((s) => /\((\d{4})\/(\d{1,2})\/\d{1,2}\)/.exec(s)).find(Boolean);
+    if (amount && date) dists.push({ month: `${date[1]}/${date[2].padStart(2, '0')}`, amount });
   }
   return { allocation, holdings, dists };
 }
@@ -533,7 +529,7 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
   const inception = field(lines, /^(成立日期|成立日|帳戶進場日|帳戶成立日)$/);
   if (inception) out.inception = inception.replace(/\s+/g, '').replace(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, '$1/$2/$3');
   if (currencyRaw) out.currency = currencyRaw.replace(/^新(台|臺)幣$/, '台幣');
-  if (navRaw) out.nav = /[-\d.,]+/.exec(navRaw)?.[0];
+  if (navRaw) out.nav = /\d[\d.,]*/.exec(navRaw)?.[0];
   if (aum) out.aum = aum.replace(/\s+/g, ' ');
   if (vol1y != null) out.vol1y = vol1y;
   if (Object.keys(perfOut).length) out.perf = perfOut;

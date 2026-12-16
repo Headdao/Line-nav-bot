@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PRODUCTS } from '../src/config.js';
 import { buildCatalog, siblings } from '../src/core/report.js';
 import { parseProductPage } from '../src/scraper/parse.js';
-import { capitalDistMonths, diffMonthly, monthlyDue, previousMonth, type MonthlyReport, type StoredMonthly } from '../src/core/monthly.js';
+import { accountCodes, capitalDistMonths, diffMonthly, monthlyDue, previousMonth, volExpected, type MonthlyReport, type StoredMonthly } from '../src/core/monthly.js';
 import { updateMonthly, type MonthlyDeps } from '../src/job/monthly.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
@@ -58,6 +58,26 @@ describe('monthly report rules', () => {
     expect(n).toContain('近 12 個月撥回含本金 2 → 0 個月');
     expect(diffMonthly('趨勢得利', report('2026/11/30'), report('2026/12/31'))).toMatch(/沒有明顯變化/);
     expect(diffMonthly('趨勢得利', undefined, report('2026/11/30'))).toBe('📊 趨勢得利 月報（2026/11）已讀入。');
+  });
+});
+
+describe('monthly report review fixes (PR 31)', () => {
+  it('groups every payout class of an account (incl. 累積 and N), with the focus code first', () => {
+    expect(accountCodes(catalog, 'DMA083')).toEqual(['DMA083', 'DMA084', 'DMA127']);
+    expect(accountCodes(catalog, 'DMA127')).toEqual(['DMA127', 'DMA083', 'DMA084']);
+    expect(accountCodes(catalog, 'DMA124')).toEqual(['DMA124', 'DMA125']);
+    expect(accountCodes(catalog, 'DMA999')).toEqual([]);
+  });
+
+  it('a young account (under a year) is not expected to have one-year volatility', () => {
+    expect(volExpected(report('2026/11/30', { inception: '2026/8/24' }))).toBe(false);
+    expect(volExpected(report('2026/11/30', { inception: '2025/11/30' }))).toBe(true);
+    expect(volExpected(report('2026/11/30'))).toBe(true);
+  });
+
+  it('does not report a volatility change that rounds to the same figure', () => {
+    const n = diffMonthly('X', report('2026/11/30', { vol1y: 15.71 }), report('2026/12/31', { vol1y: 15.74 }))!;
+    expect(n).not.toContain('一年波動');
   });
 });
 
@@ -220,5 +240,44 @@ describe('monthly report PDF parser (2026/11 fixtures, 5 layouts)', () => {
       expect(r.allocation.length, c).toBeGreaterThan(3);
       expect(r.holdings.length, c).toBe(5);
     }
+  });
+});
+
+describe('monthly report job: month end and labels', () => {
+  function deps(reportDate: string, extra: Partial<MonthlyReport> = {}) {
+    const store: Record<string, StoredMonthly> = {};
+    return {
+      store,
+      fetchPdf: vi.fn(async (url: string) => new TextEncoder().encode(`%PDF-${url}`)),
+      parsePdf: vi.fn(async () => report(reportDate, extra)),
+      getFocus: async () => ['DMA083', 'DMA084', 'DMA112'],
+      getMonthly: async (a: string[]) => Object.fromEntries(a.filter((x) => store[x]).map((x) => [x, store[x]])),
+      saveMonthly: async (items: Record<string, StoredMonthly>) => void Object.assign(store, items),
+    } satisfies MonthlyDeps & Record<string, unknown>;
+  }
+
+  it('stores the whole account under the focus code, and skips a second code of the same account', async () => {
+    const d = deps('2026/11/30');
+    const r = await updateMonthly(d, catalog, '2026-12-15', { log: () => {} });
+    expect(r.updated).toEqual(['DMA083', 'DMA112']);
+    expect(d.store.DMA083.codes).toEqual(['DMA083', 'DMA084', 'DMA127']);
+    expect(d.store.DMA083.pdfUrl).toContain('DMA083-2.pdf');
+  });
+
+  it('at month end, warns about accounts whose site file is still the old month', async () => {
+    const d = deps('2026/11/30');
+    await updateMonthly(d, catalog, '2026-12-15', { log: () => {} });
+    // 1 月：官網一直放著 11 月那份（雜湊沒變）
+    expect((await updateMonthly(d, catalog, '2027-01-20', { log: () => {} })).notices).toEqual([]);
+    const end = await updateMonthly(d, catalog, '2027-01-28', { log: () => {} });
+    expect(end.failed).toEqual([]);
+    expect(end.notices.at(-1)).toMatch(/還沒讀到 2026\/12 的：.*DMA083|還沒讀到 2026\/12 的/);
+  });
+
+  it('does not call a young account\'s missing one-year volatility a layout change', async () => {
+    const young = deps('2026/11/30', { vol1y: undefined, inception: '2026/8/24' });
+    expect((await updateMonthly(young, catalog, '2026-12-15', { log: () => {} })).notices.some((n) => n.includes('讀不到'))).toBe(false);
+    const broken = deps('2026/11/30', { vol1y: undefined, inception: '2020/1/1' });
+    expect((await updateMonthly(broken, catalog, '2026-12-15', { log: () => {} })).notices.some((n) => n.includes('讀不到：一年波動'))).toBe(true);
   });
 });
