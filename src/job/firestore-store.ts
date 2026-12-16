@@ -82,6 +82,9 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       if (inBatch) await batch.commit();
       return written;
     },
+    async addNotices(notices) {
+      if (notices.length) await snapshotRef.set({ pendingNotices: FieldValue.arrayUnion(...notices) }, { mergeFields: ['pendingNotices'] });
+    },
     async getPerf() {
       return ((await snapshotRef.get()).get('perf') as Record<string, FundPerf> | undefined) ?? {};
     },

@@ -46,6 +46,15 @@ describe('performance in a direct code query', () => {
     expect(b).toContain('÷ 撥回日淨值 10.12');
   });
 
+  it('drops the code prefix for a single-code fund, keeps it when only part of a pair has data', () => {
+    const one = { DMA127: { asOf: '2026/12/12', withDist: { 一年: -0.004 }, withoutDist: {} } };
+    const single = perfBlock({ ...data, perf: one, perfPeriods: ['一年'] }, 'DMA127');
+    expect(single).toContain('）\n一年 0.00%');
+    expect(single).not.toContain('-0.00%');
+    const partial = perfBlock({ ...data, perf: { DMA118: perf.DMA118 }, perfPeriods: ['一年'] }, 'DMA118');
+    expect(partial).toContain('DMA118 月撥現：一年 +5.10%');
+  });
+
   it('adds nothing when there is no performance data yet', async () => {
     expect(perfBlock(data, 'DMA118')).toBe('');
     const t = (await handleText('DMA118', 'U1', data, memUsers())).at(-1)!.text;

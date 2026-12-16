@@ -51,6 +51,8 @@ export interface Store {
   getUserSubs(userId: string): Promise<Subscription | undefined>;
   /** snapshots/latest.perf（沒有時回傳 {}） */
   getPerf(): Promise<Record<string, FundPerf>>;
+  /** 在 snapshots/latest.pendingNotices 後面追加通知（下次推播帶出） */
+  addNotices(notices: string[]): Promise<void>;
   /** 只寫 perf 欄位，其他欄位不動 */
   savePerf(perf: Record<string, FundPerf>): Promise<void>;
   /** 讀指定代號的 history/{code}（撥回公告沒有淨值時補基準日淨值用） */
@@ -228,23 +230,11 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   // 只保留目前清單上的標的，已下架的從 funds 拿掉（archive、history 用同一份）
   const latest = Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]]));
 
-  // 績效與撥回（計畫 PR 3b）：速報送出後才抓，不拖慢速報；一天一次
-  const laterNotices: string[] = [];
-  if (deps.fetchPerfDist && !run.perfDone && (run.pushed || deps.perfNow)) {
-    try {
-      const r = await updatePerf(deps, codes, latest, log);
-      run.perfDone = true;
-      // 全部失敗：比爾隔天的速報最後加一行（當天速報已送出）
-      if (r.updated === 0 && codes.length) laterNotices.push(`⚠️ ${date} 績效資料未更新（${r.failed.length} 檔都沒抓到），沿用前一次的資料。`);
-    } catch (e) {
-      log(`績效抓取失敗：${(e as Error).message}`);
-    }
-  }
   await deps.store.saveSnapshot(latest, {
     updatedAt: now.toISOString(),
     products: pages.map((p) => p.code),
     catalog: catalogToJSON(catalog),
-    pendingNotices: [...(noticesSent ? [] : notices), ...laterNotices],
+    pendingNotices: noticesSent ? [] : notices,
     reportedUnlisted,
     reportedSkipped,
     lastScanDate,
@@ -266,6 +256,22 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     log(`到價提醒評估失敗：${(e as Error).message}`);
   }
   if (!deps.force) await deps.store.saveRun(date, run);
+
+  // 績效與撥回（計畫 PR 3b）：放在最後。快照、淨值紀錄、提醒、runs（含 pushed）都已存好，
+  // 就算官網很慢、這一段逾時被砍，也不會重複推播或少存淨值。
+  // 速報送出後才抓（推播額度用完、沒推但已完成的日子也照抓），一天一次。
+  if (deps.fetchPerfDist && !run.perfDone && (run.pushed || run.status === 'done' || deps.perfNow)) {
+    try {
+      const r = await updatePerf(deps, codes, latest, log);
+      run.perfDone = true;
+      if (!deps.force) await deps.store.saveRun(date, run);
+      // 全部失敗：比爾隔天的速報最後加一行（當天速報已送出）
+      if (r.updated === 0 && codes.length)
+        await deps.store.addNotices([`⚠️ ${date} 績效資料未更新（${r.failed.length} 檔都沒抓到），沿用前一次的資料。`]);
+    } catch (e) {
+      log(`績效抓取失敗：${(e as Error).message}`);
+    }
+  }
 
   return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };
 }

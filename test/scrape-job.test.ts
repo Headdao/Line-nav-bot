@@ -30,6 +30,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
       snapshot = { ...f };
       meta = JSON.parse(JSON.stringify(m));
     },
+    addNotices: async (n) => void (meta = { ...meta, pendingNotices: [...(meta.pendingNotices ?? []), ...n] }),
     archive: async () => {},
     saveHistory: async (points) => {
       let n = 0;
@@ -194,6 +195,34 @@ describe('scrape job', () => {
     expect(perf()[codes[1]]).toBeUndefined();
     expect(runs['2026-12-14']?.perfDone).toBe(true);
     expect(meta().pendingNotices).toEqual([]);
+  });
+
+  it('saves the pushed run before fetching performance, so a timeout cannot cause a second push', async () => {
+    const codes = await allCodes();
+    const { store, runs } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line, push } = fakeLine();
+    let seen: RunState | undefined;
+    const fetchPerfDist = vi.fn(async (): Promise<PerfDistPages> => {
+      seen ??= { ...runs['2026-12-14']! };
+      throw new Error('slow');
+    });
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, fetchPerfDist, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(seen).toMatchObject({ pushed: true, status: 'done' });
+    expect(seen?.perfDone).toBeFalsy();
+    expect(runs['2026-12-14']?.perfDone).toBe(true);
+  });
+
+  it('fetches performance when the run is done even without a push (quota used up)', async () => {
+    const codes = await allCodes();
+    const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line, push } = fakeLine(200);
+    const fetchPerfDist = vi.fn(async (): Promise<PerfDistPages> => ({ perf: { withDist: {}, withoutDist: {} } }));
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, fetchPerfDist, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(push).not.toHaveBeenCalled();
+    expect(fetchPerfDist).toHaveBeenCalledTimes(codes.length);
   });
 
   it('keeps old values for failed funds, warns the admin next day when all fail, and PERF=1 forces a run', async () => {

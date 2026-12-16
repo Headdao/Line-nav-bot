@@ -93,6 +93,12 @@ export const distUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp04.djhtm?a=${dma}`
 export async function fetchPerfDist(dma: string): Promise<PerfDistPages> {
   const perf = parsePerfPage(await fetchBig5(perfUrl(dma)));
   await sleep(150);
-  const dist = parseDistPage(await fetchBig5(distUrl(dma)));
+  // 撥回頁連線失敗不影響已抓到的績效：dist 為 undefined，buildPerf 會沿用舊的撥回
+  let dist: PerfDistPages['dist'];
+  try {
+    dist = parseDistPage(await fetchBig5(distUrl(dma)));
+  } catch {
+    dist = undefined;
+  }
   return { perf, dist };
 }

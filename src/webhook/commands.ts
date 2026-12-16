@@ -80,7 +80,11 @@ export function nameWithCodes(data: BotData, code: string): string {
  * 「淨值」回覆加上到價提醒（SPEC §3.6）：有命中時在速報前多一則，速報本身不動，轉貼不會帶到提醒。
  * LINE 一次 reply 最多 5 則；速報已經用滿 5 則時（極少見），提醒併進第一則的最前面，不丟掉速報的任何一段。
  */
-const signedPct = (n: number) => `${n > 0 ? '+' : ''}${n.toFixed(2)}%`;
+/** 跟分享圖卡 pct() 一樣：四捨五入後是 0 就不加正負號（不印 -0.00%） */
+const signedPct = (n: number) => {
+  const s = Math.abs(n).toFixed(2);
+  return Number(s) === 0 ? `${s}%` : `${n > 0 ? '+' : '-'}${s}%`;
+};
 
 type PerfLike = {
   asOf?: string;
@@ -99,10 +103,12 @@ export function perfBlock(data: BotData, head: string): string {
   const lines: string[] = [];
   const seen = new Map<string, string>();
   let asOf = '';
+  let withPerf = 0;
   for (const c of group) {
     const p = perfOf(c);
     const parts = periods.filter((k) => p?.withDist?.[k] != null).map((k) => `${k} ${signedPct(p!.withDist![k])}`);
     if (!parts.length) continue;
+    withPerf++;
     asOf ||= p?.asOf ?? '';
     const key = parts.join('｜');
     if (seen.has(key)) continue;
@@ -123,8 +129,8 @@ export function perfBlock(data: BotData, head: string): string {
     break;
   }
   if (!lines.length && !dist) return '';
-  // 只有一行且同組數字都相同時，不必寫出代號
-  const perfLines = lines.length === 1 && group.length > 1 ? [lines[0].replace(/^[^：]+：/, '')] : lines;
+  // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
+  const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
   return [
     ...(perfLines.length ? [`📈 ${displayName(data, head)} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : []),
     ...(dist ? [dist, data.distNote ?? '撥回來源可能為本金，撥回率與撥回金額非固定。'] : []),
