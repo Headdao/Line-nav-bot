@@ -29,6 +29,7 @@ export function idTokenVerifier(channelId: string | undefined, fetchFn: typeof f
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ id_token: idToken, client_id: channelId }).toString(),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return undefined;
     const j = (await res.json()) as { sub?: string; aud?: string; name?: string; exp?: number };

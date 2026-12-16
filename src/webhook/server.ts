@@ -9,8 +9,10 @@
  */
 import { createServer } from 'node:http';
 import { Firestore } from '@google-cloud/firestore';
-import { handleApi, type ApiData } from '../api/api.js';
-import { idTokenVerifier } from '../api/auth.js';
+import { handleApi, MAX_BODY, PRIVATE_CACHE, type ApiData } from '../api/api.js';
+import { idTokenVerifier, type VerifiedUser } from '../api/auth.js';
+import { makeShortId, userPatch } from '../api/users.js';
+import { readBody } from '../api/body.js';
 import { resolveAppConfig, type AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
 import { catalogFromJSON } from '../core/report.js';
@@ -33,15 +35,15 @@ const stats = statsStore(db, token);
 let configCache: { at: number; config: AppConfig } | undefined;
 async function getConfig(): Promise<AppConfig> {
   if (configCache && Date.now() - configCache.at < 60_000) return configCache.config;
-  let config: AppConfig;
   try {
-    config = resolveAppConfig((await db.doc('config/app').get()).data());
+    const config = resolveAppConfig((await db.doc('config/app').get()).data());
+    configCache = { at: Date.now(), config };
+    return config;
   } catch (e) {
-    console.warn('讀取 config/app 失敗，用預設值', e);
-    config = resolveAppConfig(undefined);
+    // 暫時讀不到：有舊的就繼續用舊的，沒有才用預設值；都不寫進快取，下一個請求會再試
+    console.warn('讀取 config/app 失敗', e);
+    return configCache?.config ?? resolveAppConfig(undefined);
   }
-  configCache = { at: Date.now(), config };
-  return config;
 }
 
 // 快照快取 60 秒，避免每則訊息都讀 Firestore
@@ -72,9 +74,34 @@ const users: UserStore = {
     };
   },
   async setSubs(userId, sub) {
-    await db.doc(`users/${userId}`).set({ ...sub, updatedAt: new Date().toISOString() }, { merge: true });
+    // 這四欄整欄取代（取消的 placement 會真的刪掉），displayName、shortId 等其他欄位保留
+    await db
+      .doc(`users/${userId}`)
+      .set(
+        { codes: sub.codes, series: sub.series, placement: sub.placement ?? {}, updatedAt: new Date().toISOString() },
+        { mergeFields: ['codes', 'series', 'placement', 'updatedAt'] },
+      );
   },
 };
+
+/** 第一次由 LIFF 進來時補 displayName、shortId（6 碼、全站唯一）、createdAt；已有的欄位不覆寫。 */
+async function ensureUser(u: VerifiedUser) {
+  const ref = db.doc(`users/${u.userId}`);
+  const s = await ref.get();
+  const patch = userPatch({ exists: s.exists, displayName: s.get('displayName'), shortId: s.get('shortId') }, u, new Date().toISOString());
+  if (!patch) return;
+  const fields: Record<string, string> = { ...patch.fields };
+  if (patch.needsShortId) {
+    for (let i = 0; i < 5; i++) {
+      const id = makeShortId();
+      if ((await db.collection('users').where('shortId', '==', id).limit(1).get()).empty) {
+        fields.shortId = id;
+        break;
+      }
+    }
+  }
+  if (Object.keys(fields).length) await ref.set(fields, { merge: true });
+}
 
 async function reply(replyToken: string, messages: OutMessage[]) {
   if (!messages.length) return;
@@ -116,22 +143,16 @@ async function handleEvent(ev: any) {
   if (cmd) await stats.record(userId, cmd);
 }
 
-async function readBody(req: import('node:http').IncomingMessage, limit = 256 * 1024): Promise<string | undefined> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const c of req) {
-    size += (c as Buffer).length;
-    if (size > limit) return undefined;
-    chunks.push(c as Buffer);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
 createServer(async (req, res) => {
   const path = (req.url ?? '/').split('?')[0];
   if (path === '/api' || path.startsWith('/api/')) {
     try {
-      const body = req.method === 'GET' ? undefined : await readBody(req, 64 * 1024 + 1);
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+      const body = hasBody ? await readBody(req, MAX_BODY) : undefined;
+      if (hasBody && body === undefined) {
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': PRIVATE_CACHE }).end('{"error":"資料太大"}');
+        return;
+      }
       const r = await handleApi(
         { method: req.method ?? 'GET', path, authorization: req.headers.authorization, body },
         {
@@ -140,12 +161,7 @@ createServer(async (req, res) => {
           getHistory: async (code) => (await db.doc(`history/${code}`).get()).data() as NavHistory | undefined,
           users,
           verify,
-          ensureUser: async (u) => {
-            const ref = db.doc(`users/${u.userId}`);
-            const s = await ref.get();
-            if (!s.exists || (u.name && !s.get('displayName')))
-              await ref.set({ ...(u.name ? { displayName: u.name } : {}), shortId: u.userId.slice(-4), ...(s.exists ? {} : { createdAt: new Date().toISOString() }) }, { merge: true });
-          },
+          ensureUser,
           recordOpen: (userId) => stats.record(userId, 'liff'),
         },
       );

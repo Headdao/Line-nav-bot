@@ -127,7 +127,7 @@ export function formatStats(s: StatsInput): string {
     ...(['nav', 'sub', 'product', 'link', 'mine'] as Command[]).map(
       (c) => `${COMMANDS[c]}：${totals[c] ?? 0} 次／${people[c]?.size ?? 0} 人`,
     ),
-    ...(['unsub', 'query', 'place', 'help', 'other'] as Command[])
+    ...(['unsub', 'query', 'place', 'help', 'liff', 'other'] as Command[])
       .filter((c) => totals[c])
       .map((c) => `${COMMANDS[c]}：${totals[c]} 次／${people[c]?.size ?? 0} 人`),
     '',

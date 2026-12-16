@@ -44,7 +44,8 @@ export interface ApiDeps {
 
 export const PUBLIC_CACHE = 'public, max-age=300';
 export const PRIVATE_CACHE = 'private, no-store';
-const MAX_BODY = 64 * 1024;
+/** 請求內容上限（bytes）；server.ts 讀 body 時也用這個值 */
+export const MAX_BODY = 64 * 1024;
 
 const json = (status: number, body: unknown, cache: string): ApiResponse => ({
   status,
@@ -74,9 +75,12 @@ export function fundSummary(data: ApiData, code: string) {
   };
 }
 
-/** 與前一筆淨值比較；歷史不到兩筆時為 null。 */
-export function navChange(h: NavHistory | undefined) {
-  if (!h || h.navs.length < 2) return null;
+/**
+ * 與前一筆淨值比較；歷史不到兩筆，或歷史最後一筆跟目前淨值日期對不上（例如某天紀錄寫入失敗）時為 null，
+ * 避免顯示錯位的漲跌。
+ */
+export function navChange(h: NavHistory | undefined, date: string | undefined) {
+  if (!h || h.navs.length < 2 || !date || h.dates.at(-1) !== date) return null;
   const cur = h.navs.at(-1)!;
   const prev = h.navs.at(-2)!;
   return { prevDate: h.dates.at(-2)!, prev, diff: +(cur - prev).toFixed(6), pct: +(((cur - prev) / prev) * 100).toFixed(4) };
@@ -128,7 +132,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       {
         ...fundSummary(data, code),
         products: productNames(data, siblings(data.catalog, code)[0]),
-        change: navChange(h),
+        change: navChange(h, data.navs[code]?.date),
         // 由新到舊，單檔頁淨值紀錄直接用
         history: h ? h.dates.map((d, i) => ({ date: d, nav: h.navs[i] })).reverse() : [],
         perf: data.perf?.[code] ?? null,
@@ -149,7 +153,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       return json(200, { codes: sub.codes, series: sub.series, placement: sub.placement ?? {} }, PRIVATE_CACHE);
     }
     if (path === '/api/me/subs' && method === 'PUT') {
-      if ((req.body?.length ?? 0) > MAX_BODY) return error(413, '資料太大');
+      if (Buffer.byteLength(req.body ?? '', 'utf8') > MAX_BODY) return error(413, '資料太大');
       const input = parseSubs(req.body);
       if (!input) return error(400, '格式不對：需要 { codes: string[], series: string[], placement?: { 代號: 商品 } }');
       const data = await deps.loadData();

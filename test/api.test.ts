@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { handleApi, navChange, PRIVATE_CACHE, PUBLIC_CACHE, type ApiData, type ApiDeps } from '../src/api/api.js';
+import { Readable } from 'node:stream';
+import { handleApi, MAX_BODY, navChange, PRIVATE_CACHE, PUBLIC_CACHE, type ApiData, type ApiDeps } from '../src/api/api.js';
+import { readBody } from '../src/api/body.js';
+import { makeShortId, SHORT_ID_ALPHABET, userPatch } from '../src/api/users.js';
+import { formatStats } from '../src/core/stats.js';
 import { idTokenVerifier } from '../src/api/auth.js';
 import { PRODUCTS } from '../src/config.js';
 import { DEFAULT_APP_CONFIG, resolveAppConfig } from '../src/core/app-config.js';
@@ -74,7 +78,9 @@ describe('public API', () => {
     expect(b.change).toMatchObject({ prev: 9.2, diff: 0.11 });
     expect(b.perf).toMatchObject({ withDist: { 一年: 5.1 } });
     expect((await call(deps().d, 'GET', '/api/funds/DMA999')).status).toBe(404);
-    expect(navChange({ dates: ['2026/12/10'], navs: [1] })).toBeNull();
+    expect(navChange({ dates: ['2026/12/10'], navs: [1] }, '2026/12/10')).toBeNull();
+    // 紀錄最後一筆跟目前淨值日期對不上（某天沒寫進去）：不顯示漲跌
+    expect(navChange({ dates: ['2026/12/08', '2026/12/09'], navs: [1, 2] }, '2026/12/10')).toBeNull();
   });
 });
 
@@ -115,7 +121,10 @@ describe('personal API', () => {
   it('rejects malformed bodies and records LIFF opens', async () => {
     const { d, opened } = deps();
     expect((await call(d, 'PUT', '/api/me/subs', { codes: 'DMA118', series: [] }, 'good')).status).toBe(400);
-    expect((await handleApi({ method: 'PUT', path: '/api/me/subs', body: 'x'.repeat(70_000), authorization: 'Bearer good' }, d)).status).toBe(413);
+    // 以 bytes 計：2.2 萬個中文字約 66KB
+    expect((await handleApi({ method: 'PUT', path: '/api/me/subs', body: '中'.repeat(22_000), authorization: 'Bearer good' }, d)).status).toBe(413);
+    expect(await readBody(Readable.from([Buffer.alloc(MAX_BODY), Buffer.from('x')]), MAX_BODY)).toBeUndefined();
+    expect(await readBody(Readable.from([Buffer.from('{"a":'), Buffer.from('1}')]), MAX_BODY)).toBe('{"a":1}');
     expect((await call(d, 'POST', '/api/me/opened', undefined, 'good')).status).toBe(204);
     expect(opened).toEqual(['U1']);
     expect((await call(d, 'GET', '/api/nope')).status).toBe(404);
@@ -147,5 +156,37 @@ describe('ID token verifier', () => {
   it('returns undefined when LINE rejects the token', async () => {
     const verify = idTokenVerifier('200', (async () => new Response('{}', { status: 400 })) as unknown as typeof fetch);
     expect(await verify('bad')).toBeUndefined();
+  });
+});
+
+describe('users', () => {
+  it('makes 6-character short IDs without look-alike characters', () => {
+    const id = makeShortId();
+    expect(id).toMatch(new RegExp(`^[${SHORT_ID_ALPHABET}]{6}$`));
+    expect(SHORT_ID_ALPHABET).not.toMatch(/[01OIL]/);
+  });
+
+  it('fills missing fields only, never overwriting shortId or displayName', () => {
+    const u = { userId: 'U1', name: '比爾', exp: 0 };
+    expect(userPatch({ exists: false }, u, 'T')).toEqual({ fields: { displayName: '比爾', createdAt: 'T' }, needsShortId: true });
+    // v1 的舊好友，token 沒有名字：仍要補 shortId
+    expect(userPatch({ exists: true }, { userId: 'U1', exp: 0 }, 'T')).toEqual({ fields: {}, needsShortId: true });
+    // 已有 shortId、沒有 displayName：只補名字，不動 shortId
+    expect(userPatch({ exists: true, shortId: 'ABC234' }, u, 'T')).toEqual({ fields: { displayName: '比爾' }, needsShortId: false });
+    expect(userPatch({ exists: true, shortId: 'ABC234', displayName: '舊名' }, u, 'T')).toBeUndefined();
+  });
+});
+
+describe('stats', () => {
+  it('lists LIFF opens in the command summary', () => {
+    const text = formatStats({
+      days: 1,
+      dates: ['2026-12-16'],
+      docs: [{ counts: { liff: 3 }, users: { U1: { liff: 2 }, U2: { liff: 1 } } }],
+      followers: 10,
+      topSubs: [],
+      names: {},
+    });
+    expect(text).toContain('LIFF 開啟：3 次／2 人');
   });
 });
