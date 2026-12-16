@@ -9,15 +9,17 @@ import {
   distOf,
   hasDistribution,
   kicker,
+  navDigits,
   navRows,
   navText,
   pct,
   perfCode,
   perfsDiffer,
   periodOrder,
+  samePerfVariants,
   signed,
   subState,
-  SUMMARY_PERIODS,
+  summaryPeriods,
   tone,
   withFund,
   withoutFund,
@@ -40,6 +42,7 @@ interface Props {
 export function FundRoutes() {
   const { api } = useApp();
   const code = (useParams().code ?? '').toUpperCase();
+  const valid = /^DMA\d{3}$/.test(code);
   const [fund, setFund] = useState<FundDetail | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<{ status: number; message: string } | null>(null);
@@ -47,9 +50,11 @@ export function FundRoutes() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!valid) return;
     let alive = true;
     setFund(null);
     setError(null);
+    setSaveError(null);
     api.fund(code).then(
       (f) => alive && setFund(f),
       (e: Error) => alive && setError({ status: e instanceof ApiError ? e.status : 0, message: e.message }),
@@ -62,7 +67,7 @@ export function FundRoutes() {
     return () => {
       alive = false;
     };
-  }, [api, code]);
+  }, [api, code, valid]);
 
   async function save(next: Subs) {
     setBusy(true);
@@ -76,7 +81,7 @@ export function FundRoutes() {
     }
   }
 
-  if (error?.status === 404 || !/^DMA\d{3}$/.test(code)) return <NotFound />;
+  if (!valid || error?.status === 404) return <NotFound />;
   if (error)
     return (
       <div className="page">
@@ -138,8 +143,9 @@ function CardHead({ title, to, label = '顯示全部' }: { title: string; to?: s
 function FundMain({ fund, me, busy, save }: Props) {
   const state = subState(me, fund);
   const dist = distOf(fund);
-  const pc = perfCode(fund, fund.code);
-  const perf = pc ? fund.perfs[pc] : null;
+  const [pc, setPc] = useVariant(fund);
+  const perf = fund.perfs[pc] ?? null;
+  const digits = navDigits(fund.nav);
   const recent = navRows(fund.history).slice(0, 3);
   const product = currentProduct(me, fund);
   const multi = fund.products.length > 1;
@@ -158,8 +164,8 @@ function FundMain({ fund, me, busy, save }: Props) {
         <div className="fund-nav">
           <span className="fund-nav-num">{fund.nav ?? '—'}</span>
           {fund.change && (
-            <span className={`fund-change ${tone(fund.change.diff)}`} aria-label={`比前一日 ${signed(fund.change.diff, 4)}`}>
-              {signed(fund.change.diff, Math.max(2, fund.nav?.split('.')[1]?.length ?? 2))}
+            <span className={`fund-change ${tone(fund.change.diff, digits)}`} aria-label={`比前一日 ${signed(fund.change.diff, digits)}`}>
+              {signed(fund.change.diff, digits)}
             </span>
           )}
         </div>
@@ -187,11 +193,23 @@ function FundMain({ fund, me, busy, save }: Props) {
               <span className="label">
                 當次撥回率（{dist.code} {dist.variant}）
               </span>
-              <span className="dist-rate">{dist.rate.toFixed(3)}%</span>
-              <span className="label-sm">
-                每單位撥回 {dist.amount}
-                {fund.currency ? ` ${fund.currency}` : ''} ÷ 基準日淨值 {dist.baseNav}，依撥回金額 ÷ 基準日淨值換算
-              </span>
+              {dist.rate != null ? (
+                <>
+                  <span className="dist-rate">{dist.rate.toFixed(3)}%</span>
+                  <span className="label-sm">
+                    每單位撥回 {dist.amount}
+                    {fund.currency ? ` ${fund.currency}` : ''} ÷ 基準日淨值 {dist.baseNav}，依撥回金額 ÷ 基準日淨值換算
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="dist-rate muted">—</span>
+                  <span className="label-sm">
+                    每單位撥回 {dist.amount}
+                    {fund.currency ? ` ${fund.currency}` : ''}，基準日淨值待更新。
+                  </span>
+                </>
+              )}
             </>
           ) : (
             <>
@@ -215,17 +233,18 @@ function FundMain({ fund, me, busy, save }: Props) {
       )}
 
       <section className="card-sec" aria-label="績效">
-        <CardHead title="績效" to={perf ? `${base}/perf` : undefined} />
+        <CardHead title="績效" to={perf ? `${base}/perf${pc !== fund.code ? `?v=${pc}` : ''}` : undefined} />
+        {perf && setPc && <Switcher fund={fund} value={pc} onChange={setPc} inline />}
         {perf ? (
           <>
             <div className="perf-grid">
-              {SUMMARY_PERIODS.filter((p) => perf.withDist[p] != null || perf.withoutDist[p] != null).flatMap((p) => [
+              {summaryPeriods(perf).flatMap((p) => [
                 <PerfCell key={`${p}w`} label={`${p}・含撥回`} value={perf.withDist[p]} strong />,
                 <PerfCell key={`${p}o`} label={`${p}・不含撥回`} value={perf.withoutDist[p]} />,
               ])}
             </div>
             <span className="label-sm">
-              {fund.group.length > 1 && pc ? `${pc} ${fund.variants.find((v) => v.code === pc)?.variant ?? ''}・` : ''}
+              {fund.group.length > 1 ? `${pc} ${fund.variants.find((v) => v.code === pc)?.variant ?? ''}・` : ''}
               資料日期 {perf.asOf}，共 {periodOrder(perf, []).length} 個期間
             </span>
           </>
@@ -243,7 +262,7 @@ function FundMain({ fund, me, busy, save }: Props) {
                 <span>{r.date}</span>
                 <span className="nav-row-r">
                   <b>{navText(r.nav, fund.nav)}</b>
-                  <span className={`nav-diff ${tone(r.diff)}`}>{r.diff == null ? '—' : signed(r.diff)}</span>
+                  <span className={`nav-diff ${tone(r.diff, digits)}`}>{r.diff == null ? '—' : signed(r.diff, digits)}</span>
                 </span>
               </div>
             ))}
@@ -316,10 +335,10 @@ function useVariant(fund: FundDetail): [string, ((c: string) => void) | null] {
   return [code, perfsDiffer(fund) ? set : null];
 }
 
-function Switcher({ fund, value, onChange }: { fund: FundDetail; value: string; onChange: (c: string) => void }) {
+function Switcher({ fund, value, onChange, inline }: { fund: FundDetail; value: string; onChange: (c: string) => void; inline?: boolean }) {
   const options = fund.variants.filter((v) => fund.perfs[v.code]);
   return (
-    <div className="segmented" role="radiogroup" aria-label="撥回方式">
+    <div className={`segmented${inline ? ' inline' : ''}`} role="radiogroup" aria-label="撥回方式">
       {options.map((v) => (
         <button key={v.code} type="button" role="radio" aria-checked={v.code === value} className={v.code === value ? 'on' : ''} onClick={() => onChange(v.code)}>
           {v.variant || v.code}
@@ -332,6 +351,7 @@ function Switcher({ fund, value, onChange }: { fund: FundDetail; value: string; 
 function FundPerfPage({ fund }: Props) {
   const [code, setCode] = useVariant(fund);
   const perf: FundPerf | null = fund.perfs[code] ?? null;
+  const same = samePerfVariants(fund);
   return (
     <div className="page">
       <SubHead title="績效" back={`/fund/${fund.code}`} backLabel={fund.name} />
@@ -364,7 +384,7 @@ function FundPerfPage({ fund }: Props) {
         ) : (
           <p className="body-text">績效資料準備中。</p>
         )}
-        {fund.group.length > 1 && !setCode && perf && <p className="label-sm">{fund.variants.map((v) => v.variant).join('、')}的績效相同。</p>}
+        {same && <p className="label-sm">{same.join('、')}的績效相同。</p>}
       </section>
       <Disclaimer />
       <div className="spacer bottom-pad" />
@@ -374,6 +394,7 @@ function FundPerfPage({ fund }: Props) {
 
 function FundNavPage({ fund }: Props) {
   const rows = navRows(fund.history);
+  const digits = navDigits(fund.nav);
   return (
     <div className="page">
       <SubHead title="淨值紀錄" back={`/fund/${fund.code}`} backLabel={fund.name} />
@@ -396,7 +417,7 @@ function FundNavPage({ fund }: Props) {
                 <tr key={r.date}>
                   <th scope="row">{r.date}</th>
                   <td className="strong">{navText(r.nav, fund.nav)}</td>
-                  <td className={tone(r.diff)}>{r.diff == null ? '—' : signed(r.diff)}</td>
+                  <td className={tone(r.diff, digits)}>{r.diff == null ? '—' : signed(r.diff, digits)}</td>
                 </tr>
               ))}
             </tbody>
@@ -404,7 +425,7 @@ function FundNavPage({ fund }: Props) {
         ) : (
           <p className="body-text">目前還沒有資料。</p>
         )}
-        <p className="label-sm">從上線日起每天記錄。{fund.variants.length > 1 ? '同組各撥回方式淨值相同。' : ''}</p>
+        <p className="label-sm">從上線日起每天記錄 {fund.code} 的淨值。</p>
       </section>
       <Disclaimer />
       <div className="spacer bottom-pad" />
@@ -436,7 +457,13 @@ function FundSettingsPage({ fund, me, busy, save }: Props) {
             ))}
           </div>
         ) : (
-          <p className="body-text">訂閱這檔之後才能選擇。</p>
+          <p className="body-text">
+            {!me
+              ? '讀不到你的訂閱資料，請關掉頁面再從選單開啟一次。'
+              : state === 'whole'
+                ? `這檔是整個「${product}」訂閱的一部分，會排在那個商品底下。`
+                : '訂閱這檔之後才能選擇。'}
+          </p>
         )}
       </section>
       <Disclaimer />

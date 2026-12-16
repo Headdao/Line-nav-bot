@@ -121,7 +121,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .nav-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--sep); font-size: 16px; }
 .nav-row:last-child { border-bottom-color: transparent; }
 .nav-row-r { display: flex; gap: 20px; }
-.nav-diff { min-width: 52px; text-align: right; }
+.nav-diff { min-width: 64px; text-align: right; }
 
 .settings-card { padding-bottom: 6px; gap: 4px; }
 .settings-list { margin: 0 -20px; border-top: 1px solid var(--sep); }
@@ -139,6 +139,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 
 /* 撥回方式切換（iOS 分段控制） */
 .segmented { margin: 16px 16px 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 2px; border-radius: 10px; background: #e3e3e8; }
+.segmented.inline { margin: 0; }
 .segmented button { min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--fg); font-size: 15px; font-weight: 500; cursor: pointer; }
 .segmented button.on { background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
 
@@ -156,3 +157,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .radio-row { min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--sep); font-size: 16px; }
 .radio-row:last-child { border-bottom-color: transparent; }
 .radio-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+
+/* 數字對齊 */
+.fund-nav-num, .fund-change, .dist-rate, .kv b, .nav-row, .table td, .table tbody th, .row-nav b { font-variant-numeric: tabular-nums; }

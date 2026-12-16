@@ -124,7 +124,7 @@ describe('單檔頁 helpers', () => {
     expect(periodOrder(f.perfs.DMA112!, ['一年', '成立以來']).slice(0, 3)).toEqual(['一年', '成立以來', '一個月']);
     expect(perfsDiffer(f)).toBe(true);
     expect(perfsDiffer(mockFund('DMA118'))).toBe(false);
-    expect(distOf(f)?.rate.toFixed(3)).toBe('0.415'); // 0.042 ÷ 10.12
+    expect(distOf(f)?.rate?.toFixed(3)).toBe('0.415'); // 0.042 ÷ 10.12
     expect(distOf(mockFund('DMA118'))).toBeNull();
     expect(navRows(f.history).slice(0, 2).map((r) => r.diff)).toEqual([0.03, -0.05]);
     expect(navRows(f.history).at(-1)!.diff).toBeNull();
@@ -206,5 +206,63 @@ describe('單檔頁', () => {
   it('shows not found for an unknown code', async () => {
     renderAt('/fund/DMA999');
     expect(await screen.findByRole('heading', { name: '找不到這一頁' })).toBeTruthy();
+  });
+});
+
+describe('單檔頁 審查修正', () => {
+  it('a whole-product subscription wins over a single one, even if the fund has no NAV today', async () => {
+    const { subState, currentProduct } = await import('../src/lib/fund');
+    const { mockFund } = await import('../src/lib/mock');
+    const f = mockFund('DMA118');
+    const me = { codes: ['DMA118', 'DMA119'], series: ['豐收富利'], placement: {}, groups: [] };
+    expect(subState(me, f)).toBe('whole');
+    expect(currentProduct(me, f)).toBe('豐收富利');
+    expect(subState({ ...me, series: [] }, f)).toBe('single');
+    expect(subState({ ...me, codes: [], series: [] }, f)).toBe('none');
+  });
+
+  it('keeps sign, colour and digits consistent for 4-decimal NAVs', async () => {
+    const { navDigits, signed, tone, navText } = await import('../src/lib/fund');
+    const d = navDigits('10.1238');
+    expect(d).toBe(4);
+    expect(signed(0.0004, d)).toBe('+0.0004');
+    expect(tone(0.0004, d)).toBe('up');
+    // 兩位小數時 0.0004 顯示 0.00，顏色也要是灰
+    expect([signed(0.0004), tone(0.0004)]).toEqual(['0.00', 'flat']);
+    expect(navText(10.12, '10.1200')).toBe('10.1200');
+    expect(navText(10.1, '10.10')).toBe('10.10');
+  });
+
+  it('does not claim equal perf when one code has no data, and handles a missing base-date NAV', async () => {
+    const { samePerfVariants, perfsDiffer, distOf, summaryPeriods } = await import('../src/lib/fund');
+    const { mockFund } = await import('../src/lib/mock');
+    const f = mockFund('DMA112');
+    const partial = { ...f, perfs: { DMA112: f.perfs.DMA112, DMA113: null } };
+    expect(perfsDiffer(partial)).toBe(false);
+    expect(samePerfVariants(partial)).toBeNull();
+    expect(samePerfVariants({ ...f, perfs: { DMA112: f.perfs.DMA113, DMA113: f.perfs.DMA113 } })).toEqual(['月撥現', '轉投入']);
+    const noBase = { ...f, perfs: { ...f.perfs, DMA112: { ...f.perfs.DMA112!, dist: { amount: 0.042, baseDate: '2026/11/16', baseNav: 0 } } } };
+    expect(distOf(noBase)).toMatchObject({ baseDate: '2026/11/16', baseNav: null, rate: null });
+    expect(summaryPeriods({ asOf: 'x', withDist: { 一個月: 1, 三個月: 2, 六個月: 3 }, withoutDist: {} })).toEqual(['一個月', '三個月']);
+  });
+
+  it('main page perf card has the 撥回方式 switcher too', async () => {
+    renderAt('/fund/DMA112');
+    const sw = await screen.findByRole('radio', { name: '轉投入' });
+    fireEvent.click(sw);
+    expect((await screen.findAllByText('+4.58%')).length).toBe(2); // 轉投入一年含／不含撥回
+    expect(screen.getAllByRole('link', { name: /顯示全部/ })[0].getAttribute('href')).toBe('/fund/DMA112/perf?v=DMA113');
+  });
+
+  it('shows the base date with 基準日淨值待更新 when the base-date NAV is missing', async () => {
+    const api = mockApi();
+    const orig = api.fund;
+    api.fund = async (c) => {
+      const f = await orig(c);
+      return { ...f, perfs: { ...f.perfs, DMA112: { ...f.perfs.DMA112!, dist: { amount: 0.042, baseDate: '2026/11/16', baseNav: 0 } } } };
+    };
+    renderAt('/fund/DMA112', api);
+    expect(await screen.findByText(/基準日淨值待更新/)).toBeTruthy();
+    expect(screen.getByText('2026/11/16')).toBeTruthy();
   });
 });
