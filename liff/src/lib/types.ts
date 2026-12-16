@@ -29,11 +29,37 @@ export interface MyGroup {
   rows: MyRow[];
 }
 
+export type AlertType = 'navAbove' | 'navBelow';
+
+/** 一條到價提醒；code 是同組的組頭（例如 DMA118，不是 DMA119） */
+export interface AlertItem {
+  code: string;
+  type: AlertType;
+  threshold: number;
+  armed: boolean;
+}
+
+/** 尚未看過的提醒觸發紀錄；text 是完整句子 */
+export interface AlertHitView {
+  id: string;
+  code: string;
+  type: AlertType;
+  navDate: string;
+  text: string;
+}
+
+export interface AlertSetting {
+  above: number | null;
+  below: number | null;
+}
+
 export interface Me {
   codes: string[];
   series: string[];
   placement: Record<string, string>;
   groups: MyGroup[];
+  alerts: AlertItem[];
+  hits: AlertHitView[];
 }
 
 export interface Subs {

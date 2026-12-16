@@ -1,6 +1,6 @@
 import type { ApiClient } from './api';
 import { ApiError } from './api';
-import type { AppConfig, FundDetail, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
+import type { AlertHitView, AlertItem, AppConfig, FundDetail, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
 
 /** 本機開發（VITE_MOCK=1）和測試用的假資料，不需要 LINE 登入。 */
 const DISCLAIMER =
@@ -37,9 +37,18 @@ export function mockGroups(subs: Subs): MyGroup[] {
     .filter((g) => g.rows.length);
 }
 
-export function mockApi(initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {} }): ApiClient {
+export const MOCK_HITS: AlertHitView[] = [
+  { id: 'DMA114:navBelow@2026/12/12', code: 'DMA114', type: 'navBelow', navDate: '2026/12/12', text: '摩根-豐收富利PLUS(DMA114/115) 2026/12/12 淨值 9.48，低於你設的 9.5。' },
+];
+
+export function mockApi(
+  initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {} },
+  init: { alerts?: AlertItem[]; hits?: AlertHitView[] } = {},
+): ApiClient {
   let subs = initial;
-  const me = (): Me => ({ ...subs, groups: mockGroups(subs) });
+  let alerts: AlertItem[] = init.alerts ?? [{ code: 'DMA114', type: 'navBelow', threshold: 9.5, armed: false }];
+  let hits: AlertHitView[] = init.hits ?? [];
+  const me = (): Me => ({ ...subs, groups: mockGroups(subs), alerts, hits });
   return {
     config: async () => MOCK_CONFIG,
     funds: async () => MOCK_FUNDS,
@@ -53,6 +62,26 @@ export function mockApi(initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 
       return me();
     },
     opened: async () => {},
+    putAlert: async (code, s) => {
+      let head = code.toUpperCase();
+      try {
+        head = mockFund(code).group[0];
+      } catch {
+        /* 假資料沒有的代號就用原代號 */
+      }
+      if (s.above != null && s.below != null && s.above <= s.below) throw new ApiError(400, '「高於」要比「低於」大');
+      const keep = alerts.filter((a) => a.code !== head);
+      const mk = (type: AlertItem['type'], t: number | null): AlertItem[] => {
+        if (t == null) return [];
+        const cur = alerts.find((a) => a.code === head && a.type === type);
+        return [cur && cur.threshold === t ? cur : { code: head, type, threshold: t, armed: true }];
+      };
+      alerts = [...keep, ...mk('navAbove', s.above), ...mk('navBelow', s.below)];
+      return { alerts };
+    },
+    clearHits: async (ids) => {
+      hits = hits.filter((h) => !ids.includes(h.id));
+    },
     card: async (code, o) => ({
       url: mockCardUrl(code, o),
       available: { dist: code.toUpperCase() === 'DMA112', perf: code.toUpperCase() === 'DMA112' },

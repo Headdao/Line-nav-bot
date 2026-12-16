@@ -23,7 +23,8 @@ import { shortLinkCode } from './short-link.js';
 import { verifySignature } from './signature.js';
 import { statsStore } from './stats-store.js';
 import { cardStore } from '../cardgen/store.js';
-import { handlePostback, handleText, welcome, type BotData, type OutMessage, type UserStore } from './commands.js';
+import { firestoreAlertStore } from './alert-store.js';
+import { handlePostback, handleText, welcome, withAlertHits, type BotData, type OutMessage, type UserStore } from './commands.js';
 
 const secret = process.env.LINE_CHANNEL_SECRET ?? '';
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '';
@@ -32,6 +33,7 @@ const linkBase = process.env.LINK_BASE_URL || undefined;
 const db = new Firestore({ ignoreUndefinedProperties: true });
 const stats = statsStore(db, token);
 const cards = process.env.CARDS_BUCKET ? cardStore(process.env.CARDS_BUCKET) : undefined;
+const alerts = firestoreAlertStore(db);
 
 // 設定快取 60 秒
 let configCache: { at: number; config: AppConfig } | undefined;
@@ -105,14 +107,16 @@ async function ensureUser(u: VerifiedUser) {
   if (Object.keys(fields).length) await ref.set(fields, { merge: true });
 }
 
-async function reply(replyToken: string, messages: OutMessage[]) {
-  if (!messages.length) return;
+/** 回覆成功回傳 true（到價提醒要等 reply 成功才清除）。 */
+async function reply(replyToken: string, messages: OutMessage[]): Promise<boolean> {
+  if (!messages.length) return true;
   const res = await fetch('https://api.line.me/v2/bot/message/reply', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ replyToken, messages: messages.slice(0, 5) }),
   });
   if (!res.ok) console.error('reply failed', res.status, await res.text());
+  return res.ok;
 }
 
 async function handleEvent(ev: any) {
@@ -122,6 +126,7 @@ async function handleEvent(ev: any) {
   const data = await loadData();
   let out: OutMessage[] = [];
   let cmd: Command | undefined;
+  let shownHits: string[] = [];
   if (ev.type === 'follow') {
     out = welcome(data, (await getConfig()).v2Launched);
   } else if (ev.type === 'message' && ev.message?.type === 'text') {
@@ -133,13 +138,21 @@ async function handleEvent(ev: any) {
     } else {
       out = await handleText(msg, userId, data, users);
       cmd = classifyText(msg) ?? 'other';
+      // 到價提醒（SPEC §3.6）：只有「淨值」、只有有命中時，速報前多一則
+      if (cmd === 'nav') {
+        const hits = await alerts.getHits(userId).catch((e) => (console.warn('讀取到價提醒失敗', e), []));
+        out = withAlertHits(out, hits, data);
+        shownHits = hits.map((h) => h.id);
+      }
     }
   } else if (ev.type === 'postback') {
     const pb: string = ev.postback?.data ?? '';
     out = await handlePostback(pb, userId, data, users);
     cmd = classifyPostback(pb);
   }
-  await reply(ev.replyToken, out);
+  const ok = await reply(ev.replyToken, out);
+  // reply 成功後才清除，送失敗下次打「淨值」或開 LIFF 還看得到
+  if (ok && shownHits.length) await alerts.clearHits(userId, shownHits).catch((e) => console.warn('清除到價提醒失敗', e));
   // 先回覆再記錄，統計不拖慢回應
   if (ev.type === 'follow') await stats.recordFollow(true);
   if (cmd) await stats.record(userId, cmd);
@@ -166,6 +179,7 @@ createServer(async (req, res) => {
           ensureUser,
           recordOpen: (userId) => stats.record(userId, 'liff'),
           cards,
+          alerts,
         },
       );
       res.writeHead(r.status, r.headers).end(r.body);

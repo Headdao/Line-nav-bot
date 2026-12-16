@@ -12,6 +12,7 @@ import { buildCatalog, catalogFromJSON, catalogToJSON, siblings, type Subscripti
 import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 import { handleText, productNames } from '../src/webhook/commands.js';
+import { memoryAlertStore } from '../src/webhook/alert-store.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
 const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080', 'UA0072'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
@@ -23,6 +24,7 @@ function deps(over: Partial<ApiDeps> = {}) {
   const db: Record<string, Subscription> = {};
   const ensured: string[] = [];
   const opened: string[] = [];
+  const mem = memoryAlertStore();
   const d: ApiDeps = {
     loadData: async () => data,
     getConfig: async () => DEFAULT_APP_CONFIG,
@@ -31,9 +33,10 @@ function deps(over: Partial<ApiDeps> = {}) {
     ensureUser: async (u) => void ensured.push(u.userId),
     verify: async (t) => (t === 'good' ? { userId: 'U1', name: '比爾', exp: 9e9 } : undefined),
     recordOpen: async (u) => void opened.push(u),
+    alerts: mem.store,
     ...over,
   };
-  return { d, db, ensured, opened };
+  return { d, db, ensured, opened, mem };
 }
 const call = (d: ApiDeps, method: string, path: string, body?: unknown, token?: string) =>
   handleApi({ method, path, body: body === undefined ? undefined : JSON.stringify(body), authorization: token ? `Bearer ${token}` : undefined }, d);
@@ -104,7 +107,7 @@ describe('personal API', () => {
   it('creates the user on first /api/me and returns subscriptions', async () => {
     const { d, ensured } = deps();
     const r = await call(d, 'GET', '/api/me', undefined, 'good');
-    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {}, groups: [] });
+    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {}, groups: [], alerts: [], hits: [] });
     expect(r.headers['Cache-Control']).toBe(PRIVATE_CACHE);
     expect(ensured).toEqual(['U1']);
   });
@@ -151,6 +154,76 @@ describe('personal API', () => {
     expect((await call(d, 'POST', '/api/me/opened', undefined, 'good')).status).toBe(204);
     expect(opened).toEqual(['U1']);
     expect((await call(d, 'GET', '/api/nope')).status).toBe(404);
+  });
+});
+
+describe('price alerts API', () => {
+  it('saves thresholds on the group head, returns them in /api/me, and validates input', async () => {
+    const { d, mem } = deps();
+    const put = (code: string, body: unknown) => call(d, 'PUT', `/api/me/alerts/${code}`, body, 'good');
+    const r = await put('DMA119', { above: 10, below: 9.5 });
+    expect(r.status).toBe(200);
+    expect(r.headers['Cache-Control']).toBe(PRIVATE_CACHE);
+    expect(JSON.parse(r.body).alerts).toEqual([
+      { code: 'DMA118', type: 'navAbove', threshold: 10, armed: true },
+      { code: 'DMA118', type: 'navBelow', threshold: 9.5, armed: true },
+    ]);
+    expect(mem.alerts.U1.map((a) => a.id)).toEqual(['DMA118:navAbove', 'DMA118:navBelow']);
+    const me = JSON.parse((await call(d, 'GET', '/api/me', undefined, 'good')).body);
+    expect(me.alerts).toHaveLength(2);
+    // 只清掉高於
+    expect(JSON.parse((await put('DMA118', { above: null, below: 9.5 })).body).alerts).toHaveLength(1);
+
+    expect((await put('DMA118', { above: 9, below: 9.5 })).status).toBe(400);
+    expect((await put('DMA118', { above: -1 })).status).toBe(400);
+    expect((await put('DMA118', { below: '9.5' })).status).toBe(400);
+    expect((await put('DMA999', { below: 9 })).status).toBe(404);
+    expect((await call(d, 'PUT', '/api/me/alerts/DMA118', { below: 9 })).status).toBe(401);
+  });
+
+  it('re-checks the cap on each transaction retry', async () => {
+    const { d, mem } = deps();
+    const full = [...catalog.funds.keys()].filter((c) => siblings(catalog, c)[0] === c).slice(0, 10);
+    let tries = 0;
+    // 模擬 transaction 衝突重跑：第一次讀到滿 20 條，重跑時另一邊已經刪掉一條
+    mem.store.update = async (_u, fn) => {
+      const twenty = full.flatMap((c) => [
+        { id: `${c}:navAbove`, type: 'navAbove' as const, code: c, threshold: 11, armed: true },
+        { id: `${c}:navBelow`, type: 'navBelow' as const, code: c, threshold: 9, armed: true },
+      ]);
+      tries++;
+      fn(twenty);
+      return fn(twenty.slice(1));
+    };
+    const extra = [...catalog.funds.keys()].filter((c) => siblings(catalog, c)[0] === c)[10];
+    const r = await call(d, 'PUT', `/api/me/alerts/${extra}`, { below: 9 }, 'good');
+    expect(tries).toBe(1);
+    expect(r.status).toBe(200);
+  });
+
+  it('caps alerts at 20 per person', async () => {
+    const { d } = deps();
+    const codes = [...catalog.funds.keys()].filter((c) => siblings(catalog, c)[0] === c).slice(0, 11);
+    for (const c of codes.slice(0, 10)) expect((await call(d, 'PUT', `/api/me/alerts/${c}`, { above: 11, below: 9 }, 'good')).status).toBe(200);
+    const over = await call(d, 'PUT', `/api/me/alerts/${codes[10]}`, { below: 9 }, 'good');
+    expect(over.status).toBe(400);
+    expect(JSON.parse(over.body).error).toContain('最多 20 條');
+    // 改既有的門檻、刪除都還可以
+    expect((await call(d, 'PUT', `/api/me/alerts/${codes[0]}`, { above: 12, below: 9 }, 'good')).status).toBe(200);
+    expect((await call(d, 'PUT', `/api/me/alerts/${codes[0]}`, { above: null, below: null }, 'good')).status).toBe(200);
+  });
+
+  it('lists unread hits as sentences and clears only the ids shown', async () => {
+    const { d, mem } = deps();
+    const hit = (id: string, navDate: string) => ({ id, alertId: 'DMA118:navBelow', type: 'navBelow' as const, code: 'DMA118', threshold: 9.5, nav: 9.31, navDate });
+    mem.hits.U1 = [hit('a', '2026/12/10'), hit('b', '2026/12/11')];
+    const me = JSON.parse((await call(d, 'GET', '/api/me', undefined, 'good')).body);
+    expect(me.hits[0]).toEqual({ id: 'a', code: 'DMA118', type: 'navBelow', navDate: '2026/12/10', text: expect.stringMatching(/^中信-豐收富利3 AB雙核心\(DMA118\/119\) 2026\/12\/10 淨值 9\.31，低於你設的 9\.5。$/) });
+    // 讀取本身不清除
+    expect(mem.hits.U1).toHaveLength(2);
+    expect((await call(d, 'POST', '/api/me/alert-hits/clear', { ids: ['a'] }, 'good')).status).toBe(204);
+    expect(mem.hits.U1.map((h) => h.id)).toEqual(['b']);
+    expect((await call(d, 'POST', '/api/me/alert-hits/clear', { ids: 'a' }, 'good')).status).toBe(400);
   });
 });
 

@@ -5,7 +5,10 @@ import { SubHead } from '../components/SubHead';
 import { ApiError } from '../lib/api';
 import { Disclaimer, useApp } from '../lib/context';
 import {
+  alertSettingOf,
+  alertSummary,
   currentProduct,
+  parseAlertForm,
   distOf,
   hasDistribution,
   kicker,
@@ -25,7 +28,7 @@ import {
   withoutFund,
   withPlacement,
 } from '../lib/fund';
-import type { FundDetail, FundPerf, Me, Subs } from '../lib/types';
+import type { AlertItem, FundDetail, FundPerf, Me, Subs } from '../lib/types';
 import { NotFound } from './Placeholder';
 import type { BackState } from './Search';
 import { SharePage } from './Share';
@@ -35,11 +38,13 @@ interface Props {
   me: Me | null;
   busy: boolean;
   save: (next: Subs) => Promise<void>;
+  /** 到價提醒存好之後更新 me.alerts */
+  onAlerts: (alerts: AlertItem[]) => void;
 }
 
 /**
  * 單檔頁（LIFF-DESIGN §5.1、§5.4、§5.5、§5.11a、§5.12）。
- * /fund/:code 主頁，/perf 績效、/nav 淨值紀錄、/settings 所屬商品 三個子頁共用一次載入的資料。
+ * /fund/:code 主頁，/perf 績效、/nav 淨值紀錄、/settings 所屬商品與到價提醒 三個子頁共用一次載入的資料。
  */
 export function FundRoutes() {
   const { api } = useApp();
@@ -103,7 +108,8 @@ export function FundRoutes() {
       </div>
     );
 
-  const props = { fund, me, busy, save };
+  const onAlerts = (alerts: AlertItem[]) => setMe((m) => m && { ...m, alerts });
+  const props = { fund, me, busy, save, onAlerts };
   return (
     <>
       {saveError && (
@@ -280,27 +286,34 @@ function FundMain({ fund, me, busy, save }: Props) {
         )}
       </section>
 
-      {me && state !== 'none' && (
-        <section className="card-sec settings-card" aria-label="所屬商品與提醒">
-          <CardHead title="所屬商品與提醒" to={state === 'single' && multi ? `${base}/settings` : undefined} label="設定" />
+      {me && (
+        <section className="card-sec settings-card" aria-label={state === 'none' ? '到價提醒' : '所屬商品與提醒'}>
+          <CardHead title={state === 'none' ? '到價提醒' : '所屬商品與提醒'} to={`${base}/settings`} label="設定" />
           <div className="settings-list">
-            {state === 'single' && multi ? (
-              <Link to={`${base}/settings`} state={back} className="set-row">
-                所屬商品
-                <span className="set-val">{product}</span>
-                <Icon name="chevron" size={14} color="#AEAEB2" width={2.5} />
-              </Link>
-            ) : (
-              <div className="set-row">
-                所屬商品
-                <span className="set-val">{product}</span>
-              </div>
-            )}
-            {state === 'single' ? (
+            {state !== 'none' &&
+              (state === 'single' && multi ? (
+                <Link to={`${base}/settings`} state={back} className="set-row">
+                  所屬商品
+                  <span className="set-val">{product}</span>
+                  <Icon name="chevron" size={14} color="#AEAEB2" width={2.5} />
+                </Link>
+              ) : (
+                <div className="set-row">
+                  所屬商品
+                  <span className="set-val">{product}</span>
+                </div>
+              ))}
+            <Link to={`${base}/settings`} state={back} className="set-row">
+              到價提醒
+              <span className="set-val">{alertSummary(alertSettingOf(me, fund))}</span>
+              <Icon name="chevron" size={14} color="#AEAEB2" width={2.5} />
+            </Link>
+            {state === 'single' && (
               <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutFund(me, fund))}>
                 取消訂閱
               </button>
-            ) : (
+            )}
+            {state === 'whole' && (
               <p className="set-note">
                 這檔是整個「{product}」訂閱的一部分。要取消，請到 <Link to="/">我的標的</Link> 按「編輯」取消整個商品。
               </p>
@@ -450,43 +463,107 @@ function FundNavPage({ fund }: Props) {
   );
 }
 
-function FundSettingsPage({ fund, me, busy, save }: Props) {
+function FundSettingsPage({ fund, me, busy, save, onAlerts }: Props) {
   const back = useBack();
   const state = subState(me, fund);
   const product = currentProduct(me, fund);
+  const multi = fund.products.length > 1;
   return (
     <div className="page">
-      <SubHead title="所屬商品與提醒" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
-      <section className="card-sec">
-        <div className="card-head-col">
-          <h2>所屬商品</h2>
-          <span className="label-sm">
-            這檔同時在 {fund.products.length} 個商品裡。選一個，它就會排在「我的標的」的那一組底下。
-          </span>
-        </div>
-        {me && state === 'single' ? (
-          <div className="radio-list" role="radiogroup" aria-label="放在哪個商品底下">
-            {fund.products.map((p, i) => (
-              <label key={p} className="radio-row">
-                <input type="radio" name="place" checked={p === product} disabled={busy} onChange={() => save(withPlacement(me, fund, p))} />
-                {p}
-                {i === 0 && <span className="set-val">主要商品</span>}
-              </label>
-            ))}
+      <SubHead title={state === 'none' ? '到價提醒' : '所屬商品與提醒'} back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
+      {state !== 'none' && multi && (
+        <section className="card-sec">
+          <div className="card-head-col">
+            <h2>所屬商品</h2>
+            <span className="label-sm">
+              這檔同時在 {fund.products.length} 個商品裡。選一個，它就會排在「我的標的」的那一組底下。
+            </span>
           </div>
-        ) : (
-          <p className="body-text">
-            {!me
-              ? '讀不到你的訂閱資料，請關掉頁面再從選單開啟一次。'
-              : state === 'whole'
-                ? `這檔是整個「${product}」訂閱的一部分，會排在那個商品底下。`
-                : '訂閱這檔之後才能選擇。'}
-          </p>
-        )}
-      </section>
+          {me && state === 'single' ? (
+            <div className="radio-list" role="radiogroup" aria-label="放在哪個商品底下">
+              {fund.products.map((p, i) => (
+                <label key={p} className="radio-row">
+                  <input type="radio" name="place" checked={p === product} disabled={busy} onChange={() => save(withPlacement(me, fund, p))} />
+                  {p}
+                  {i === 0 && <span className="set-val">主要商品</span>}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="body-text">這檔是整個「{product}」訂閱的一部分，會排在那個商品底下。</p>
+          )}
+        </section>
+      )}
+      {me ? (
+        <AlertForm fund={fund} me={me} onAlerts={onAlerts} />
+      ) : (
+        <section className="card-sec">
+          <p className="body-text">讀不到你的設定，請關掉頁面再從選單開啟一次。</p>
+        </section>
+      )}
       <Disclaimer />
       <div className="spacer bottom-pad" />
     </div>
+  );
+}
+
+/** 到價提醒（LIFF-DESIGN §5.12）：高於／低於兩欄＋「儲存提醒」，註明不主動推播與重新觸發規則。 */
+function AlertForm({ fund, me, onAlerts }: { fund: FundDetail; me: Me; onAlerts: Props['onAlerts'] }) {
+  const { api } = useApp();
+  const cur = alertSettingOf(me, fund);
+  const [above, setAbove] = useState(cur.above?.toString() ?? '');
+  const [below, setBelow] = useState(cur.below?.toString() ?? '');
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const s = parseAlertForm(above, below);
+    if (typeof s === 'string') return setMsg({ text: s, ok: false });
+    setSaving(true);
+    setMsg(null);
+    try {
+      const r = await api.putAlert(fund.code, s);
+      onAlerts(r.alerts);
+      setMsg({ text: s.above == null && s.below == null ? '已取消這檔的提醒。' : '已儲存提醒。', ok: true });
+    } catch (err) {
+      setMsg({ text: `沒有存成功：${(err as Error).message}`, ok: false });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="card-sec" aria-label="到價提醒" onSubmit={submit} noValidate>
+      <div className="card-head-col">
+        <h2>到價提醒</h2>
+        <span className="label-sm">
+          {fund.nav ? `目前淨值 ${fund.nav}（${fund.date}）。` : ''}填一欄或兩欄，空白表示不提醒。
+          {fund.group.length > 1 ? `${fund.group.join('、')} 是同一個淨值，設一次就好。` : ''}
+        </span>
+      </div>
+      <div className="alert-form">
+        <label className="alert-field">
+          高於（含）
+          <input inputMode="decimal" autoComplete="off" placeholder="例如 10.50" value={above} onChange={(e) => setAbove(e.target.value)} />
+        </label>
+        <label className="alert-field">
+          低於（含）
+          <input inputMode="decimal" autoComplete="off" placeholder="例如 9.50" value={below} onChange={(e) => setBelow(e.target.value)} />
+        </label>
+      </div>
+      {msg && (
+        <p className={msg.ok ? 'form-ok' : 'form-error'} role={msg.ok ? 'status' : 'alert'}>
+          {msg.text}
+        </p>
+      )}
+      <button type="submit" className="btn btn-primary" disabled={saving}>
+        儲存提醒
+      </button>
+      <p className="label-sm">
+        不會主動推播。每天淨值更新後檢查，到價時在你下次打「淨值」或打開「我的標的」時顯示。提醒過一次後，要等淨值回到門檻另一側，才會再提醒。
+      </p>
+    </form>
   );
 }
 
