@@ -266,3 +266,125 @@ describe('單檔頁 審查修正', () => {
     expect(screen.getByText('2026/11/16')).toBeTruthy();
   });
 });
+
+describe('搜尋 helpers', () => {
+  it('matches names, codes, managers and products, one row per group', async () => {
+    const { searchFunds, normalize, rowState, toggleFund, toggleProduct } = await import('../src/lib/search');
+    const { MOCK_FUNDS } = await import('../src/lib/mock');
+    const codes = (q: string) => searchFunds(MOCK_FUNDS, q).map((f) => f.code);
+    expect(normalize('ＤＭＡ　１１２')).toBe('dma112');
+    expect(codes('趨勢')).toEqual(['DMA070', 'DMA112', 'DMA116']);
+    expect(codes('dma 113')).toEqual(['DMA112']);
+    expect(codes('113')).toEqual(['DMA112']);
+    expect(codes('1')).toEqual([]); // 一位數只比對 DMA001
+    expect(codes('中國信託')).toEqual(['DMA118', 'DMA128']);
+    expect(codes('價值大師')).toEqual(['DMA128']);
+    expect(codes('')).toEqual([]);
+    const f = MOCK_FUNDS.funds.find((x) => x.code === 'DMA112')!;
+    const me = { codes: [], series: ['好利成彰'], placement: {}, groups: [] };
+    expect(rowState(me, f, MOCK_FUNDS.series)).toBe('whole');
+    expect(rowState({ ...me, series: [], codes: ['DMA113'] }, f, MOCK_FUNDS.series)).toBe('single');
+    expect(toggleFund({ ...me, series: [] }, f, true).codes).toEqual(['DMA112', 'DMA113']);
+    expect(toggleFund({ ...me, codes: ['DMA112', 'DMA113', 'DMA128'], placement: { DMA112: '好利成彰' } }, f, false)).toMatchObject({ codes: ['DMA128'], placement: {} });
+    expect(toggleProduct(me, '好利成彰', false).series).toEqual([]);
+  });
+});
+
+describe('搜尋訂閱', () => {
+  it('searches, subscribes a whole group, and keeps the query in the URL', async () => {
+    const api = mockApi({ codes: [], series: [], placement: {} });
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/search', api);
+    expect(await screen.findByRole('heading', { name: '依商品訂閱' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋帳戶或商品' }), { target: { value: '趨勢得利' } });
+    expect(await screen.findByRole('heading', { name: '「趨勢得利」的結果' })).toBeTruthy();
+    expect(screen.getByText('DMA112／113｜鑫動100')).toBeTruthy();
+    const btn = await screen.findByRole('button', { name: '訂閱 貝萊德-趨勢得利' });
+    await act(async () => fireEvent.click(btn));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {} });
+    const off = await screen.findByRole('button', { name: '已訂閱 貝萊德-趨勢得利，按一下取消' });
+    await act(async () => fireEvent.click(off));
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: [], placement: {} });
+    expect(screen.getByRole('link', { name: /貝萊德-趨勢得利/ }).getAttribute('href')).toBe('/fund/DMA112');
+    expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
+  });
+
+  it('subscribes a whole complete product; others can only be browsed', async () => {
+    const api = mockApi({ codes: [], series: [], placement: {} });
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/search', api);
+    const all = await screen.findByRole('button', { name: '訂閱整個好利成彰' });
+    expect(screen.queryByRole('button', { name: '訂閱整個價值大師' })).toBeNull();
+    expect(screen.getAllByText('1 個帳戶・逐檔訂閱').length).toBe(2); // 價值大師、鑫動100
+    await act(async () => fireEvent.click(all));
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: ['好利成彰'], placement: {} });
+    expect(await screen.findByRole('button', { name: '已訂閱整個好利成彰，按一下取消' })).toBeTruthy();
+  });
+
+  it('browses one product and shows funds covered by a whole subscription as subscribed', async () => {
+    renderAt('/search?p=豐收富利', mockApi());
+    expect(await screen.findByRole('heading', { name: '豐收富利' })).toBeTruthy();
+    expect(screen.getByText('4 個帳戶')).toBeTruthy();
+    expect(screen.getByText('DMA070／071｜豐收富利・不提供新契約')).toBeTruthy();
+    expect(await screen.findByLabelText('中信-豐收富利3 AB雙核心 已因整個商品訂閱')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /全部商品/ }).getAttribute('href')).toBe('/search');
+  });
+
+  it('fund page opened from search goes back to search', async () => {
+    render(
+      <AppProvider api={mockApi()}>
+        <MemoryRouter initialEntries={[{ pathname: '/fund/DMA112', state: { from: '/search?q=趨勢', label: '搜尋訂閱' } }]}>
+          <Routes_ />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+    const back = await screen.findByRole('link', { name: '搜尋訂閱' });
+    expect(back.getAttribute('href')).toBe('/search?q=趨勢');
+    fireEvent.click(screen.getAllByRole('link', { name: /顯示全部/ })[0]);
+    expect((await screen.findByRole('link', { name: /貝萊德-趨勢得利/ })).getAttribute('href')).toBe('/fund/DMA112');
+    fireEvent.click(screen.getByRole('link', { name: /貝萊德-趨勢得利/ }));
+    expect((await screen.findByRole('link', { name: '搜尋訂閱' })).getAttribute('href')).toBe('/search?q=趨勢');
+  });
+});
+
+describe('搜尋訂閱 審查修正', () => {
+  it('switching 撥回方式 keeps the way back to search', async () => {
+    render(
+      <AppProvider api={mockApi()}>
+        <MemoryRouter initialEntries={[{ pathname: '/fund/DMA112', state: { from: '/search?q=趨勢', label: '搜尋訂閱' } }]}>
+          <Routes_ />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+    fireEvent.click(await screen.findByRole('radio', { name: '轉投入' }));
+    await screen.findAllByText('+4.58%');
+    expect(screen.getByRole('link', { name: '搜尋訂閱' }).getAttribute('href')).toBe('/search?q=趨勢');
+  });
+
+  it('a just-typed query is used for the way back, and blank input shows no empty result', async () => {
+    renderAt('/search');
+    const box = await screen.findByRole('searchbox', { name: '搜尋帳戶或商品' });
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(screen.queryByText(/的結果/)).toBeNull();
+    fireEvent.change(box, { target: { value: '趨勢得利' } });
+    fireEvent.click(await screen.findByRole('link', { name: /貝萊德-趨勢得利/ }));
+    expect((await screen.findByRole('link', { name: '搜尋訂閱' })).getAttribute('href')).toBe('/search?q=%E8%B6%A8%E5%8B%A2%E5%BE%97%E5%88%A9');
+  });
+
+  it('says so when subscriptions cannot be read, but still lists funds', async () => {
+    const api = mockApi();
+    api.me = async () => {
+      throw new Error('401');
+    };
+    renderAt('/search?q=趨勢', api);
+    expect(await screen.findByText(/讀不到你的訂閱狀態/)).toBeTruthy();
+    expect(await screen.findByText('貝萊德-趨勢得利')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /訂閱/ })).toBeNull();
+  });
+
+  it('heads() always returns the first code of each group, sorted', async () => {
+    const { heads } = await import('../src/lib/search');
+    const { MOCK_FUNDS } = await import('../src/lib/mock');
+    expect(heads([...MOCK_FUNDS.funds].reverse()).map((f) => f.code)).toEqual(['DMA070', 'DMA112', 'DMA114', 'DMA116', 'DMA118', 'DMA128']);
+  });
+});

@@ -5,6 +5,7 @@ import { FundRoutes } from './pages/Fund';
 import { Help } from './pages/Help';
 import { Mine } from './pages/Mine';
 import { NotFound, Placeholder } from './pages/Placeholder';
+import { Search } from './pages/Search';
 
 /** 路由用真正的網址（BrowserRouter），Android 返回鍵會回到上一頁；Firebase Hosting 把所有路徑導回 index.html。 */
 export function Routes_() {
@@ -12,7 +13,7 @@ export function Routes_() {
     <Routes>
       <Route path="/" element={<Mine />} />
       <Route path="/help" element={<Help />} />
-      <Route path="/search" element={<Placeholder title="搜尋訂閱" />} />
+      <Route path="/search" element={<Search />} />
       <Route path="/focus" element={<Placeholder title="聚焦標的" />} />
       <Route path="/fund/:code/*" element={<FundRoutes />} />
       <Route path="*" element={<NotFound />} />
