@@ -35,6 +35,8 @@ export interface Store {
   getMeta(): Promise<SnapshotMeta>;
   saveSnapshot(funds: Record<string, NavPoint>, meta: Record<string, unknown>): Promise<void>;
   archive(date: string, funds: Record<string, NavPoint>): Promise<void>;
+  /** 把每檔最新淨值併進 history/{code}（只寫有變化的），回傳寫入檔數 */
+  saveHistory(points: Record<string, NavPoint>): Promise<number>;
   /** 取得當日執行鎖；已完成或他人正在執行時回傳 null */
   lockRun(date: string, nowMs: number): Promise<RunState | null>;
   saveRun(date: string, state: RunState): Promise<void>;
@@ -210,7 +212,15 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     lastScanDate,
     autoProducts,
   });
-  await deps.store.archive(date, Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]])));
+  const latest = Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]]));
+  await deps.store.archive(date, latest);
+  // 每日淨值保留（SPEC §2.3）：失敗不影響速報，只記錄
+  try {
+    const written = await deps.store.saveHistory(latest);
+    if (written) log(`淨值紀錄更新 ${written} 檔`);
+  } catch (e) {
+    log(`淨值紀錄寫入失敗：${(e as Error).message}`);
+  }
   if (!deps.force) await deps.store.saveRun(date, run);
 
   return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };

@@ -1,9 +1,19 @@
-import { Firestore } from '@google-cloud/firestore';
+import { FieldValue, Firestore } from '@google-cloud/firestore';
+import { mergeHistory, type NavHistory } from '../core/history.js';
 import type { NavPoint } from '../core/types.js';
 import type { RunState, Store } from './scrape-job.js';
 
 /** 執行中的鎖超過這個時間視為失效（例如上一次執行中途當掉）。 */
 const STALE_LOCK_MS = 10 * 60_000;
+
+/**
+ * 速報快照的寫法：只取代這次有值的頂層欄位，其他欄位（例如 v2 的 perf）保留，速報重跑不會洗掉。
+ * 不用 merge: true，因為那會把 funds 逐鍵合併，已下架的標的就刪不掉。
+ */
+export function snapshotWrite(funds: Record<string, NavPoint>, meta: Record<string, unknown>) {
+  const data: Record<string, unknown> = Object.fromEntries(Object.entries({ funds, ...meta }).filter(([, v]) => v !== undefined));
+  return { data, mergeFields: Object.keys(data) };
+}
 
 export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: true })): Store {
   const snapshotRef = db.doc('snapshots/latest');
@@ -24,7 +34,31 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       };
     },
     async saveSnapshot(funds, meta) {
-      await snapshotRef.set({ funds, ...meta });
+      const { data, mergeFields } = snapshotWrite(funds, meta);
+      await snapshotRef.set(data, { mergeFields });
+    },
+    async saveHistory(points) {
+      const codes = Object.keys(points);
+      if (!codes.length) return 0;
+      const refs = codes.map((c) => db.doc(`history/${c}`));
+      const docs = await db.getAll(...refs);
+      let written = 0;
+      let batch = db.batch();
+      let inBatch = 0;
+      for (const [i, doc] of docs.entries()) {
+        const next = mergeHistory(doc.exists ? (doc.data() as NavHistory) : undefined, points[codes[i]]);
+        if (!next) continue;
+        batch.set(refs[i], { ...next, updatedAt: FieldValue.serverTimestamp() });
+        written++;
+        // Firestore 一個 batch 最多 500 筆
+        if (++inBatch === 400) {
+          await batch.commit();
+          batch = db.batch();
+          inBatch = 0;
+        }
+      }
+      if (inBatch) await batch.commit();
+      return written;
     },
     async archive(date, funds) {
       await db.doc(`navs/${date}`).set({ funds });

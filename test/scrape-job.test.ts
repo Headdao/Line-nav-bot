@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PRODUCTS } from '../src/config.js';
 import { isTradingDay, taipeiNow } from '../src/core/calendar.js';
 import { buildCatalog, catalogToJSON } from '../src/core/report.js';
+import { mergeHistory, type NavHistory } from '../src/core/history.js';
 import type { NavPoint } from '../src/core/types.js';
 import { runScrapeJob, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
@@ -15,6 +16,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
   let snapshot = { ...initial };
   let meta: SnapshotMeta = {};
   const runs: Record<string, RunState | undefined> = {};
+  const history: Record<string, NavHistory> = {};
   const store: Store = {
     getSnapshot: async () => ({ ...snapshot }),
     getMeta: async () => JSON.parse(JSON.stringify(meta)),
@@ -23,6 +25,14 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
       meta = JSON.parse(JSON.stringify(m));
     },
     archive: async () => {},
+    saveHistory: async (points) => {
+      let n = 0;
+      for (const [c, p] of Object.entries(points)) {
+        const next = mergeHistory(history[c], p);
+        if (next) (history[c] = next), n++;
+      }
+      return n;
+    },
     lockRun: async (date, now) => {
       const cur = runs[date];
       if (cur && (cur.status === 'done' || cur.status === 'failed')) return null;
@@ -32,7 +42,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     saveRun: async (d, s) => void (runs[d] = { ...s }),
     getUserSubs: async () => undefined,
   };
-  return { store, runs, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
+  return { store, runs, history, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
 }
 
 function fakeLine(used = 0) {
@@ -93,6 +103,30 @@ describe('scrape job', () => {
     // 12:45 已完成 → 跳過
     expect((await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('12:45') })).outcome).toBe('skipped');
     expect(runs['2026-12-14']?.attempts).toBe(2);
+  });
+
+  it('keeps every daily NAV in history, once per date, and survives a history write failure', async () => {
+    const codes = await allCodes();
+    const { store, history } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    await runScrapeJob({ store, fetchProduct, fetchNavs, now: at('12:15'), log: () => {}, scanEveryDays: 0 });
+    expect(history[codes[0]]).toEqual({ dates: ['2026/12/11'], navs: [9.99] });
+    expect(Object.keys(history)).toHaveLength(codes.length);
+
+    // 隔天：追加一筆
+    const next = new Date('2026-12-15T12:15:00+08:00');
+    fetchNavs.mockImplementation(async (cs: string[]) => navsFor(cs, '2026/12/12'));
+    await runScrapeJob({ store, fetchProduct, fetchNavs, now: next, log: () => {}, scanEveryDays: 0 });
+    expect(history[codes[0]].dates).toEqual(['2026/12/11', '2026/12/12']);
+
+    // 寫入失敗不影響速報
+    store.saveHistory = async () => {
+      throw new Error('boom');
+    };
+    const logs: string[] = [];
+    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, now: new Date('2026-12-16T12:15:00+08:00'), log: (m) => logs.push(m), scanEveryDays: 0 });
+    expect(r.outcome).toBe('ran');
+    expect(logs.some((l) => l.includes('淨值紀錄寫入失敗'))).toBe(true);
   });
 
   it('sends a failure notice at 13:30 when not updated', async () => {
