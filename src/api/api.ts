@@ -11,6 +11,7 @@ import { NAME_OVERRIDES } from '../config.js';
 import { buildSubscriptionLines, siblings, type Subscription } from '../core/report.js';
 import { displayName, navLink, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
 import type { VerifiedUser } from './auth.js';
+import { cardAvailability, cardKey, cardView, type CardView } from '../cardgen/view.js';
 
 export interface ApiRequest {
   method: string;
@@ -18,6 +19,8 @@ export interface ApiRequest {
   path: string;
   authorization?: string;
   body?: string;
+  /** 查詢字串 */
+  query?: URLSearchParams;
 }
 
 export interface ApiResponse {
@@ -41,6 +44,16 @@ export interface ApiDeps {
   verify(idToken: string | undefined): Promise<VerifiedUser | undefined>;
   /** 記一次 LIFF 開啟（統計） */
   recordOpen(userId: string): Promise<void>;
+  /** 分享圖卡（計畫 PR 9）：存放在公開讀取的 Cloud Storage；沒設定 bucket 時為 undefined */
+  cards?: CardStore;
+}
+
+export interface CardStore {
+  /** 公開 HTTPS 網址（shareTargetPicker 的圖片必須是 LINE 抓得到的網址） */
+  url(key: string): string;
+  exists(key: string): Promise<boolean>;
+  save(key: string, png: Buffer): Promise<void>;
+  render(view: CardView): Promise<Buffer>;
 }
 
 export const PUBLIC_CACHE = 'public, max-age=300';
@@ -186,6 +199,21 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       const sub = normalizeSubs(data, input);
       await deps.users.setSubs(user.userId, sub);
       return json(200, meBody(data, sub), PRIVATE_CACHE);
+    }
+    const card = /^\/api\/me\/cards\/(DMA\d{3})$/i.exec(path);
+    if (card && method === 'GET') {
+      if (!deps.cards) return error(503, '分享圖卡還沒設定好');
+      const code = card[1].toUpperCase();
+      const data = await deps.loadData();
+      if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的');
+      const available = cardAvailability(data, code);
+      // 開關預設打開；沒資料的部分不印
+      const on = (k: string) => req.query?.get(k) !== '0';
+      const view = cardView(data, code, { dist: on('dist') && available.dist, perf: on('perf') && available.perf });
+      if (!view) return error(404, '這檔今天沒有淨值，暫時不能產生圖卡');
+      const key = cardKey(view);
+      if (!(await deps.cards.exists(key))) await deps.cards.save(key, await deps.cards.render(view));
+      return json(200, { url: deps.cards.url(key), available, width: 1080, height: 1350 }, PRIVATE_CACHE);
     }
     if (path === '/api/me/opened' && method === 'POST') {
       await deps.recordOpen(user.userId);

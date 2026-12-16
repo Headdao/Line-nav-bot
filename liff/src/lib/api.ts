@@ -1,4 +1,4 @@
-import type { AppConfig, FundDetail, FundList, Me, Subs } from './types';
+import type { AppConfig, CardResult, FundDetail, FundList, Me, Subs } from './types';
 
 /** LIFF 頁面用到的後端呼叫；測試和本機開發可以換成假的。 */
 export interface ApiClient {
@@ -8,6 +8,7 @@ export interface ApiClient {
   me(): Promise<Me>;
   putSubs(subs: Subs): Promise<Me>;
   opened(): Promise<void>;
+  card(code: string, opts: { dist: boolean; perf: boolean }): Promise<CardResult>;
 }
 
 export class ApiError extends Error {
@@ -45,5 +46,6 @@ export function httpApi(getIdToken: () => string | null): ApiClient {
     me: () => call('GET', '/api/me', undefined, true),
     putSubs: (subs) => call('PUT', '/api/me/subs', subs, true),
     opened: () => call('POST', '/api/me/opened', undefined, true),
+    card: (code, o) => call('GET', `/api/me/cards/${encodeURIComponent(code)}?dist=${o.dist ? 1 : 0}&perf=${o.perf ? 1 : 0}`, undefined, true),
   };
 }

@@ -28,6 +28,7 @@ import {
 import type { FundDetail, FundPerf, Me, Subs } from '../lib/types';
 import { NotFound } from './Placeholder';
 import type { BackState } from './Search';
+import { SharePage } from './Share';
 
 interface Props {
   fund: FundDetail;
@@ -115,6 +116,7 @@ export function FundRoutes() {
         <Route path="perf" element={<FundPerfPage {...props} />} />
         <Route path="nav" element={<FundNavPage {...props} />} />
         <Route path="settings" element={<FundSettingsPage {...props} />} />
+        <Route path="share" element={<ShareRoute fund={fund} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
@@ -307,10 +309,15 @@ function FundMain({ fund, me, busy, save }: Props) {
         </section>
       )}
 
-      <div className="buttons">
+      <div className="buttons two">
         <a href={fund.navUrl} className="btn btn-primary" target="_blank" rel="noreferrer">
           官網淨值頁
         </a>
+        {fund.nav && (
+          <Link to={`${base}/share`} state={back} className="btn btn-gray">
+            產生分享圖卡
+          </Link>
+        )}
       </div>
       <Disclaimer />
       <div className="spacer bottom-pad" />
@@ -481,4 +488,8 @@ function FundSettingsPage({ fund, me, busy, save }: Props) {
       <div className="spacer bottom-pad" />
     </div>
   );
+}
+
+function ShareRoute({ fund }: { fund: FundDetail }) {
+  return <SharePage fund={fund} back={useBack()} />;
 }

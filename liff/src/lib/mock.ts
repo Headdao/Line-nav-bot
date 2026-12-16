@@ -53,6 +53,12 @@ export function mockApi(initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 
       return me();
     },
     opened: async () => {},
+    card: async (code, o) => ({
+      url: mockCardUrl(code, o),
+      available: { dist: code.toUpperCase() === 'DMA112', perf: code.toUpperCase() === 'DMA112' },
+      width: 1080,
+      height: 1350,
+    }),
   };
 }
 
@@ -165,3 +171,11 @@ export const MOCK_FUNDS: FundList = {
     { name: '好利成彰', complete: true, codes: ['DMA112', 'DMA113'] },
   ],
 };
+
+/** 假資料模式的圖卡預覽（實際圖卡由後端產生 1080×1350 PNG） */
+function mockCardUrl(code: string, o: { dist: boolean; perf: boolean }) {
+  const lines = [code.toUpperCase(), '10.12', o.dist ? '當次撥回率 0.415%' : '', o.perf ? '一年 +4.61%／-1.35%' : ''].filter(Boolean);
+  const text = lines.map((t, i) => `<text x="72" y="${200 + i * 160}" font-size="${i === 1 ? 160 : 56}" fill="#F5F5F7">${t}</text>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="#000"/>${text}<text x="72" y="1290" font-size="33" fill="#A1A1A6">資料來源：法巴人壽官網・僅供參考</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
