@@ -202,7 +202,9 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     run.status = run.pushed ? 'done' : 'failed';
   } else run.status = 'pending';
 
-  await deps.store.saveSnapshot(snapshot, {
+  // 只保留目前清單上的標的，已下架的從 funds 拿掉（archive、history 用同一份）
+  const latest = Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]]));
+  await deps.store.saveSnapshot(latest, {
     updatedAt: now.toISOString(),
     products: pages.map((p) => p.code),
     catalog: catalogToJSON(catalog),
@@ -212,7 +214,6 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     lastScanDate,
     autoProducts,
   });
-  const latest = Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]]));
   await deps.store.archive(date, latest);
   // 每日淨值保留（SPEC §2.3）：失敗不影響速報，只記錄
   try {

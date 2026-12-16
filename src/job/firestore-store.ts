@@ -7,8 +7,8 @@ import type { RunState, Store } from './scrape-job.js';
 const STALE_LOCK_MS = 10 * 60_000;
 
 /**
- * 速報快照的寫法：只取代這次有值的頂層欄位，其他欄位（例如 v2 的 perf）保留，速報重跑不會洗掉。
- * 不用 merge: true，因為那會把 funds 逐鍵合併，已下架的標的就刪不掉。
+ * 速報快照的寫法：這次有值的頂層欄位（funds、catalog 等）整欄取代，其他欄位（例如 v2 的 perf）保留，速報重跑不會洗掉。
+ * 不用 merge: true，因為那會把 funds、catalog 逐鍵合併，已下架的標的就刪不掉。
  */
 export function snapshotWrite(funds: Record<string, NavPoint>, meta: Record<string, unknown>) {
   const data: Record<string, unknown> = Object.fromEntries(Object.entries({ funds, ...meta }).filter(([, v]) => v !== undefined));

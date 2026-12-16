@@ -1,19 +1,26 @@
 /**
  * 一次性承接：把 v1 每日存的 navs/{date} 匯入 history/{code}（SPEC §2.3）。
- * 重跑不會重複寫（同日期同淨值會略過），可以放心多跑。
+ * 只補 history 裡還沒有的日期，已有的日期不動（可能是官網更正後的值），所以日後拿來補漏也安全。
  *
  * 用法（比爾的 Mac，已 gcloud auth application-default login）：
  *   GOOGLE_CLOUD_PROJECT=line-nav-bot npx tsx scripts/backfill-history.ts          # 先看會寫什麼，不寫入
  *   GOOGLE_CLOUD_PROJECT=line-nav-bot npx tsx scripts/backfill-history.ts --write  # 實際寫入
  */
 import { FieldValue, Firestore } from '@google-cloud/firestore';
-import { mergeHistoryAll, type NavHistory } from '../src/core/history.js';
+import { fillMissing, type NavHistory } from '../src/core/history.js';
 import type { NavPoint } from '../src/core/types.js';
 
 const write = process.argv.includes('--write');
-const db = new Firestore({ ignoreUndefinedProperties: true });
+const projectId = process.env.GOOGLE_CLOUD_PROJECT;
+if (!projectId) {
+  console.error('請先設定 GOOGLE_CLOUD_PROJECT（例如 GOOGLE_CLOUD_PROJECT=line-nav-bot），避免寫到別的專案。');
+  process.exit(1);
+}
+console.log(`目標專案：${projectId}${write ? '（會寫入）' : '（只列出，不寫入）'}`);
+const db = new Firestore({ projectId, ignoreUndefinedProperties: true });
 
-const days = await db.collection('navs').get();
+// 文件 ID 是 YYYY-MM-DD，依 ID 排序後由舊到新，同一日期以較新的備份為準
+const days = await db.collection('navs').orderBy('__name__').get();
 const byCode = new Map<string, NavPoint[]>();
 for (const day of days.docs) {
   const funds = (day.get('funds') as Record<string, NavPoint> | undefined) ?? {};
@@ -32,10 +39,10 @@ let inBatch = 0;
 let changed = 0;
 for (const [i, doc] of docs.entries()) {
   const before = doc.exists ? (doc.data() as NavHistory) : undefined;
-  const next = mergeHistoryAll(before, byCode.get(codes[i])!);
+  const next = fillMissing(before, byCode.get(codes[i])!);
   if (!next) continue;
   changed++;
-  console.log(`${codes[i]}：${before?.dates.length ?? 0} → ${next.dates.length} 筆（${next.dates[0]} ～ ${next.dates.at(-1)}）`);
+  console.log(`${codes[i]}：${before?.dates?.length ?? 0} → ${next.dates.length} 筆（${next.dates[0]} ～ ${next.dates.at(-1)}）`);
   if (!write) continue;
   batch.set(refs[i], { ...next, updatedAt: FieldValue.serverTimestamp() });
   if (++inBatch === 400) {

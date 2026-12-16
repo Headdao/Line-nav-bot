@@ -10,10 +10,12 @@ export interface NavHistory {
   navs: number[];
 }
 
-/** 淨值字串轉數字：去千分位；不是有效數字時回傳 undefined（NaN 不寫）。 */
+/** 淨值字串轉數字：去千分位；空白、非數字、0 或負數一律回傳 undefined，不寫進紀錄（避免撥回率除以 0）。 */
 export function navNumber(nav: string): number | undefined {
-  const n = Number(nav.replace(/,/g, '').trim());
-  return nav.trim() && Number.isFinite(n) ? n : undefined;
+  const s = nav.replace(/,/g, '').trim();
+  if (!s) return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
 /**
@@ -39,6 +41,17 @@ export function mergeHistory(h: NavHistory | undefined, p: NavPoint): NavHistory
     navs.splice(i, 0, nav);
   }
   return { dates, navs };
+}
+
+/**
+ * 承接用：只補歷史裡還沒有的日期，已有的日期一律不動（那可能是後來官網更正過的值）。
+ * points 依時間先後傳入，同一日期出現多次時以後面的為準。有任何新增才回傳。
+ */
+export function fillMissing(h: NavHistory | undefined, points: NavPoint[]): NavHistory | undefined {
+  const have = new Set(h?.dates ?? []);
+  const latest = new Map<string, NavPoint>();
+  for (const p of points) if (!have.has(p.date)) latest.set(p.date, p);
+  return mergeHistoryAll(h, [...latest.values()]);
 }
 
 /** 依序併入多筆；有任何變化才回傳。 */

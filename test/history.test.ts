@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeHistory, mergeHistoryAll, navNumber } from '../src/core/history.js';
+import { fillMissing, mergeHistory, mergeHistoryAll, navNumber } from '../src/core/history.js';
 import { snapshotWrite } from '../src/job/firestore-store.js';
 
 describe('history', () => {
@@ -8,6 +8,11 @@ describe('history', () => {
     expect(navNumber('9.94')).toBe(9.94);
     expect(navNumber('--')).toBeUndefined();
     expect(navNumber('')).toBeUndefined();
+    expect(navNumber(',')).toBeUndefined();
+    expect(navNumber(' , ')).toBeUndefined();
+    expect(navNumber('0')).toBeUndefined();
+    expect(navNumber('0.00')).toBeUndefined();
+    expect(navNumber('-1')).toBeUndefined();
   });
 
   it('appends a newer date, corrects the same date, ignores repeats', () => {
@@ -35,6 +40,19 @@ describe('history', () => {
       ]),
     ).toEqual({ dates: ['2026/12/10', '2026/12/12'], navs: [1, 3] });
     expect(mergeHistoryAll(h, [{ date: '2026/12/12', nav: '3' }])).toBeUndefined();
+  });
+});
+
+describe('backfill', () => {
+  it('only fills dates history does not have, never reverting a corrected value', () => {
+    const h = { dates: ['2026/12/15'], navs: [9.95] }; // 已更正成 9.95
+    const fromNavs = [
+      { date: '2026/12/14', nav: '9.80' },
+      { date: '2026/12/15', nav: '9.90' }, // 更正前的備份
+      { date: '2026/12/14', nav: '9.81' }, // 較新的備份蓋過較舊的
+    ];
+    expect(fillMissing(h, fromNavs)).toEqual({ dates: ['2026/12/14', '2026/12/15'], navs: [9.81, 9.95] });
+    expect(fillMissing({ dates: ['2026/12/14', '2026/12/15'], navs: [9.81, 9.95] }, fromNavs)).toBeUndefined();
   });
 });
 

@@ -113,6 +113,13 @@ describe('scrape job', () => {
     expect(history[codes[0]]).toEqual({ dates: ['2026/12/11'], navs: [9.99] });
     expect(Object.keys(history)).toHaveLength(codes.length);
 
+    // 同一天重試、日期沒推進：不重複寫
+    const saveHistory = vi.spyOn(store, 'saveHistory');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, now: at('12:30'), force: true, log: () => {}, scanEveryDays: 0 });
+    expect(await saveHistory.mock.results[0].value).toBe(0);
+    expect(history[codes[0]]).toEqual({ dates: ['2026/12/11'], navs: [9.99] });
+    saveHistory.mockRestore();
+
     // 隔天：追加一筆
     const next = new Date('2026-12-15T12:15:00+08:00');
     fetchNavs.mockImplementation(async (cs: string[]) => navsFor(cs, '2026/12/12'));
