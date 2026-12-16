@@ -5,7 +5,7 @@ import { PRODUCTS } from '../src/config.js';
 import { buildCatalog, catalogFromJSON, catalogToJSON, type Subscription } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
-import { handlePostback, handleText, welcome, withAlertHits, type BotData, type UserStore } from '../src/webhook/commands.js';
+import { handlePostback, handleText, perfBlock, welcome, withAlertHits, type BotData, type UserStore } from '../src/webhook/commands.js';
 import { verifySignature } from '../src/webhook/signature.js';
 import { shortLinkCode } from '../src/webhook/short-link.js';
 
@@ -22,6 +22,36 @@ function memUsers(): UserStore & { db: Record<string, Subscription> } {
   const db: Record<string, Subscription> = {};
   return { db, getSubs: async (u) => db[u] ?? { codes: [], series: [] }, setSubs: async (u, sub) => void (db[u] = sub) };
 }
+
+describe('performance in a direct code query', () => {
+  const perf = {
+    DMA118: { asOf: '2026/12/12', withDist: { 一個月: -1.2, 一年: 5.1, 成立以來: 12, 三年: 9 }, withoutDist: {}, dist: { amount: 0.042, baseDate: '2026/11/16', baseNav: 10.12, rate: 0.415, navBasis: 'baseDate', currency: '美元' } },
+    DMA119: { asOf: '2026/12/12', withDist: { 一個月: -1.2, 一年: 5.1, 成立以來: 12 }, withoutDist: {} },
+  };
+
+  it('adds 含撥回 returns for the configured periods, the distribution rate and the dist disclaimer before the links', async () => {
+    const out = await handleText('DMA118', 'U1', { ...data, perf, distNote: '撥回警語測試' }, memUsers());
+    const t = out.at(-1)!.text;
+    expect(t).toContain('績效（含撥回，2026/12/12）\n一個月 -1.20%｜一年 +5.10%｜成立以來 +12.00%');
+    expect(t).not.toContain('三年');
+    expect(t).toContain('💰 當次撥回率 0.415%（DMA118，每單位 0.042 美元 ÷ 基準日淨值 10.12，基準日 2026/11/16）\n撥回警語測試');
+    expect(t.indexOf('績效')).toBeLessThan(t.indexOf('🔗 官網淨值'));
+    expect(t).not.toMatch(/個人整理|非官方/);
+  });
+
+  it('lists each class when their returns differ, labels pay-date NAV, and uses configured periods', () => {
+    const differ = { ...perf, DMA119: { ...perf.DMA119, withDist: { 一年: 4.9 } }, DMA118: { ...perf.DMA118, dist: { ...perf.DMA118.dist, navBasis: 'payDate' } } };
+    const b = perfBlock({ ...data, perf: differ, perfPeriods: ['一年'] }, 'DMA118');
+    expect(b).toContain('DMA118 月撥現：一年 +5.10%\nDMA119 轉投入：一年 +4.90%');
+    expect(b).toContain('÷ 撥回日淨值 10.12');
+  });
+
+  it('adds nothing when there is no performance data yet', async () => {
+    expect(perfBlock(data, 'DMA118')).toBe('');
+    const t = (await handleText('DMA118', 'U1', data, memUsers())).at(-1)!.text;
+    expect(t).not.toContain('績效');
+  });
+});
 
 describe('price alerts in the 淨值 reply', () => {
   const hit = { id: 'h', alertId: 'DMA114:navBelow', type: 'navBelow' as const, code: 'DMA114', threshold: 9.5, nav: 9.48, navDate: '2026/12/10' };

@@ -4,6 +4,7 @@ import { mergeHistory, type NavHistory } from '../core/history.js';
 import { evaluateAlerts, mergeHits, type Alert, type AlertHit } from '../core/alerts.js';
 import type { NavPoint } from '../core/types.js';
 import type { RunState, Store } from './scrape-job.js';
+import type { FundPerf } from '../core/perf.js';
 
 /** 執行中的鎖超過這個時間視為失效（例如上一次執行中途當掉）。 */
 const STALE_LOCK_MS = 10 * 60_000;
@@ -80,6 +81,18 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       }
       if (inBatch) await batch.commit();
       return written;
+    },
+    async getPerf() {
+      return ((await snapshotRef.get()).get('perf') as Record<string, FundPerf> | undefined) ?? {};
+    },
+    async savePerf(perf) {
+      // 只寫 perf，funds、catalog 等其他欄位不動
+      await snapshotRef.set({ perf }, { mergeFields: ['perf'] });
+    },
+    async getHistories(codes) {
+      if (!codes.length) return {};
+      const docs = await db.getAll(...codes.map((c) => db.doc(`history/${c}`)));
+      return Object.fromEntries(docs.filter((d) => d.exists).map((d) => [d.id, d.data() as NavHistory]));
     },
     async archive(date, funds) {
       await db.doc(`navs/${date}`).set({ funds });

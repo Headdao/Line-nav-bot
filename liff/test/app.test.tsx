@@ -133,6 +133,19 @@ describe('單檔頁 helpers', () => {
 });
 
 describe('單檔頁', () => {
+  it('labels the NAV as 撥回日淨值 for older accounts whose notice gives the pay-date NAV', async () => {
+    const api = mockApi();
+    const real = api.fund.bind(api);
+    vi.spyOn(api, 'fund').mockImplementation(async (c) => {
+      const f = await real(c);
+      const d = f.perfs.DMA112!.dist!;
+      return { ...f, perfs: { ...f.perfs, DMA112: { ...f.perfs.DMA112!, dist: { ...d, baseNav: 6.75, amount: 0.025, navBasis: 'payDate' } } } };
+    });
+    renderAt('/fund/DMA112', api);
+    expect(await screen.findByText(/÷ 撥回日淨值 6.75，依撥回金額 ÷ 撥回日淨值換算/)).toBeTruthy();
+    expect(screen.getByText('0.370%')).toBeTruthy();
+  });
+
   it('shows NAV, distribution, perf summary, recent NAVs, settings and the official link', async () => {
     renderAt('/fund/DMA112');
     expect(await screen.findByRole('heading', { name: '貝萊德-趨勢得利' })).toBeTruthy();

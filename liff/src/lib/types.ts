@@ -73,8 +73,11 @@ export interface FundPerf {
   asOf: string;
   withDist: Record<string, number>;
   withoutDist: Record<string, number>;
-  /** 當次撥回：每單位金額、基準日、基準日淨值 */
-  dist?: { amount: number; baseDate: string; baseNav: number; rate?: number };
+  /**
+   * 當次撥回：每單位金額、基準日、淨值、撥回率（百分比）。
+   * navBasis：表上淨值是基準日淨值（baseDate）、撥回日淨值（payDate，舊帳戶，比爾 12/16 決定照官網）或我們的淨值紀錄（history）。
+   */
+  dist?: { amount: number; baseDate: string; baseNav?: number; rate?: number; navBasis?: 'baseDate' | 'payDate' | 'history'; currency?: string; frequency?: string };
   sourceUrl?: string;
 }
 

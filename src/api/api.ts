@@ -32,10 +32,8 @@ export interface ApiResponse {
   body: string;
 }
 
-export interface ApiData extends BotData {
-  /** snapshots/latest.perf（PR 3 第二部分開始寫入；還沒有時為 undefined） */
-  perf?: Record<string, unknown>;
-}
+/** BotData 已含 perf（snapshots/latest.perf） */
+export type ApiData = BotData;
 
 export interface ApiDeps {
   loadData(): Promise<ApiData>;

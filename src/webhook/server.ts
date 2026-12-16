@@ -61,6 +61,8 @@ async function loadData(): Promise<ApiData> {
     linkBase,
     footer: config.disclaimers.report,
     perf: s.get('perf') as Record<string, unknown> | undefined,
+    perfPeriods: config.perfPeriods,
+    distNote: config.disclaimers.dist,
   };
   cache = { at: Date.now(), data };
   return data;

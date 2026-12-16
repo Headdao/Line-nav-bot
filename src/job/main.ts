@@ -7,9 +7,10 @@
  *   ADMIN_USER_ID              比爾的 LINE User ID
  *   FORCE=1                    忽略交易日與時段（手動實測）
  *   SCAN=1                     這次一定做全站掃描並比對官網商品清單（自動加入新商品）
+ *   PERF=1                     不等速報、這次一定抓績效與撥回（手動實測；搭配 FORCE=1）
  */
 import { lineClient } from '../line/client.js';
-import { fetchNavs, fetchProduct, fetchProductList } from '../scraper/fetch.js';
+import { fetchNavs, fetchPerfDist, fetchProduct, fetchProductList, perfUrl } from '../scraper/fetch.js';
 import { firestoreStore } from './firestore-store.js';
 import { runScrapeJob } from './scrape-job.js';
 
@@ -23,5 +24,8 @@ const result = await runScrapeJob({
   adminUserId: process.env.ADMIN_USER_ID,
   force: process.env.FORCE === '1',
   scanNow: process.env.SCAN === '1',
+  fetchPerfDist,
+  perfSourceUrl: perfUrl,
+  perfNow: process.env.PERF === '1',
 });
 console.log(JSON.stringify(result));
