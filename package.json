@@ -10,7 +10,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "scrape:once": "tsx scripts/scrape-once.ts"
+    "scrape:once": "tsx scripts/scrape-once.ts",
+    "probe": "tsx scripts/fetch-fixtures.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",
