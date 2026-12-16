@@ -26,8 +26,19 @@ export interface ProfileDeps {
   parsePdf(bytes: Uint8Array): Promise<ParsedProfilePdf | undefined>;
   getProfiles(codes: string[]): Promise<Record<string, FundProfile>>;
   saveProfiles(profiles: Record<string, FundProfile>, index: Record<string, ProfileIndexEntry>): Promise<void>;
+  /**
+   * 官網擋下雲端下載（PDF 全部 HTTP 403）的月份。記下來之後，排程當月不再每天重試、也不再重複通知；
+   * 改由比爾在 Mac 跑 scripts/profiles-local.ts。沒有這兩個函式時（Mac 端、測試）照常執行。
+   */
+  getBlockedMonth?(): Promise<string | undefined>;
+  setBlockedMonth?(month: string): Promise<void>;
   concurrency?: number;
 }
+
+/** 比爾在 Mac 上補抓的指令（通知與說明共用） */
+export const LOCAL_PROFILES_CMD = 'GOOGLE_CLOUD_PROJECT=line-nav-bot npm run profiles:local';
+
+const isBlocked = (e: unknown) => (e as { status?: number })?.status === 403;
 
 /** 這個月還沒檢查過、或上次沒抓到的代號 */
 export function profilesDue(codes: string[], prev: Record<string, FundProfile>, date: string): string[] {
@@ -55,10 +66,15 @@ export async function updateProfiles(
   opts: { force?: boolean; log?: (m: string) => void } = {},
 ): Promise<{ updated: number; failed: string[]; notices: string[] }> {
   const log = opts.log ?? console.log;
+  const month = date.slice(0, 7);
   const codes = [...catalog.funds.keys()];
   const prev = await deps.getProfiles(codes);
   const due = opts.force ? codes : profilesDue(codes, prev, date);
   if (!due.length) return { updated: 0, failed: [], notices: [] };
+  if (!opts.force && deps.getBlockedMonth && (await deps.getBlockedMonth()) === month) {
+    log(`帳戶基本資料：本月官網擋下雲端下載，排程略過（${due.length} 檔待補，請在 Mac 跑 ${LOCAL_PROFILES_CMD}）`);
+    return { updated: 0, failed: [], notices: [] };
+  }
   const heads = [...new Set(due.map((c) => siblings(catalog, c)[0]))];
   const next: Record<string, FundProfile> = {};
   const failed: string[] = [];
@@ -66,15 +82,20 @@ export async function updateProfiles(
   const started = Date.now();
   /** 這次 PDF 有讀到（或沒變）的代號數 */
   let ok = 0;
+  /** PDF 下載的次數與其中被擋（HTTP 403）的次數 */
+  let tried = 0;
+  let blocked = 0;
 
   const one = async (head: string) => {
     const group = siblings(catalog, head);
     const basic = await deps.fetchBasic(head).catch(() => undefined);
     const url = basic?.profileUrl ?? fallbackProfileUrl(head);
     let bytes: Uint8Array | undefined;
+    tried++;
     try {
       bytes = await deps.fetchPdf(url);
     } catch (e) {
+      if (isBlocked(e)) blocked++;
       log(`${head} 投資帳戶介紹 PDF 下載失敗：${(e as Error).message}`);
     }
     if (!bytes && !basic) return void failed.push(...group);
@@ -143,6 +164,12 @@ export async function updateProfiles(
   const index = indexOf(Object.fromEntries(codes.filter((c) => merged[c]).map((c) => [c, merged[c]])));
   if (Object.keys(next).length) await deps.saveProfiles(next, index);
   log(`帳戶基本資料：PDF 讀到 ${ok}/${due.length} 檔，失敗 ${failed.length} 檔（明天再試），耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
-  if (!ok && failed.length) notices.push(`⚠️ 帳戶基本資料（投資帳戶介紹 PDF）這次都沒抓到（${failed.length} 檔），明天再試。`);
+  if (!ok && tried && blocked === tried) {
+    // 全部被擋：本月排程不再重試，只通知一次
+    if (deps.setBlockedMonth) await deps.setBlockedMonth(month);
+    notices.push(`⚠️ 官網擋下雲端下載投資帳戶介紹 PDF（HTTP 403，${failed.length} 檔）。本月排程不再重試，請在 Mac 的 Line-nav-bot-repo 跑：${LOCAL_PROFILES_CMD}`);
+  } else if (!ok && failed.length) {
+    notices.push(`⚠️ 帳戶基本資料（投資帳戶介紹 PDF）這次都沒抓到（${failed.length} 檔），明天再試。`);
+  }
   return { updated: ok, failed: [...new Set(failed)], notices };
 }

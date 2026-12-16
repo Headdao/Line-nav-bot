@@ -32,7 +32,15 @@ const result = await runScrapeJob({
   fetchPerfDist,
   perfSourceUrl: perfUrl,
   perfNow: process.env.PERF === '1',
-  profiles: { fetchBasic, fetchPdf, parsePdf: parseProfilePdf, getProfiles: profiles.getProfiles, saveProfiles: profiles.saveProfiles },
+  profiles: {
+    fetchBasic,
+    fetchPdf,
+    parsePdf: parseProfilePdf,
+    getProfiles: profiles.getProfiles,
+    saveProfiles: profiles.saveProfiles,
+    getBlockedMonth: profiles.getBlockedMonth,
+    setBlockedMonth: profiles.setBlockedMonth,
+  },
   profilesNow: process.env.PROFILES === '1',
 });
 console.log(JSON.stringify(result));

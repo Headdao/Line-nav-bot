@@ -297,6 +297,62 @@ describe('monthly update job: retries', () => {
   });
 });
 
+describe('monthly update job: blocked by the site', () => {
+  it('when every PDF download is 403, notifies once and skips the rest of the month', async () => {
+    const store: Record<string, FundProfile> = {};
+    let blockedMonth: string | undefined;
+    const fetchPdf = vi.fn(async (url: string): Promise<Uint8Array> => {
+      throw Object.assign(new Error(`HTTP 403 ${url}`), { status: 403 });
+    });
+    const d: ProfileDeps = {
+      fetchBasic: async () => ({ fields: {}, rr: 'RR3', profileUrl: 'https://life.cardif.com.tw/x' }),
+      fetchPdf,
+      parsePdf: vi.fn(),
+      getProfiles: async (codes) => Object.fromEntries(codes.filter((c) => store[c]).map((c) => [c, store[c]])),
+      saveProfiles: async (p) => void Object.assign(store, p),
+      getBlockedMonth: async () => blockedMonth,
+      setBlockedMonth: async (m) => void (blockedMonth = m),
+    };
+    const r = await updateProfiles(d, catalog, '2026-12-16', { log: () => {} });
+    expect(blockedMonth).toBe('2026-12');
+    expect(r.notices).toHaveLength(1);
+    expect(r.notices[0]).toMatch(/HTTP 403.*npm run profiles:local/);
+
+    // 同月隔天：不再下載、不再通知
+    fetchPdf.mockClear();
+    const again = await updateProfiles(d, catalog, '2026-12-17', { log: () => {} });
+    expect(fetchPdf).not.toHaveBeenCalled();
+    expect(again.notices).toEqual([]);
+
+    // 手動 PROFILES=1 照樣試；下個月也會再試
+    await updateProfiles(d, catalog, '2026-12-17', { force: true, log: () => {} });
+    expect(fetchPdf).toHaveBeenCalled();
+    fetchPdf.mockClear();
+    await updateProfiles(d, catalog, '2027-01-04', { log: () => {} });
+    expect(fetchPdf).toHaveBeenCalled();
+  });
+
+  it('a mix of 403 and other failures keeps retrying daily', async () => {
+    let n = 0;
+    let blockedMonth: string | undefined;
+    const d: ProfileDeps = {
+      fetchBasic: async () => ({ fields: {}, profileUrl: 'https://life.cardif.com.tw/x' }),
+      fetchPdf: async () => {
+        throw n++ % 2 ? new Error('timeout') : Object.assign(new Error('HTTP 403'), { status: 403 });
+      },
+      parsePdf: vi.fn(),
+      getProfiles: async () => ({}),
+      saveProfiles: async () => {},
+      getBlockedMonth: async () => blockedMonth,
+      setBlockedMonth: async (m) => void (blockedMonth = m),
+      concurrency: 1,
+    };
+    const r = await updateProfiles(d, catalog, '2026-12-16', { log: () => {} });
+    expect(blockedMonth).toBeUndefined();
+    expect(r.notices.at(-1)).toMatch(/明天再試/);
+  });
+});
+
 describe('text query and admin command', () => {
   const navs = Object.fromEntries([...catalog.funds.keys()].map((c) => [c, { date: '2026/12/10', nav: '9.31' }]));
   const data: BotData = {

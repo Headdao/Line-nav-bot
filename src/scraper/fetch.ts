@@ -122,8 +122,22 @@ export async function fetchPdf(url: string, retries = 2): Promise<Uint8Array> {
   let lastErr: unknown;
   for (let i = 0; i <= retries; i++) {
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/pdf' }, redirect: 'follow', signal: AbortSignal.timeout(30_000) });
-      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+      const res = await fetch(url, {
+        // 跟瀏覽器從官網頁面點進去一樣帶語系與來源頁；官網擋的是雲端機房 IP 時這些都沒用，要改在 Mac 跑（scripts/profiles-local.ts）
+        headers: {
+          'User-Agent': UA,
+          Accept: 'application/pdf,text/html;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-TW,zh;q=0.9',
+          Referer: 'https://life.cardif.com.tw/zh-TW/a211',
+        },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) {
+        // 403 是被官網擋下，重試也一樣，直接放棄省時間
+        if (res.status === 403) throw new HttpError(res.status, url);
+        throw new Error(`HTTP ${res.status} ${url}`);
+      }
       if (!PDF_HOSTS.has(new URL(res.url || url).hostname)) throw new Error(`轉到官網以外的網址：${res.url}`);
       const buf = new Uint8Array(await res.arrayBuffer());
       if (buf.length > 10 * 1024 * 1024) throw new Error(`PDF 太大（${buf.length} bytes）`);
@@ -131,10 +145,21 @@ export async function fetchPdf(url: string, retries = 2): Promise<Uint8Array> {
       return buf;
     } catch (e) {
       lastErr = e;
+      if (e instanceof HttpError && e.status === 403) break;
       await sleep(1000 * (i + 1));
     }
   }
   throw lastErr;
+}
+
+/** HTTP 錯誤（帶狀態碼，呼叫端用來分辨「被官網擋」） */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    url: string,
+  ) {
+    super(`HTTP ${status} ${url}`);
+  }
 }
 
 /** PDF → 解析結果；不是投資帳戶介紹（找不到 DMA 代號）時回 undefined */

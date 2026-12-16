@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "scrape:once": "tsx scripts/scrape-once.ts",
-    "probe": "tsx scripts/fetch-fixtures.ts"
+    "probe": "tsx scripts/fetch-fixtures.ts",
+    "profiles:local": "tsx scripts/profiles-local.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",

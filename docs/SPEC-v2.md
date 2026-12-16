@@ -373,6 +373,10 @@ interface InsurerAdapter {
   - 同一份 PDF 的兩個代號，值可能分欄寫（例如 DMA083 月撥現「每月第一個資產評價日」、DMA084 累積「無」）。
   - 基準日寫法：每月第一個資產評價日（最多）、每月 16 日、每月 1 日與 16 日、第 12／16 個資產評價日、最後一個資產評價日、第 16 個日曆日、每季第一個資產評價日、無；6 份（12 個代號）只寫「有（註 3）」，規則在註 3。
   - 帳戶頁 mcp01 有 RR、受委託投資管理公司、成立日期、經理人。
+  - **雲端被擋（2026/12/16 上線實測）**：Cloud Run Job 從 Google Cloud 下載 `life.cardif.com.tw` 的 PDF 全部 HTTP 403（105 檔），帳戶頁 mcp01（cardif.moneydj.com）正常。處理方式：
+    - 下載加上語系與來源頁標頭；403 不重試。
+    - 一次排程裡 PDF 全部 403 時，在 `snapshots/latest.profilesBlockedMonth` 記下月份，通知比爾一次；當月排程不再每天重試（`PROFILES=1` 手動跑照樣試），下個月自動再試。
+    - 備案：比爾在 Mac 跑 `GOOGLE_CLOUD_PROJECT=line-nav-bot npm run profiles:local`（`scripts/profiles-local.ts`，與排程同一套解析與寫入；`-- --all` 全部重抓）。全部成功時清掉被擋記號。
 - **開工時實測**：月報 PDF 的網址規則（是否可由代號與年月組出）、上架日期、是否每個帳戶一份（同一帳戶的各撥回方式共用）、文字可否直接取出（若是掃描圖片就要改走人工補）。
 
 ### 3.11 類全委標示（產品特色展示）
