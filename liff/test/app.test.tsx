@@ -5,6 +5,7 @@ import { Routes_ } from '../src/App';
 import { AppProvider } from '../src/lib/context';
 import { formatCodes, headlineDate } from '../src/lib/format';
 import { mockApi } from '../src/lib/mock';
+import { mockPlatform, type Platform } from '../src/lib/platform';
 
 afterEach(cleanup);
 
@@ -386,5 +387,68 @@ describe('搜尋訂閱 審查修正', () => {
     const { heads } = await import('../src/lib/search');
     const { MOCK_FUNDS } = await import('../src/lib/mock');
     expect(heads([...MOCK_FUNDS.funds].reverse()).map((f) => f.code)).toEqual(['DMA070', 'DMA112', 'DMA114', 'DMA116', 'DMA118', 'DMA128']);
+  });
+});
+
+describe('分享圖卡', () => {
+  const renderShare = (path: string, api = mockApi(), platform: Platform = mockPlatform()) =>
+    render(
+      <AppProvider api={api} platform={platform}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes_ />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+  it('fund page links to the share page', async () => {
+    renderAt('/fund/DMA112');
+    expect((await screen.findByRole('link', { name: '產生分享圖卡' })).getAttribute('href')).toBe('/fund/DMA112/share');
+  });
+
+  it('previews the card, toggles content and sends the card plus the fixed disclaimer', async () => {
+    const api = mockApi();
+    const card = vi.spyOn(api, 'card');
+    const platform = mockPlatform();
+    renderShare('/fund/DMA112/share', api, platform);
+    expect(await screen.findByRole('img', { name: '貝萊德-趨勢得利 分享圖卡' })).toBeTruthy();
+    expect(card).toHaveBeenLastCalledWith('DMA112', { dist: true, perf: true });
+    expect(await screen.findByText(/傳送時會一起送出這則警語訊息/)).toBeTruthy();
+    const dist = screen.getByRole('switch', { name: /顯示當次撥回/ }) as HTMLInputElement;
+    expect(dist.checked).toBe(true);
+    fireEvent.click(dist);
+    await waitFor(() => expect(card).toHaveBeenLastCalledWith('DMA112', { dist: false, perf: true }));
+    const send = await screen.findByRole('button', { name: '傳給 LINE 好友' });
+    await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false));
+    await act(async () => fireEvent.click(send));
+    expect(platform.log).toHaveLength(1);
+    const [img, text] = platform.log[0] as any[];
+    expect(img.type).toBe('image');
+    expect(img.originalContentUrl).toBe(img.previewImageUrl);
+    expect(text).toEqual({ type: 'text', text: expect.stringContaining('過去績效不代表未來') });
+    expect(await screen.findByText('已傳送圖卡和警語。')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
+  });
+
+  it('asks to update LINE when shareTargetPicker is unavailable, and disables switches without data', async () => {
+    const platform = { ...mockPlatform(), canShare: () => false };
+    renderShare('/fund/DMA118/share', mockApi(), platform);
+    expect(await screen.findByRole('button', { name: '請更新 LINE 後再分享' })).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole('switch', { name: /顯示當次撥回/ }) as HTMLInputElement).disabled).toBe(true));
+    expect(screen.getAllByText('還沒有資料')).toHaveLength(2);
+  });
+
+  it('save shows the full image with a long-press hint and an external-browser option', async () => {
+    const platform = mockPlatform();
+    const open = vi.spyOn(platform, 'openExternal').mockImplementation(() => {});
+    renderShare('/fund/DMA112/share', mockApi(), platform);
+    const save = await screen.findByRole('button', { name: '儲存圖片' });
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(save);
+    expect(screen.getByRole('dialog', { name: '儲存圖片' })).toBeTruthy();
+    expect(screen.getByText(/長按圖片即可儲存/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '用外部瀏覽器開啟' }));
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/svg/));
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

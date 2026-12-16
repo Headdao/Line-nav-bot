@@ -113,3 +113,12 @@ export interface FundList {
   funds: FundSummary[];
   series: ProductInfo[];
 }
+
+/** GET /api/me/cards/:code */
+export interface CardResult {
+  url: string;
+  /** 這檔有沒有可印的撥回、一年報酬（沒有時開關不能打開） */
+  available: { dist: boolean; perf: boolean };
+  width: number;
+  height: number;
+}

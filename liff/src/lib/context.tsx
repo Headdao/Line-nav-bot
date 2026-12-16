@@ -1,15 +1,19 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApiClient } from './api';
+import { mockPlatform, type Platform } from './platform';
 import type { AppConfig } from './types';
 
 interface Ctx {
   api: ApiClient;
   config: AppConfig | null;
+  platform: Platform;
 }
 
 const AppContext = createContext<Ctx | null>(null);
 
-export function AppProvider({ api, children }: { api: ApiClient; children: ReactNode }) {
+const defaultPlatform = mockPlatform();
+
+export function AppProvider({ api, platform = defaultPlatform, children }: { api: ApiClient; platform?: Platform; children: ReactNode }) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const counted = useRef<ApiClient | null>(null);
   useEffect(() => {
@@ -20,7 +24,7 @@ export function AppProvider({ api, children }: { api: ApiClient; children: React
       api.opened().catch(() => {});
     }
   }, [api]);
-  return <AppContext.Provider value={{ api, config }}>{children}</AppContext.Provider>;
+  return <AppContext.Provider value={{ api, config, platform }}>{children}</AppContext.Provider>;
 }
 
 export function useApp(): Ctx {

@@ -4,6 +4,7 @@ import { App } from './App';
 import { httpApi } from './lib/api';
 import { initLiff } from './lib/liff';
 import { mockApi } from './lib/mock';
+import { liffPlatform, mockPlatform } from './lib/platform';
 import './styles.css';
 
 const root = createRoot(document.getElementById('root')!);
@@ -13,7 +14,7 @@ initLiff().then(
     const api = session.mock ? mockApi() : httpApi(session.getIdToken);
     root.render(
       <StrictMode>
-        <App api={api} />
+        <App api={api} platform={session.mock ? mockPlatform() : liffPlatform} />
       </StrictMode>,
     );
   },

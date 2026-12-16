@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import type { ApiClient } from './lib/api';
+import type { Platform } from './lib/platform';
 import { AppProvider } from './lib/context';
 import { FundRoutes } from './pages/Fund';
 import { Help } from './pages/Help';
@@ -21,9 +22,9 @@ export function Routes_() {
   );
 }
 
-export function App({ api }: { api: ApiClient }) {
+export function App({ api, platform }: { api: ApiClient; platform?: Platform }) {
   return (
-    <AppProvider api={api}>
+    <AppProvider api={api} platform={platform}>
       <BrowserRouter>
         <Routes_ />
       </BrowserRouter>

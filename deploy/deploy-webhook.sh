@@ -4,17 +4,19 @@
 # 用法：ADMIN_USER_ID=Uxxxx [LINK_DOMAIN=n.example.com] [LINE_LOGIN_CHANNEL_ID=200xxxxxxx] bash deploy/deploy-webhook.sh
 # LINK_DOMAIN：短網址網域（需先依 docs/SHORT-LINKS.md 綁定）；未設定時短網址用 Cloud Run 網址
 # LINE_LOGIN_CHANNEL_ID：LIFF 所在的 LINE Login Channel ID（v2 的 /api/me 驗證 ID token 用）；未設定時沿用目前的值
+# CARDS_BUCKET：分享圖卡的 bucket（deploy-cards.sh 建立），預設 line-nav-bot-cards
 set -euo pipefail
 PROJECT=${PROJECT:-line-nav-bot}
 REGION=${REGION:-asia-east1}
+CARDS_BUCKET=${CARDS_BUCKET:-line-nav-bot-cards}
 : "${ADMIN_USER_ID:?請設定 ADMIN_USER_ID（你的 LINE User ID）}"
 
 gcloud config set project "$PROJECT"
 
 gcloud run deploy line-webhook --source . --region "$REGION" \
   --command node --args dist/src/webhook/server.js \
-  --memory 256Mi --max-instances 2 --allow-unauthenticated \
-  --update-env-vars ADMIN_USER_ID="$ADMIN_USER_ID"${LINE_LOGIN_CHANNEL_ID:+,LINE_LOGIN_CHANNEL_ID=$LINE_LOGIN_CHANNEL_ID} \
+  --memory 512Mi --max-instances 2 --allow-unauthenticated \
+  --update-env-vars ADMIN_USER_ID="$ADMIN_USER_ID",CARDS_BUCKET="$CARDS_BUCKET"${LINE_LOGIN_CHANNEL_ID:+,LINE_LOGIN_CHANNEL_ID=$LINE_LOGIN_CHANNEL_ID} \
   --set-secrets LINE_CHANNEL_SECRET=line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=line-channel-access-token:latest
 
 gcloud run jobs update nav-scraper --region "$REGION" \

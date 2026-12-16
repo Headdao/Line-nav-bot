@@ -22,6 +22,7 @@ import { publicNavUrl } from '../scraper/fetch.js';
 import { shortLinkCode } from './short-link.js';
 import { verifySignature } from './signature.js';
 import { statsStore } from './stats-store.js';
+import { cardStore } from '../cardgen/store.js';
 import { handlePostback, handleText, welcome, type BotData, type OutMessage, type UserStore } from './commands.js';
 
 const secret = process.env.LINE_CHANNEL_SECRET ?? '';
@@ -30,6 +31,7 @@ const adminUserId = process.env.ADMIN_USER_ID ?? '';
 const linkBase = process.env.LINK_BASE_URL || undefined;
 const db = new Firestore({ ignoreUndefinedProperties: true });
 const stats = statsStore(db, token);
+const cards = process.env.CARDS_BUCKET ? cardStore(process.env.CARDS_BUCKET) : undefined;
 
 // 設定快取 60 秒
 let configCache: { at: number; config: AppConfig } | undefined;
@@ -154,7 +156,7 @@ createServer(async (req, res) => {
         return;
       }
       const r = await handleApi(
-        { method: req.method ?? 'GET', path, authorization: req.headers.authorization, body },
+        { method: req.method ?? 'GET', path, authorization: req.headers.authorization, body, query: new URL(req.url ?? '/', 'http://x').searchParams },
         {
           loadData,
           getConfig,
@@ -163,6 +165,7 @@ createServer(async (req, res) => {
           verify,
           ensureUser,
           recordOpen: (userId) => stats.record(userId, 'liff'),
+          cards,
         },
       );
       res.writeHead(r.status, r.headers).end(r.body);
