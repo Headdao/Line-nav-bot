@@ -127,9 +127,11 @@ export function formatStats(s: StatsInput): string {
     ...(['nav', 'sub', 'product', 'link', 'mine'] as Command[]).map(
       (c) => `${COMMANDS[c]}：${totals[c] ?? 0} 次／${people[c]?.size ?? 0} 人`,
     ),
-    ...(['unsub', 'query', 'place', 'help', 'liff', 'other'] as Command[])
+    ...(['unsub', 'query', 'place', 'help', 'other'] as Command[])
       .filter((c) => totals[c])
       .map((c) => `${COMMANDS[c]}：${totals[c]} 次／${people[c]?.size ?? 0} 人`),
+    // LIFF 開啟一律列出（0 次也列），看 Rich Menu 測試有沒有人用
+    `${COMMANDS.liff}：${totals.liff ?? 0} 次／${people.liff?.size ?? 0} 人`,
     '',
     `今日淨值：${todayNav} 次／${todayNavUsers} 人`,
   ];
