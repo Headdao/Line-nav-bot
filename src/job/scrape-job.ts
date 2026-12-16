@@ -6,6 +6,8 @@ import { seriesNameFromTitle } from '../core/naming.js';
 import type { NavPoint, ProductConfig, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
 import type { AppConfig } from '../core/app-config.js';
+import { buildPerf, needsHistory, type FundPerf, type PerfDistPages, type PerfResult } from '../core/perf.js';
+import type { NavHistory } from '../core/history.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -14,6 +16,8 @@ export interface RunState {
   attempts: number;
   pushed: boolean;
   lockedAt: number;
+  /** 當日績效與撥回已抓過（一天一次，計畫 PR 3b） */
+  perfDone?: boolean;
 }
 
 /** 跟著快照一起保存的狀態。 */
@@ -45,6 +49,14 @@ export interface Store {
   getAppConfig(): Promise<AppConfig>;
   /** 使用者訂閱；沒有任何訂閱時回傳 undefined */
   getUserSubs(userId: string): Promise<Subscription | undefined>;
+  /** snapshots/latest.perf（沒有時回傳 {}） */
+  getPerf(): Promise<Record<string, FundPerf>>;
+  /** 在 snapshots/latest.pendingNotices 後面追加通知（下次推播帶出） */
+  addNotices(notices: string[]): Promise<void>;
+  /** 只寫 perf 欄位，其他欄位不動 */
+  savePerf(perf: Record<string, FundPerf>): Promise<void>;
+  /** 讀指定代號的 history/{code}（撥回公告沒有淨值時補基準日淨值用） */
+  getHistories(codes: string[]): Promise<Record<string, NavHistory>>;
   /** 到價提醒（計畫 PR 13）：用最新淨值評估所有人的提醒，命中寫進 alertHits，回傳命中筆數 */
   evaluateAlerts(navs: Record<string, NavPoint>): Promise<number>;
 }
@@ -67,6 +79,14 @@ export interface JobDeps {
   scanEveryDays?: number;
   /** 這次一定掃描（含手動實測），用於部署後立刻找新商品 */
   scanNow?: boolean;
+  /** 一檔的績效頁和撥回公告；未提供時不抓績效 */
+  fetchPerfDist?(code: string): Promise<PerfDistPages>;
+  /** 績效頁網址（存進 perf[code].sourceUrl） */
+  perfSourceUrl?(code: string): string;
+  /** 不等速報、這次一定抓績效（手動實測，PERF=1） */
+  perfNow?: boolean;
+  /** 抓績效的併發數 */
+  perfConcurrency?: number;
   log?: (msg: string) => void;
 }
 
@@ -209,6 +229,7 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
 
   // 只保留目前清單上的標的，已下架的從 funds 拿掉（archive、history 用同一份）
   const latest = Object.fromEntries(codes.filter((c) => snapshot[c]).map((c) => [c, snapshot[c]]));
+
   await deps.store.saveSnapshot(latest, {
     updatedAt: now.toISOString(),
     products: pages.map((p) => p.code),
@@ -236,7 +257,46 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   }
   if (!deps.force) await deps.store.saveRun(date, run);
 
+  // 績效與撥回（計畫 PR 3b）：放在最後。快照、淨值紀錄、提醒、runs（含 pushed）都已存好，
+  // 就算官網很慢、這一段逾時被砍，也不會重複推播或少存淨值。
+  // 速報送出後才抓（推播額度用完、沒推但已完成的日子也照抓），一天一次。
+  if (deps.fetchPerfDist && !run.perfDone && (run.pushed || run.status === 'done' || deps.perfNow)) {
+    try {
+      const r = await updatePerf(deps, codes, latest, log);
+      run.perfDone = true;
+      if (!deps.force) await deps.store.saveRun(date, run);
+      // 全部失敗：比爾隔天的速報最後加一行（當天速報已送出）
+      if (r.updated === 0 && codes.length)
+        await deps.store.addNotices([`⚠️ ${date} 績效資料未更新（${r.failed.length} 檔都沒抓到），沿用前一次的資料。`]);
+    } catch (e) {
+      log(`績效抓取失敗：${(e as Error).message}`);
+    }
+  }
+
   return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };
+}
+
+/** 有限併發抓全部代號的績效頁和撥回公告，組成 perf 寫回（單檔失敗沿用舊值）。 */
+async function updatePerf(deps: JobDeps, codes: string[], navs: Record<string, NavPoint>, log: (m: string) => void) {
+  const started = Date.now();
+  const results: Record<string, PerfResult> = {};
+  const queue = [...codes];
+  await Promise.all(
+    Array.from({ length: Math.min(deps.perfConcurrency ?? 4, queue.length) }, async () => {
+      for (let code = queue.shift(); code; code = queue.shift()) {
+        try {
+          results[code] = { ok: true, pages: await deps.fetchPerfDist!(code) };
+        } catch (e) {
+          results[code] = { ok: false, error: (e as Error).message };
+        }
+      }
+    }),
+  );
+  const [prev, histories] = await Promise.all([deps.store.getPerf(), deps.store.getHistories(needsHistory(results))]);
+  const r = buildPerf(prev, results, navs, deps.perfSourceUrl ?? (() => ''), histories);
+  await deps.store.savePerf(r.perf);
+  log(`績效更新 ${r.updated}/${codes.length} 檔，失敗 ${r.failed.length} 檔，耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
+  return r;
 }
 
 /** 通知放在最後一則；超過 5 則訊息時併入最後一則。 */

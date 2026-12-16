@@ -2,6 +2,9 @@ import { parseProductList, PRODUCT_LIST_URL } from '../core/changes.js';
 import iconv from 'iconv-lite';
 import type { NavPoint, ProductPage } from '../core/types.js';
 import { parseNavPage, parseProductPage } from './parse.js';
+import { parsePerfPage } from './perf.js';
+import { parseDistPage } from './dist.js';
+import type { PerfDistPages } from '../core/perf.js';
 
 export const BASE_URL = 'https://cardif.moneydj.com';
 const UA =
@@ -78,4 +81,24 @@ export async function fetchProductList(): Promise<string[]> {
   const names = parseProductList(await res.text());
   if (!names.length) throw new Error('商品清單是空的，頁面可能改版');
   return names;
+}
+
+export const perfUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp03.djhtm?a=${dma}`;
+export const distUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp04.djhtm?a=${dma}`;
+
+/**
+ * 一檔的績效頁和撥回公告（計畫 PR 3b）。頁面不對時該項為 undefined（呼叫端沿用舊值）；
+ * 連線失敗丟出例外。
+ */
+export async function fetchPerfDist(dma: string): Promise<PerfDistPages> {
+  const perf = parsePerfPage(await fetchBig5(perfUrl(dma)));
+  await sleep(150);
+  // 撥回頁連線失敗不影響已抓到的績效：dist 為 undefined，buildPerf 會沿用舊的撥回
+  let dist: PerfDistPages['dist'];
+  try {
+    dist = parseDistPage(await fetchBig5(distUrl(dma)));
+  } catch {
+    dist = undefined;
+  }
+  return { perf, dist };
 }

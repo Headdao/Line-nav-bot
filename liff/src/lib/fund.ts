@@ -70,6 +70,8 @@ export interface DistView {
   amount: number;
   baseDate: string;
   baseNav: number | null;
+  /** 「基準日淨值」或「撥回日淨值」（舊帳戶，照官網撥回公告） */
+  navLabel: string;
   /** 百分比；基準日淨值還沒有時為 null（畫面顯示「—」加「基準日淨值待更新」，計畫 PR 2） */
   rate: number | null;
 }
@@ -81,9 +83,10 @@ export function distOf(fund: FundDetail): DistView | null {
     const d = fund.perfs[c]?.dist;
     if (d && d.baseDate) {
       const variant = fund.variants.find((v) => v.code === c)?.variant ?? '';
-      const baseNav = d.baseNav > 0 ? d.baseNav : null;
-      // 比爾指定算法：撥回金額 ÷ 基準日淨值（SPEC §0.1）
-      return { code: c, variant, amount: d.amount, baseDate: d.baseDate, baseNav, rate: baseNav ? (d.amount / baseNav) * 100 : null };
+      const baseNav = d.baseNav && d.baseNav > 0 ? d.baseNav : null;
+      const navLabel = d.navBasis === 'payDate' ? '撥回日淨值' : '基準日淨值';
+      // 撥回金額 ÷ 官網撥回公告上的淨值（SPEC §0.1；舊帳戶是撥回日淨值，比爾 12/16 決定照官網）
+      return { code: c, variant, amount: d.amount, baseDate: d.baseDate, baseNav, navLabel, rate: baseNav ? (d.amount / baseNav) * 100 : null };
     }
   }
   return null;

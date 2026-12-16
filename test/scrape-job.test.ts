@@ -8,6 +8,7 @@ import { DEFAULT_APP_CONFIG } from '../src/core/app-config.js';
 import type { NavPoint } from '../src/core/types.js';
 import { runScrapeJob, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
+import type { FundPerf, PerfDistPages } from '../src/core/perf.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
@@ -18,13 +19,18 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
   let meta: SnapshotMeta = {};
   const runs: Record<string, RunState | undefined> = {};
   const history: Record<string, NavHistory> = {};
+  let perf: Record<string, FundPerf> = {};
   const store: Store = {
+    getPerf: async () => JSON.parse(JSON.stringify(perf)),
+    savePerf: async (p) => void (perf = JSON.parse(JSON.stringify(p))),
+    getHistories: async (codes) => Object.fromEntries(codes.filter((c) => history[c]).map((c) => [c, history[c]])),
     getSnapshot: async () => ({ ...snapshot }),
     getMeta: async () => JSON.parse(JSON.stringify(meta)),
     saveSnapshot: async (f, m) => {
       snapshot = { ...f };
       meta = JSON.parse(JSON.stringify(m));
     },
+    addNotices: async (n) => void (meta = { ...meta, pendingNotices: [...(meta.pendingNotices ?? []), ...n] }),
     archive: async () => {},
     saveHistory: async (points) => {
       let n = 0;
@@ -45,7 +51,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     evaluateAlerts: vi.fn(async (_navs: Record<string, NavPoint>) => 0),
     getAppConfig: async () => DEFAULT_APP_CONFIG,
   };
-  return { store, runs, history, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
+  return { store, runs, history, perf: () => perf, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
 }
 
 function fakeLine(used = 0) {
@@ -154,6 +160,84 @@ describe('scrape job', () => {
     const r = await runScrapeJob({ store, fetchProduct, fetchNavs, now: at('12:30'), force: true, log: (m) => logs.push(m), scanEveryDays: 0 });
     expect(r.outcome).toBe('ran');
     expect(logs.some((l) => l.includes('到價提醒評估失敗'))).toBe(true);
+  });
+
+  it('fetches performance and distributions once a day, after the report is pushed', async () => {
+    const codes = await allCodes();
+    const { store, perf, runs, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line } = fakeLine();
+    const pages: PerfDistPages = {
+      perf: { withDist: { 一年: 5.1 }, withoutDist: { 一年: -1.2 } },
+      dist: { navBasis: 'baseDate', currency: '美元', frequency: '月', records: [{ baseDate: '2026/11/16', amount: 0.042, nav: 10.12 }] },
+    };
+    const fetchPerfDist = vi.fn(async (c: string) => {
+      if (c === codes[1]) throw new Error('timeout');
+      return pages;
+    });
+    const base = { store, fetchProduct, line, adminUserId: 'Uadmin', fetchPerfDist, perfSourceUrl: (c: string) => `https://x/${c}`, log: () => {}, scanEveryDays: 0 };
+
+    // 還沒推播（淨值沒更新）：不抓績效
+    await runScrapeJob({ ...base, fetchNavs: async () => ({ navs: {}, failed: [] }), now: at('12:15') });
+    expect(fetchPerfDist).not.toHaveBeenCalled();
+
+    // 淨值更新 → 推播 → 抓績效
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    await runScrapeJob({ ...base, fetchNavs, now: at('12:30') });
+    expect(fetchPerfDist).toHaveBeenCalledTimes(codes.length);
+    expect(perf()[codes[0]]).toEqual({
+      asOf: '2026/12/11',
+      withDist: { 一年: 5.1 },
+      withoutDist: { 一年: -1.2 },
+      sourceUrl: `https://x/${codes[0]}`,
+      dist: { amount: 0.042, baseDate: '2026/11/16', baseNav: 10.12, rate: 0.415, navBasis: 'baseDate', currency: '美元', frequency: '月' },
+    });
+    // 失敗的那檔沒有舊資料，就不寫
+    expect(perf()[codes[1]]).toBeUndefined();
+    expect(runs['2026-12-14']?.perfDone).toBe(true);
+    expect(meta().pendingNotices).toEqual([]);
+  });
+
+  it('saves the pushed run before fetching performance, so a timeout cannot cause a second push', async () => {
+    const codes = await allCodes();
+    const { store, runs } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line, push } = fakeLine();
+    let seen: RunState | undefined;
+    const fetchPerfDist = vi.fn(async (): Promise<PerfDistPages> => {
+      seen ??= { ...runs['2026-12-14']! };
+      throw new Error('slow');
+    });
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, fetchPerfDist, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(seen).toMatchObject({ pushed: true, status: 'done' });
+    expect(seen?.perfDone).toBeFalsy();
+    expect(runs['2026-12-14']?.perfDone).toBe(true);
+  });
+
+  it('fetches performance when the run is done even without a push (quota used up)', async () => {
+    const codes = await allCodes();
+    const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line, push } = fakeLine(200);
+    const fetchPerfDist = vi.fn(async (): Promise<PerfDistPages> => ({ perf: { withDist: {}, withoutDist: {} } }));
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, fetchPerfDist, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(push).not.toHaveBeenCalled();
+    expect(fetchPerfDist).toHaveBeenCalledTimes(codes.length);
+  });
+
+  it('keeps old values for failed funds, warns the admin next day when all fail, and PERF=1 forces a run', async () => {
+    const codes = await allCodes();
+    const { store, perf, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const old: FundPerf = { asOf: '2026/12/09', withDist: { 一年: 1 }, withoutDist: { 一年: 1 }, sourceUrl: 'u' };
+    await store.savePerf({ [codes[0]]: old });
+    const fetchPerfDist = vi.fn(async (): Promise<PerfDistPages> => {
+      throw new Error('down');
+    });
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, fetchPerfDist, perfNow: true, force: true, log: () => {}, scanEveryDays: 0 });
+    expect(fetchPerfDist).toHaveBeenCalledTimes(codes.length);
+    expect(perf()[codes[0]]).toEqual(old);
+    expect(meta().pendingNotices?.[0]).toMatch(/績效資料未更新/);
   });
 
   it('sends a failure notice at 13:30 when not updated', async () => {

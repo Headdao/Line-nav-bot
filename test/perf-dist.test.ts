@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import iconv from 'iconv-lite';
+import { fetchPerfDist } from '../src/scraper/fetch.js';
 import { distRate, latestDist } from '../src/core/dist.js';
 import { normDate, parseDistPage } from '../src/scraper/dist.js';
 import { parsePerfPage, periodName } from '../src/scraper/perf.js';
@@ -111,5 +113,24 @@ describe('distribution rate', () => {
     const none = latestDist(page, { dates: ['2026/11/17'], navs: [10] })!;
     expect(none.baseNav).toBeUndefined();
     expect(none.rate).toBeUndefined();
+  });
+});
+
+describe('fetchPerfDist', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('keeps the performance when the distribution page cannot be fetched', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.includes('mcp03') ? new Response(new Uint8Array(iconv.encode(page('DMA112', 'mcp03'), 'big5'))) : new Response('', { status: 503 }),
+    );
+    const pending = fetchPerfDist('DMA112');
+    await vi.runAllTimersAsync();
+    const r = await pending;
+    expect(r.perf?.withDist.一年).toBe(2.17);
+    expect(r.dist).toBeUndefined();
   });
 });

@@ -12,6 +12,12 @@ export interface BotData {
   linkBase?: string;
   /** 速報頁尾（config/app.disclaimers.report）；未設定時用預設 */
   footer?: string;
+  /** snapshots/latest.perf（計畫 PR 3b 開始每天寫入；還沒有時為 undefined） */
+  perf?: Record<string, unknown>;
+  /** 單檔查詢顯示的績效期間（config/app.perfPeriods） */
+  perfPeriods?: string[];
+  /** 單檔查詢附在撥回率下面的一行（config/app.disclaimers.dist） */
+  distNote?: string;
 }
 
 /** 某檔標的的官網淨值頁連結（有短網址網域時用短網址）。 */
@@ -74,6 +80,63 @@ export function nameWithCodes(data: BotData, code: string): string {
  * 「淨值」回覆加上到價提醒（SPEC §3.6）：有命中時在速報前多一則，速報本身不動，轉貼不會帶到提醒。
  * LINE 一次 reply 最多 5 則；速報已經用滿 5 則時（極少見），提醒併進第一則的最前面，不丟掉速報的任何一段。
  */
+/** 跟分享圖卡 pct() 一樣：四捨五入後是 0 就不加正負號（不印 -0.00%） */
+const signedPct = (n: number) => {
+  const s = Math.abs(n).toFixed(2);
+  return Number(s) === 0 ? `${s}%` : `${n > 0 ? '+' : '-'}${s}%`;
+};
+
+type PerfLike = {
+  asOf?: string;
+  withDist?: Record<string, number>;
+  dist?: { amount: number; baseDate: string; baseNav?: number; rate?: number; navBasis?: string; currency?: string };
+};
+
+/**
+ * 單檔查詢的績效與撥回（SPEC §3.4）：含撥回的幾個期間（config.perfPeriods）、當次撥回率，加一行撥回警語。
+ * 同組（月撥現／轉投入）數字相同時只列一次；沒有績效資料時回傳空字串。
+ */
+export function perfBlock(data: BotData, head: string): string {
+  const periods = data.perfPeriods?.length ? data.perfPeriods : ['一個月', '一年', '成立以來'];
+  const group = siblings(data.catalog, head);
+  const perfOf = (c: string) => data.perf?.[c] as PerfLike | undefined;
+  const lines: string[] = [];
+  const seen = new Map<string, string>();
+  let asOf = '';
+  let withPerf = 0;
+  for (const c of group) {
+    const p = perfOf(c);
+    const parts = periods.filter((k) => p?.withDist?.[k] != null).map((k) => `${k} ${signedPct(p!.withDist![k])}`);
+    if (!parts.length) continue;
+    withPerf++;
+    asOf ||= p?.asOf ?? '';
+    const key = parts.join('｜');
+    if (seen.has(key)) continue;
+    seen.set(key, c);
+    lines.push(`${c} ${data.catalog.funds.get(c)?.variant ?? ''}：${key}`);
+  }
+  // 撥回：從組頭開始找第一個有撥回的代號
+  let dist = '';
+  for (const c of group) {
+    const d = perfOf(c)?.dist;
+    if (!d?.baseDate) continue;
+    const navLabel = d.navBasis === 'payDate' ? '撥回日淨值' : '基準日淨值';
+    const cur = d.currency ? ` ${d.currency}` : '';
+    dist =
+      d.rate != null && d.baseNav
+        ? `💰 當次撥回率 ${d.rate.toFixed(3)}%（${c}，每單位 ${d.amount}${cur} ÷ ${navLabel} ${d.baseNav}，基準日 ${d.baseDate}）`
+        : `💰 當次撥回每單位 ${d.amount}${cur}（${c}，基準日 ${d.baseDate}，${navLabel}待更新）`;
+    break;
+  }
+  if (!lines.length && !dist) return '';
+  // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
+  const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
+  return [
+    ...(perfLines.length ? [`📈 ${displayName(data, head)} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : []),
+    ...(dist ? [dist, data.distNote ?? '撥回來源可能為本金，撥回率與撥回金額非固定。'] : []),
+  ].join('\n');
+}
+
 export function withAlertHits(report: OutMessage[], hits: AlertHit[], data: BotData): OutMessage[] {
   if (!hits.length) return report;
   const note = hitsMessage(hits, (c) => nameWithCodes(data, c));
@@ -283,8 +346,11 @@ export async function handleText(input: string, userId: string, data: BotData, u
     const links = heads.map((h) => `${h}：${navLink(data, h)}`).join('\n');
     const out = report(data, { codes, series: [] });
     const last = out.at(-1)!;
-    const withLinks = `${last.text}\n\n🔗 官網淨值\n${links}`;
-    return withLinks.length <= 5000 ? [...out.slice(0, -1), { ...last, text: withLinks }] : [...out, text(`🔗 官網淨值\n${links}`)].slice(0, 5);
+    // 績效與撥回（計畫 PR 3b）放在官網連結前面
+    const perf = heads.map((h) => perfBlock(data, h)).filter(Boolean).join('\n\n');
+    const extra = `${perf ? `${perf}\n\n` : ''}🔗 官網淨值\n${links}`;
+    const merged = `${last.text}\n\n${extra}`;
+    return merged.length <= 5000 ? [...out.slice(0, -1), { ...last, text: merged }] : [...out, text(extra.slice(0, 5000))].slice(0, 5);
   }
 
   return [text(`看不懂這個指令 🙏\n\n${HELP}`)];

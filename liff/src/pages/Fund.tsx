@@ -212,7 +212,7 @@ function FundMain({ fund, me, busy, save }: Props) {
                   <span className="dist-rate">{dist.rate.toFixed(3)}%</span>
                   <span className="label-sm">
                     每單位撥回 {dist.amount}
-                    {fund.currency ? ` ${fund.currency}` : ''} ÷ 基準日淨值 {dist.baseNav}，依撥回金額 ÷ 基準日淨值換算
+                    {fund.currency ? ` ${fund.currency}` : ''} ÷ {dist.navLabel} {dist.baseNav}，依撥回金額 ÷ {dist.navLabel}換算
                   </span>
                 </>
               ) : (
@@ -220,7 +220,7 @@ function FundMain({ fund, me, busy, save }: Props) {
                   <span className="dist-rate muted">—</span>
                   <span className="label-sm">
                     每單位撥回 {dist.amount}
-                    {fund.currency ? ` ${fund.currency}` : ''}，基準日淨值待更新。
+                    {fund.currency ? ` ${fund.currency}` : ''}，{dist.navLabel}待更新。
                   </span>
                 </>
               )}
