@@ -172,7 +172,12 @@ interface Alert {
 {
   distRule?: string;          // 撥回基準日規則原文，例如「每月第一個交易日」
   distRuleKind?: { kind: 'dayOfMonthRollForward'; day: number } | { kind: 'daysOfMonthRollForward'; days: number[] } | { kind: 'firstTradingDayOfMonth' } | { kind: 'unknown' }; // 解析成可計算的規則；無法辨識時為 unknown
-  fields: Record<string, string>; // 其他基本資料，key = PDF 上的欄位名原文（例如成立日、計價幣別、代操機構、撥回機制）
+  fields: Record<string, string>; // 其他基本資料，key = PDF 上的欄位名原文（例如成立日、計價幣別、代操機構、撥回機制），值保留原文，含「（註 3）」這類引註
+  notes?: Record<string, {      // 欄位引用的註（比爾 2026/12/16：如有註要連同註一起抓），key = 註號，例如 '3'
+    text: string;               // 註的全文，跨行接起來
+    tables?: { rows: string[][] }[]; // 註底下的表格（例如歷次每單位撥回金額與適用時點），依原表列與欄存，不改寫
+    refBy: string[];            // 引用這個註的欄位名
+  }>;
   pdfUrl: string;
   pdfHash: string;            // PDF 內容雜湊，用來判斷是否需要重新解析
   parsedAt: Timestamp;
@@ -329,6 +334,10 @@ interface InsurerAdapter {
   - 帳戶補進聚焦清單時立即抓最近一期月報。
   - 撥回規則與上月不同時通知比爾（規則照理不會變，變了代表解析或資料有問題）。
 - **解析**：Node.js 用 `pdfjs-dist` 或 `pdf-parse` 取文字，以關鍵字找到「基準日」所在的那一行存成 `distRule`，再以規則表轉成 `distRuleKind`。其他欄位依 PDF 上的欄位名存入 `fields`。解析不到的欄位不寫，也不猜。
+- **註（比爾 2026/12/16）**：欄位值有「（註 N）」時，把表格下方對應的「註 N：」全文一起抓進 `notes`，連同註底下的表格（例如聯博環球穩健的註 3 附「適用時點／每單位資產提減（撥回）金額」表）。
+  - 有些帳戶的基準日只寫在註裡，例如「提減（撥回）基準日或頻率：有（註 3）」，註 3 才寫「基準日為每月 1 日、16 日，如遇非資產評價日時則順延至次一資產評價日」。`distRule` 要從欄位值和它引用的註一起找。
+  - LIFF 顯示：帳戶基本資料卡（以及聚焦標的的標示子頁）在欄位下方用小字列出它引用的註，註的表格照原表呈現；同一個註被多個欄位引用時只列一次，放在第一個引用處，其他欄位寫「見註 N」。
+  - 只抓被欄位引用的註；不被引用的通用註（例如「各投資標的之投資內容請於本公司網站…」）不顯示。
 - **下一個基準日**：不從 PDF 讀日期，由程式依規則推算，使用 v1 `src/core/calendar.ts` 的台灣假日表（非資產評價日 = 週末與台灣假日）。`distRuleKind` 至少支援：
   - `dayOfMonthRollForward(N)`：每月第 N 日，遇非評價日順延（例如科技智選：每月 16 日）。
   - `daysOfMonthRollForward([N1, N2])`：每月多個日期（示意頁的趨勢創新：每月 1 日、16 日）。
