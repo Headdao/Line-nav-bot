@@ -34,6 +34,12 @@ export function firestoreProfiles(db: Firestore) {
       // 只寫 profileIndex，速報快照的其他欄位不動
       await snapshotRef.set({ profileIndex: index }, { mergeFields: ['profileIndex'] });
     },
+    async getBlockedMonth(): Promise<string | undefined> {
+      return ((await snapshotRef.get()).get('profilesBlockedMonth') as string | undefined) || undefined;
+    },
+    async setBlockedMonth(month: string) {
+      await snapshotRef.set({ profilesBlockedMonth: month }, { mergeFields: ['profilesBlockedMonth'] });
+    },
     /** 「基準日 DMA118 每月第一個資產評價日」：手動補規則，之後重掃 PDF 不覆寫（SPEC §3.10） */
     async setManualRule(codes: string[], rule: string, kind: DistRuleKind) {
       const batch = db.batch();
