@@ -9,7 +9,7 @@ import type { AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
 import { NAME_OVERRIDES } from '../config.js';
 import { buildSubscriptionLines, siblings, type Subscription } from '../core/report.js';
-import { displayName, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
+import { displayName, navLink, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
 import type { VerifiedUser } from './auth.js';
 
 export interface ApiRequest {
@@ -147,11 +147,17 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     const data = await deps.loadData();
     if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的', PUBLIC_CACHE);
     const h = await deps.getHistory(code);
+    const group = siblings(data.catalog, code);
     return json(
       200,
       {
         ...fundSummary(data, code),
-        products: productNames(data, siblings(data.catalog, code)[0]),
+        /** 同組各代號的撥回方式，單檔頁切換器用 */
+        variants: group.map((c) => ({ code: c, variant: data.catalog.funds.get(c)!.variant })),
+        /** 同組各代號的績效（每個撥回方式各一筆，SPEC §2.1）；單檔頁數字不同時才顯示切換器 */
+        perfs: Object.fromEntries(group.map((c) => [c, data.perf?.[c] ?? null])),
+        products: productNames(data, group[0]),
+        navUrl: navLink(data, code),
         change: navChange(h, data.navs[code]?.date),
         // 由新到舊，單檔頁淨值紀錄直接用
         history: h ? h.dates.map((d, i) => ({ date: d, nav: h.navs[i] })).reverse() : [],

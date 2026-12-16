@@ -3,7 +3,7 @@ import { TabBar } from '../components/TabBar';
 
 /**
  * 還沒做好的頁面先放佔位，避免從 Rich Menu 或分頁列進來時 404：
- * /search（PR 7）、/focus（PR 12）、/fund/:code（PR 6）。
+ * /search（PR 7）、/focus（PR 12）。
  */
 export function Placeholder({ title, tabs = true }: { title: string; tabs?: boolean }) {
   return (

@@ -1,0 +1,473 @@
+import { useEffect, useState } from 'react';
+import { Link, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
+import { Icon } from '../components/Icon';
+import { SubHead } from '../components/SubHead';
+import { ApiError } from '../lib/api';
+import { Disclaimer, useApp } from '../lib/context';
+import {
+  currentProduct,
+  distOf,
+  hasDistribution,
+  kicker,
+  navDigits,
+  navRows,
+  navText,
+  pct,
+  perfCode,
+  perfsDiffer,
+  periodOrder,
+  samePerfVariants,
+  signed,
+  subState,
+  summaryPeriods,
+  tone,
+  withFund,
+  withoutFund,
+  withPlacement,
+} from '../lib/fund';
+import type { FundDetail, FundPerf, Me, Subs } from '../lib/types';
+import { NotFound } from './Placeholder';
+
+interface Props {
+  fund: FundDetail;
+  me: Me | null;
+  busy: boolean;
+  save: (next: Subs) => Promise<void>;
+}
+
+/**
+ * 單檔頁（LIFF-DESIGN §5.1、§5.4、§5.5、§5.11a、§5.12）。
+ * /fund/:code 主頁，/perf 績效、/nav 淨值紀錄、/settings 所屬商品 三個子頁共用一次載入的資料。
+ */
+export function FundRoutes() {
+  const { api } = useApp();
+  const code = (useParams().code ?? '').toUpperCase();
+  const valid = /^DMA\d{3}$/.test(code);
+  const [fund, setFund] = useState<FundDetail | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState<{ status: number; message: string } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!valid) return;
+    let alive = true;
+    setFund(null);
+    setError(null);
+    setSaveError(null);
+    api.fund(code).then(
+      (f) => alive && setFund(f),
+      (e: Error) => alive && setError({ status: e instanceof ApiError ? e.status : 0, message: e.message }),
+    );
+    // 訂閱狀態拿不到（例如登入過期）時，頁面照樣顯示，只是不出現訂閱相關按鈕
+    api.me().then(
+      (m) => alive && setMe(m),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api, code, valid]);
+
+  async function save(next: Subs) {
+    setBusy(true);
+    setSaveError(null);
+    try {
+      setMe(await api.putSubs(next));
+    } catch (e) {
+      setSaveError(`沒有存成功：${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!valid || error?.status === 404) return <NotFound />;
+  if (error)
+    return (
+      <div className="page">
+        <div className="center">
+          <h1>載入失敗</h1>
+          <p style={{ margin: 0 }}>{error.message}</p>
+          <Link to="/">回到我的標的</Link>
+        </div>
+      </div>
+    );
+  if (!fund)
+    return (
+      <div className="page">
+        <div className="center" aria-busy="true">
+          載入中…
+        </div>
+      </div>
+    );
+
+  const props = { fund, me, busy, save };
+  return (
+    <>
+      {saveError && (
+        <p className="notice toast" role="alert">
+          {saveError}
+        </p>
+      )}
+      <Routes>
+        <Route index element={<FundMain {...props} />} />
+        <Route path="perf" element={<FundPerfPage {...props} />} />
+        <Route path="nav" element={<FundNavPage {...props} />} />
+        <Route path="settings" element={<FundSettingsPage {...props} />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
+  );
+}
+
+const Check = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#30D158" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 12l5 5 9-10" />
+  </svg>
+);
+
+function CardHead({ title, to, label = '顯示全部' }: { title: string; to?: string; label?: string }) {
+  return (
+    <div className="card-head">
+      <h2>{title}</h2>
+      {to && (
+        <Link to={to} className="more">
+          {label}
+          <Icon name="chevron" size={14} width={2.5} />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function FundMain({ fund, me, busy, save }: Props) {
+  const state = subState(me, fund);
+  const dist = distOf(fund);
+  const [pc, setPc] = useVariant(fund);
+  const perf = fund.perfs[pc] ?? null;
+  const digits = navDigits(fund.nav);
+  const recent = navRows(fund.history).slice(0, 3);
+  const product = currentProduct(me, fund);
+  const multi = fund.products.length > 1;
+  const base = `/fund/${fund.code}`;
+
+  return (
+    <div className="page">
+      <header className="hero fund-hero">
+        <Link to="/" className="back back-dark">
+          <Icon name="back" size={20} width={2.5} />
+          我的標的
+        </Link>
+        <p className="hero-kicker">{kicker(fund)}</p>
+        <h1 className="fund-name">{fund.name}</h1>
+        {fund.closed && <p className="hero-note">本投資標的於 2023/7/1 後不提供新契約連結</p>}
+        <div className="fund-nav">
+          <span className="fund-nav-num">{fund.nav ?? '—'}</span>
+          {fund.change && (
+            <span className={`fund-change ${tone(fund.change.diff, digits)}`} aria-label={`比前一日 ${signed(fund.change.diff, digits)}`}>
+              {signed(fund.change.diff, digits)}
+            </span>
+          )}
+        </div>
+        <span className="hero-date">淨值日期 {fund.date ?? '—'}</span>
+        {me && (
+          <div className="hero-buttons">
+            {state === 'none' ? (
+              <button type="button" className="pill pill-primary" disabled={busy} onClick={() => save(withFund(me, fund))}>
+                訂閱
+              </button>
+            ) : (
+              <span className="pill pill-dark">
+                <Check />
+                {state === 'whole' ? '已訂閱整個商品' : '已訂閱'}
+              </span>
+            )}
+          </div>
+        )}
+      </header>
+
+      {hasDistribution(fund) && (
+        <section className="card-sec" aria-label="當次撥回">
+          {dist ? (
+            <>
+              <span className="label">
+                當次撥回率（{dist.code} {dist.variant}）
+              </span>
+              {dist.rate != null ? (
+                <>
+                  <span className="dist-rate">{dist.rate.toFixed(3)}%</span>
+                  <span className="label-sm">
+                    每單位撥回 {dist.amount}
+                    {fund.currency ? ` ${fund.currency}` : ''} ÷ 基準日淨值 {dist.baseNav}，依撥回金額 ÷ 基準日淨值換算
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="dist-rate muted">—</span>
+                  <span className="label-sm">
+                    每單位撥回 {dist.amount}
+                    {fund.currency ? ` ${fund.currency}` : ''}，基準日淨值待更新。
+                  </span>
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="label">當次撥回率</span>
+              <span className="dist-rate muted">—</span>
+              <span className="label-sm">撥回資料準備中。</span>
+            </>
+          )}
+          <div className="two-col">
+            <div className="kv">
+              <span>當次基準日</span>
+              <b>{dist?.baseDate ?? '—'}</b>
+            </div>
+            <div className="kv">
+              <span>下一次基準日</span>
+              <b>—</b>
+            </div>
+          </div>
+          <DistNote />
+        </section>
+      )}
+
+      <section className="card-sec" aria-label="績效">
+        <CardHead title="績效" to={perf ? `${base}/perf${pc !== fund.code ? `?v=${pc}` : ''}` : undefined} />
+        {perf && setPc && <Switcher fund={fund} value={pc} onChange={setPc} inline />}
+        {perf ? (
+          <>
+            <div className="perf-grid">
+              {summaryPeriods(perf).flatMap((p) => [
+                <PerfCell key={`${p}w`} label={`${p}・含撥回`} value={perf.withDist[p]} strong />,
+                <PerfCell key={`${p}o`} label={`${p}・不含撥回`} value={perf.withoutDist[p]} />,
+              ])}
+            </div>
+            <span className="label-sm">
+              {fund.group.length > 1 ? `${pc} ${fund.variants.find((v) => v.code === pc)?.variant ?? ''}・` : ''}
+              資料日期 {perf.asOf}，共 {periodOrder(perf, []).length} 個期間
+            </span>
+          </>
+        ) : (
+          <p className="body-text">績效資料準備中，會照抄官網的含撥回與不含撥回報酬。</p>
+        )}
+      </section>
+
+      <section className="card-sec" aria-label="淨值紀錄">
+        <CardHead title="淨值紀錄" to={fund.history.length ? `${base}/nav` : undefined} />
+        {recent.length ? (
+          <div className="nav-list">
+            {recent.map((r) => (
+              <div key={r.date} className="nav-row">
+                <span>{r.date}</span>
+                <span className="nav-row-r">
+                  <b>{navText(r.nav, fund.nav)}</b>
+                  <span className={`nav-diff ${tone(r.diff, digits)}`}>{r.diff == null ? '—' : signed(r.diff, digits)}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="body-text">從上線日起每天記錄淨值，目前還沒有資料。</p>
+        )}
+      </section>
+
+      {me && state !== 'none' && (
+        <section className="card-sec settings-card" aria-label="所屬商品與提醒">
+          <CardHead title="所屬商品與提醒" to={state === 'single' && multi ? `${base}/settings` : undefined} label="設定" />
+          <div className="settings-list">
+            {state === 'single' && multi ? (
+              <Link to={`${base}/settings`} className="set-row">
+                所屬商品
+                <span className="set-val">{product}</span>
+                <Icon name="chevron" size={14} color="#AEAEB2" width={2.5} />
+              </Link>
+            ) : (
+              <div className="set-row">
+                所屬商品
+                <span className="set-val">{product}</span>
+              </div>
+            )}
+            {state === 'single' ? (
+              <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutFund(me, fund))}>
+                取消訂閱
+              </button>
+            ) : (
+              <p className="set-note">
+                這檔是整個「{product}」訂閱的一部分。要取消，請到 <Link to="/">我的標的</Link> 按「編輯」取消整個商品。
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      <div className="buttons">
+        <a href={fund.navUrl} className="btn btn-primary" target="_blank" rel="noreferrer">
+          官網淨值頁
+        </a>
+      </div>
+      <Disclaimer />
+      <div className="spacer bottom-pad" />
+    </div>
+  );
+}
+
+function DistNote() {
+  const { config } = useApp();
+  return config ? <p className="label-sm">{config.disclaimers.dist}</p> : null;
+}
+
+function PerfCell({ label, value, strong }: { label: string; value?: number; strong?: boolean }) {
+  return (
+    <div className="kv">
+      <span>{label}</span>
+      <b className={`${tone(value)}${strong ? '' : ' light'}`}>{value == null ? '—' : pct(value)}</b>
+    </div>
+  );
+}
+
+/** 同組代號（月撥現／轉投入…）績效不同時的切換器，選擇存在網址 ?v=，重新整理不會跑掉。 */
+function useVariant(fund: FundDetail): [string, ((c: string) => void) | null] {
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('v')?.toUpperCase() ?? fund.code;
+  const code = perfCode(fund, fund.group.includes(wanted) ? wanted : fund.code) ?? fund.code;
+  const set = (c: string) => setParams({ v: c }, { replace: true });
+  return [code, perfsDiffer(fund) ? set : null];
+}
+
+function Switcher({ fund, value, onChange, inline }: { fund: FundDetail; value: string; onChange: (c: string) => void; inline?: boolean }) {
+  const options = fund.variants.filter((v) => fund.perfs[v.code]);
+  return (
+    <div className={`segmented${inline ? ' inline' : ''}`} role="radiogroup" aria-label="撥回方式">
+      {options.map((v) => (
+        <button key={v.code} type="button" role="radio" aria-checked={v.code === value} className={v.code === value ? 'on' : ''} onClick={() => onChange(v.code)}>
+          {v.variant || v.code}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function FundPerfPage({ fund }: Props) {
+  const [code, setCode] = useVariant(fund);
+  const perf: FundPerf | null = fund.perfs[code] ?? null;
+  const same = samePerfVariants(fund);
+  return (
+    <div className="page">
+      <SubHead title="績效" back={`/fund/${fund.code}`} backLabel={fund.name} />
+      {setCode && <Switcher fund={fund} value={code} onChange={setCode} />}
+      <section className="card-sec">
+        <div className="card-head">
+          <h2>績效</h2>
+          {perf && <span className="label-sm">資料日期 {perf.asOf}</span>}
+        </div>
+        {perf ? (
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">期間</th>
+                <th scope="col">含撥回</th>
+                <th scope="col">不含撥回</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* 完整表照官網表頭順序；config.perfPeriods 只挑文字查詢的期間，拿來排序會把短期和長期穿插 */}
+              {periodOrder(perf, []).map((p) => (
+                <tr key={p}>
+                  <th scope="row">{p}</th>
+                  <td className={`strong ${tone(perf.withDist[p])}`}>{perf.withDist[p] == null ? '—' : pct(perf.withDist[p])}</td>
+                  <td className={tone(perf.withoutDist[p])}>{perf.withoutDist[p] == null ? '—' : pct(perf.withoutDist[p])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="body-text">績效資料準備中。</p>
+        )}
+        {same && <p className="label-sm">{same.join('、')}的績效相同。</p>}
+      </section>
+      <Disclaimer />
+      <div className="spacer bottom-pad" />
+    </div>
+  );
+}
+
+function FundNavPage({ fund }: Props) {
+  const rows = navRows(fund.history);
+  const digits = navDigits(fund.nav);
+  return (
+    <div className="page">
+      <SubHead title="淨值紀錄" back={`/fund/${fund.code}`} backLabel={fund.name} />
+      <section className="card-sec">
+        <div className="card-head">
+          <h2>每日淨值</h2>
+          <span className="label-sm">共 {rows.length} 筆</span>
+        </div>
+        {rows.length ? (
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">淨值日期</th>
+                <th scope="col">淨值</th>
+                <th scope="col">漲跌</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.date}>
+                  <th scope="row">{r.date}</th>
+                  <td className="strong">{navText(r.nav, fund.nav)}</td>
+                  <td className={tone(r.diff, digits)}>{r.diff == null ? '—' : signed(r.diff, digits)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="body-text">目前還沒有資料。</p>
+        )}
+        <p className="label-sm">從上線日起每天記錄 {fund.code} 的淨值。</p>
+      </section>
+      <Disclaimer />
+      <div className="spacer bottom-pad" />
+    </div>
+  );
+}
+
+function FundSettingsPage({ fund, me, busy, save }: Props) {
+  const state = subState(me, fund);
+  const product = currentProduct(me, fund);
+  return (
+    <div className="page">
+      <SubHead title="所屬商品與提醒" back={`/fund/${fund.code}`} backLabel={fund.name} />
+      <section className="card-sec">
+        <div className="card-head-col">
+          <h2>所屬商品</h2>
+          <span className="label-sm">
+            這檔同時在 {fund.products.length} 個商品裡。選一個，它就會排在「我的標的」的那一組底下。
+          </span>
+        </div>
+        {me && state === 'single' ? (
+          <div className="radio-list" role="radiogroup" aria-label="放在哪個商品底下">
+            {fund.products.map((p, i) => (
+              <label key={p} className="radio-row">
+                <input type="radio" name="place" checked={p === product} disabled={busy} onChange={() => save(withPlacement(me, fund, p))} />
+                {p}
+                {i === 0 && <span className="set-val">主要商品</span>}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <p className="body-text">
+            {!me
+              ? '讀不到你的訂閱資料，請關掉頁面再從選單開啟一次。'
+              : state === 'whole'
+                ? `這檔是整個「${product}」訂閱的一部分，會排在那個商品底下。`
+                : '訂閱這檔之後才能選擇。'}
+          </p>
+        )}
+      </section>
+      <Disclaimer />
+      <div className="spacer bottom-pad" />
+    </div>
+  );
+}

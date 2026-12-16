@@ -77,6 +77,13 @@ describe('public API', () => {
     ]);
     expect(b.change).toMatchObject({ prev: 9.2, diff: 0.11 });
     expect(b.perf).toMatchObject({ withDist: { 一年: 5.1 } });
+    expect(b.variants.map((v: any) => v.code)).toEqual(['DMA118', 'DMA119']);
+    expect(b.variants.every((v: any) => typeof v.variant === 'string')).toBe(true);
+    expect(b.perfs).toMatchObject({ DMA118: { withDist: { 一年: 5.1 } }, DMA119: null });
+    expect(b.products[0]).toBe(b.primarySeries);
+    expect(b.navUrl).toContain('DMA118');
+    const short = await handleApi({ method: 'GET', path: '/api/funds/DMA118' }, deps({ loadData: async () => ({ ...data, linkBase: 'https://n.example.com/' }) }).d);
+    expect(JSON.parse(short.body).navUrl).toBe('https://n.example.com/DMA118');
     expect((await call(deps().d, 'GET', '/api/funds/DMA999')).status).toBe(404);
     expect(navChange({ dates: ['2026/12/10'], navs: [1] }, '2026/12/10')).toBeNull();
     // 紀錄最後一筆跟目前淨值日期對不上（某天沒寫進去）：不顯示漲跌

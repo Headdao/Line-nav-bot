@@ -1,0 +1,155 @@
+import type { FundDetail, FundPerf, Me, Subs } from './types';
+
+/** 帶正負號的數字：+0.03、-0.05、0.00 */
+export function signed(n: number, digits = 2): string {
+  const s = Math.abs(n).toFixed(digits);
+  if (Number(s) === 0) return s;
+  return `${n > 0 ? '+' : '-'}${s}`;
+}
+
+/** 績效百分比：+4.61%（官網數字已是百分比） */
+export const pct = (n: number) => `${signed(n)}%`;
+
+/** 漲綠跌紅，0 灰（LIFF-DESIGN §2）。digits 跟顯示的小數位數一致，避免「0.00」卻帶漲跌色。 */
+export function tone(n: number | null | undefined, digits = 2): 'up' | 'down' | 'flat' {
+  if (n == null || Number(Math.abs(n).toFixed(digits)) === 0) return 'flat';
+  return n > 0 ? 'up' : 'down';
+}
+
+/** 淨值與漲跌共用的小數位數：官網淨值字串的位數，至少 2、最多 4。 */
+export function navDigits(ref?: string | null, n?: number): number {
+  const fromRef = ref?.split('.')[1]?.length ?? 0;
+  const fromNum = n == null ? 0 : (String(n).split('.')[1]?.length ?? 0);
+  return Math.min(4, Math.max(2, fromRef, fromNum));
+}
+
+/**
+ * 績效期間的顯示順序：config.perfPeriods 有列的排前面，其餘照官網表頭順序接在後面，
+ * 官網多了新期間也不會漏掉。
+ */
+export function periodOrder(perf: FundPerf, preferred: string[]): string[] {
+  const keys = [...new Set([...Object.keys(perf.withDist), ...Object.keys(perf.withoutDist)])];
+  return [...preferred.filter((p) => keys.includes(p)), ...keys.filter((k) => !preferred.includes(k))];
+}
+
+/** 單檔頁摘要卡只放一年、成立以來（LIFF-DESIGN §5.11a）；官網沒有的期間略過。 */
+export const SUMMARY_PERIODS = ['一年', '成立以來'];
+
+const perfKey = (p: FundPerf) => JSON.stringify([p.withDist, p.withoutDist]);
+
+/** 同組代號的績效是否不一樣（不一樣才放切換器）。沒有資料的代號不算。 */
+export function perfsDiffer(fund: FundDetail): boolean {
+  const list = fund.group.map((c) => fund.perfs[c]).filter((p): p is FundPerf => !!p);
+  return list.some((p) => perfKey(p) !== perfKey(list[0]));
+}
+
+/** 同組每個代號都有績效且完全相同時，回傳撥回方式名稱；有缺資料或不同時回傳 null（不能說「相同」）。 */
+export function samePerfVariants(fund: FundDetail): string[] | null {
+  if (fund.group.length < 2) return null;
+  const list = fund.group.map((c) => fund.perfs[c]);
+  if (list.some((p) => !p) || perfsDiffer(fund)) return null;
+  return fund.variants.map((v) => v.variant || v.code);
+}
+
+/** 摘要卡的期間：一年、成立以來；新帳戶兩個都沒有時，改用官網的前兩個期間。 */
+export function summaryPeriods(perf: FundPerf): string[] {
+  const has = (p: string) => perf.withDist[p] != null || perf.withoutDist[p] != null;
+  const want = SUMMARY_PERIODS.filter(has);
+  return want.length ? want : periodOrder(perf, []).slice(0, 2);
+}
+
+/** 要顯示哪個代號的績效：指定的代號有資料就用它，否則用同組第一個有資料的。 */
+export function perfCode(fund: FundDetail, wanted: string): string | null {
+  if (fund.perfs[wanted]) return wanted;
+  return fund.group.find((c) => fund.perfs[c]) ?? null;
+}
+
+export interface DistView {
+  code: string;
+  variant: string;
+  amount: number;
+  baseDate: string;
+  baseNav: number | null;
+  /** 百分比；基準日淨值還沒有時為 null（畫面顯示「—」加「基準日淨值待更新」，計畫 PR 2） */
+  rate: number | null;
+}
+
+/** 當次撥回：從目前代號開始，同組第一個有撥回資料的代號（月撥現等）；累積型沒有。 */
+export function distOf(fund: FundDetail): DistView | null {
+  const order = [fund.code, ...fund.group.filter((c) => c !== fund.code)];
+  for (const c of order) {
+    const d = fund.perfs[c]?.dist;
+    if (d && d.baseDate) {
+      const variant = fund.variants.find((v) => v.code === c)?.variant ?? '';
+      const baseNav = d.baseNav > 0 ? d.baseNav : null;
+      // 比爾指定算法：撥回金額 ÷ 基準日淨值（SPEC §0.1）
+      return { code: c, variant, amount: d.amount, baseDate: d.baseDate, baseNav, rate: baseNav ? (d.amount / baseNav) * 100 : null };
+    }
+  }
+  return null;
+}
+
+/** 整組都是累積型時沒有撥回，不顯示撥回卡。 */
+export const hasDistribution = (fund: FundDetail) => fund.variants.some((v) => !v.variant.includes('累積'));
+
+/** 淨值紀錄加上與前一筆的差（history 由新到舊）。 */
+export function navRows(history: FundDetail['history']) {
+  return history.map((h, i) => {
+    const prev = history[i + 1];
+    return { date: h.date, nav: h.nav, diff: prev ? +(h.nav - prev.nav).toFixed(6) : null };
+  });
+}
+
+/** 淨值數字照官網的小數位數顯示（至少兩位）。 */
+export const navText = (n: number, ref?: string | null) => n.toFixed(navDigits(ref, n));
+
+export type SubState = 'none' | 'single' | 'whole';
+
+/**
+ * whole = 被整個商品訂閱涵蓋；single = 單檔訂閱；none = 沒訂閱。
+ * 跟後端 buildSubscriptionLines 同規則：整個商品涵蓋時優先，單檔訂閱和 placement 都不作用，
+ * 所以先判斷 whole。不看 me.groups，當天缺淨值而沒列出的帳戶也不會誤判成沒訂閱。
+ */
+export function subState(me: Me | null, fund: FundDetail): SubState {
+  if (!me) return 'none';
+  if (fund.products.some((p) => me.series.includes(p))) return 'whole';
+  if (fund.group.some((c) => me.codes.includes(c))) return 'single';
+  return 'none';
+}
+
+/** 這檔目前排在哪個商品底下（跟我的標的分組一致）。 */
+export function currentProduct(me: Me | null, fund: FundDetail): string {
+  const g = me?.groups.find((x) => x.rows.some((r) => r.codes.includes(fund.code)));
+  if (g) return g.name;
+  const whole = fund.products.find((p) => me?.series.includes(p));
+  if (whole) return whole;
+  const want = me?.placement[fund.group[0]];
+  return want && fund.products.includes(want) ? want : fund.primarySeries;
+}
+
+const base = (me: Me): Subs => ({ codes: me.codes, series: me.series, placement: me.placement });
+
+/** 訂閱整組（跟文字指令「訂閱 DMA112」一樣，同組代號一起）。 */
+export function withFund(me: Me, fund: FundDetail): Subs {
+  const b = base(me);
+  return { ...b, codes: [...b.codes, ...fund.group.filter((c) => !b.codes.includes(c))] };
+}
+
+/** 取消整組，並清掉這組的商品設定。 */
+export function withoutFund(me: Me, fund: FundDetail): Subs {
+  const b = base(me);
+  const placement = Object.fromEntries(Object.entries(b.placement).filter(([k]) => !fund.group.includes(k)));
+  return { ...b, codes: b.codes.filter((c) => !fund.group.includes(c)), placement };
+}
+
+/** 選擇排在哪個商品底下（placement 以同組第一個代號為鍵，跟文字指令「放在」一致）。 */
+export function withPlacement(me: Me, fund: FundDetail, product: string): Subs {
+  const b = base(me);
+  return { ...b, placement: { ...b.placement, [fund.group[0]]: product } };
+}
+
+/** 代號列：DMA112 月撥現｜DMA113 轉投入｜美元 */
+export function kicker(fund: FundDetail): string {
+  const codes = fund.variants.map((v) => `${v.code} ${v.variant}`.trim());
+  return [...codes, fund.currency].filter(Boolean).join('｜');
+}
