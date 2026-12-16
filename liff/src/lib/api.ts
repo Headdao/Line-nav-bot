@@ -51,7 +51,7 @@ export function httpApi(getIdToken: () => string | null): ApiClient {
     putSubs: (subs) => call('PUT', '/api/me/subs', subs, true),
     opened: () => call('POST', '/api/me/opened', undefined, true),
     putAlert: (code, setting) => call('PUT', `/api/me/alerts/${encodeURIComponent(code)}`, setting, true),
-    clearHits: (ids) => call('DELETE', '/api/me/alert-hits', { ids }, true),
+    clearHits: (ids) => call('POST', '/api/me/alert-hits/clear', { ids }, true),
     card: (code, o) => call('GET', `/api/me/cards/${encodeURIComponent(code)}?dist=${o.dist ? 1 : 0}&perf=${o.perf ? 1 : 0}`, undefined, true),
   };
 }

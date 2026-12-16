@@ -8,6 +8,7 @@
  * - 每條提醒對同一個淨值日期只評估一次（checkedDate），速報重跑、同一天多次執行都不會重複判斷。
  * - 不推播：命中的紀錄寫進 alertHits/{userId}，打「淨值」或開 LIFF 時才顯示。
  */
+import { navNumber } from './history.js';
 
 export type AlertType = 'navAbove' | 'navBelow';
 
@@ -56,8 +57,9 @@ export function evaluateAlerts(items: Alert[], navs: Record<string, { nav: strin
   let changed = false;
   const next = items.map((a) => {
     const p = navs[a.code];
-    const nav = p ? Number(p.nav) : NaN;
-    if (!p || !Number.isFinite(nav) || a.checkedDate === p.date) return a;
+    // 空白、0、負數、無法解析都略過（不當成淨值 0 觸發）；千分位照常解析
+    const nav = p ? navNumber(p.nav) : undefined;
+    if (!p || nav === undefined || a.checkedDate === p.date) return a;
     changed = true;
     const out: Alert = { ...a, checkedDate: p.date };
     if (a.armed && met(a.type, nav, a.threshold)) {

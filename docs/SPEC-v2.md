@@ -227,7 +227,7 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 | GET | `/api/funds/:code` | 單檔詳情：完整 `perf`、同組代號 |
 | GET | `/api/me` | `{ codes, series, placement, groups, alerts, hits }`（`paidUntil` 等付費推播再加；`hits` 每筆附完整句子 `text`） |
 | PUT | `/api/me/subs` | body `{ codes, series, placement }`，整批取代；伺服器驗證代號與系列存在、自動補齊合併列示的同組代號，與文字指令共用同一個寫入函式 |
-| DELETE | `/api/me/alert-hits` | body `{ ids }`；使用者按「知道了」後呼叫，只清除這些 id（顯示之後才新增的保留）（PR 13） |
+| POST | `/api/me/alert-hits/clear` | body `{ ids }`（不用 DELETE：DELETE 帶 body 經過 Firebase Hosting 轉 Cloud Run 不穩）；使用者按「知道了」後呼叫，只清除這些 id（顯示之後才新增的保留）（PR 13） |
 | PUT | `/api/me/alerts/:code` | body `{ above, below }`，數字或 null；一次設定一檔的高於／低於，存在同組組頭；上限 20 條（PR 13，取代原本的 GET/PUT `/api/me/alerts` 整批取代，避免兩個頁面同時改時互相蓋掉）。目前的提醒清單由 `GET /api/me` 的 `alerts` 帶回 |
 
 - 第一次呼叫 `/api/me` 時，若 `users/{id}` 不存在就建立，並寫入 `displayName`、`shortId`。

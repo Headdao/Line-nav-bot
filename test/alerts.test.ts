@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { evaluateEach } from '../src/job/firestore-store.js';
 import { evaluateAlerts, hitsMessage, MAX_HITS, mergeHits, parseThreshold, removeHits, setAlerts, settingOf, type Alert, type AlertHit } from '../src/core/alerts.js';
 
 const below = (threshold: number, extra: Partial<Alert> = {}): Alert => ({ id: 'DMA114:navBelow', type: 'navBelow', code: 'DMA114', threshold, armed: true, ...extra });
@@ -51,10 +52,15 @@ describe('price alerts: evaluation', () => {
     expect(evaluateAlerts([below(9.5)], nav('9.00', '2026/12/02')).hits).toHaveLength(1);
   });
 
-  it('skips funds with no NAV or a non-numeric NAV, without marking them checked', () => {
+  it('skips funds with no NAV, a blank, zero or non-numeric NAV, without marking them checked', () => {
     const r = evaluateAlerts([below(9.5)], {});
     expect(r).toMatchObject({ changed: false, hits: [] });
-    expect(evaluateAlerts([below(9.5)], nav('—', 'd')).changed).toBe(false);
+    for (const bad of ['—', '', '   ', '0', '-1']) expect(evaluateAlerts([below(9.5)], nav(bad, 'd'))).toMatchObject({ changed: false, hits: [] });
+  });
+
+  it('reads NAVs with thousands separators', () => {
+    const r = evaluateAlerts([above(1000)], nav('1,234.5', 'd'));
+    expect(r.hits[0]).toMatchObject({ nav: 1234.5 });
   });
 });
 
@@ -95,5 +101,22 @@ describe('price alerts: hits', () => {
     expect(text).toContain('摩根-豐收富利PLUS(DMA114/115) 2026/12/10 淨值 9.48，低於你設的 9.5。');
     expect(text).toContain('淨值 10.05，高於你設的 10。');
     expect(text).not.toMatch(/https?:/);
+  });
+});
+
+describe('price alerts: daily evaluation loop', () => {
+  it('keeps going when one person fails, and does not log full user ids', async () => {
+    const logs: string[] = [];
+    const r = await evaluateEach(
+      ['Uaaaa1111', 'Ubbbb2222', 'Ucccc3333'],
+      async (id) => {
+        if (id === 'Ubbbb2222') throw new Error('contention');
+        return 1;
+      },
+      (m) => logs.push(m),
+    );
+    expect(r).toEqual({ total: 2, failed: 1 });
+    expect(logs[0]).toContain('…2222');
+    expect(logs.join('\n')).not.toContain('Ubbbb2222');
   });
 });

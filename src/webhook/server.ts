@@ -152,7 +152,7 @@ async function handleEvent(ev: any) {
   }
   const ok = await reply(ev.replyToken, out);
   // reply 成功後才清除，送失敗下次打「淨值」或開 LIFF 還看得到
-  if (ok && shownHits.length) await alerts.clearHits(userId, shownHits);
+  if (ok && shownHits.length) await alerts.clearHits(userId, shownHits).catch((e) => console.warn('清除到價提醒失敗', e));
   // 先回覆再記錄，統計不拖慢回應
   if (ev.type === 'follow') await stats.recordFollow(true);
   if (cmd) await stats.record(userId, cmd);

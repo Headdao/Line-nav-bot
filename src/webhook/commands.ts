@@ -77,7 +77,7 @@ export function nameWithCodes(data: BotData, code: string): string {
 export function withAlertHits(report: OutMessage[], hits: AlertHit[], data: BotData): OutMessage[] {
   if (!hits.length) return report;
   const note = hitsMessage(hits, (c) => nameWithCodes(data, c));
-  if (report.length < LINE_MAX_MESSAGES) return [text(note), ...report];
+  if (report.length < LINE_MAX_MESSAGES) return [text(note.slice(0, 5000)), ...report];
   const [first, ...rest] = report;
   return [{ ...first, text: `${note}\n\n${first.text}`.slice(0, 5000) }, ...rest];
 }

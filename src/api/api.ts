@@ -4,7 +4,7 @@
  *
  * 公開（不需登入，CDN 可快取 5 分鐘）：GET /api/config、GET /api/funds、GET /api/funds/:code
  * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened、
- *   GET /api/me/cards/:code、PUT /api/me/alerts/:code、DELETE /api/me/alert-hits
+ *   GET /api/me/cards/:code、PUT /api/me/alerts/:code、POST /api/me/alert-hits/clear
  */
 import type { AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
@@ -266,6 +266,8 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       const code = siblings(data.catalog, raw)[0];
       let tooMany = false;
       const items = await deps.alerts.update(user.userId, (cur) => {
+        // transaction 衝突時會重跑這個函式，每次都要重新判斷
+        tooMany = false;
         const next = setAlerts(cur, code, setting);
         if (next.length > MAX_ALERTS && next.length > cur.length) {
           tooMany = true;
@@ -276,7 +278,8 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       if (tooMany) return error(400, `提醒最多 ${MAX_ALERTS} 條，請先刪掉其他標的的提醒`);
       return json(200, { alerts: alertView(items) }, PRIVATE_CACHE);
     }
-    if (path === '/api/me/alert-hits' && method === 'DELETE') {
+    // 用 POST 不用 DELETE：DELETE 帶 body 經過 Firebase Hosting 轉 Cloud Run 不一定送得到
+    if (path === '/api/me/alert-hits/clear' && method === 'POST') {
       const ids = parseIds(req.body);
       if (!ids) return error(400, '格式不對：需要 { ids: string[] }');
       await deps.alerts.clearHits(user.userId, ids);

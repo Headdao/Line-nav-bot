@@ -17,6 +17,25 @@ export function snapshotWrite(funds: Record<string, NavPoint>, meta: Record<stri
   return { data, mergeFields: Object.keys(data) };
 }
 
+/**
+ * 逐人評估到價提醒，一個人失敗（transaction 衝突、暫時性錯誤）只記錄，繼續下一位；下次執行會再評估。
+ * log 不印完整 userId。
+ */
+export async function evaluateEach(userIds: string[], one: (userId: string) => Promise<number>, warn: (m: string) => void = console.warn) {
+  let total = 0;
+  let failed = 0;
+  for (const id of userIds) {
+    try {
+      total += await one(id);
+    } catch (e) {
+      failed++;
+      warn(`到價提醒評估失敗（…${id.slice(-4)}）：${(e as Error).message}`);
+    }
+  }
+  if (failed) warn(`到價提醒：${failed} 人評估失敗，下次執行會再評估`);
+  return { total, failed };
+}
+
 export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: true })): Store {
   const snapshotRef = db.doc('snapshots/latest');
   return {
@@ -97,19 +116,21 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
     async evaluateAlerts(navs) {
       // alerts 集合每人一份，不需要掃 users/
       const refs = await db.collection('alerts').listDocuments();
-      let total = 0;
-      for (const ref of refs) {
-        // 每人一個 transaction：跟 LIFF 同時改設定時不會蓋掉對方
-        total += await db.runTransaction(async (tx) => {
-          const hitsRef = db.doc(`alertHits/${ref.id}`);
-          const [a, h] = await Promise.all([tx.get(ref), tx.get(hitsRef)]);
-          const r = evaluateAlerts((a.get('items') as Alert[] | undefined) ?? [], navs);
-          if (!r.changed) return 0;
-          tx.set(ref, { items: r.items }, { mergeFields: ['items'] });
-          if (r.hits.length) tx.set(hitsRef, { hits: mergeHits((h.get('hits') as AlertHit[] | undefined) ?? [], r.hits) });
-          return r.hits.length;
-        });
-      }
+      // 每人一個 transaction：跟 LIFF 同時改設定時不會蓋掉對方
+      const { total } = await evaluateEach(
+        refs.map((r) => r.id),
+        (userId) =>
+          db.runTransaction(async (tx) => {
+            const ref = db.doc(`alerts/${userId}`);
+            const hitsRef = db.doc(`alertHits/${userId}`);
+            const [a, h] = await Promise.all([tx.get(ref), tx.get(hitsRef)]);
+            const r = evaluateAlerts((a.get('items') as Alert[] | undefined) ?? [], navs);
+            if (!r.changed) return 0;
+            tx.set(ref, { items: r.items }, { mergeFields: ['items'] });
+            if (r.hits.length) tx.set(hitsRef, { hits: mergeHits((h.get('hits') as AlertHit[] | undefined) ?? [], r.hits) });
+            return r.hits.length;
+          }),
+      );
       return total;
     },
   };

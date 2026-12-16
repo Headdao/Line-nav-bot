@@ -181,6 +181,26 @@ describe('price alerts API', () => {
     expect((await call(d, 'PUT', '/api/me/alerts/DMA118', { below: 9 })).status).toBe(401);
   });
 
+  it('re-checks the cap on each transaction retry', async () => {
+    const { d, mem } = deps();
+    const full = [...catalog.funds.keys()].filter((c) => siblings(catalog, c)[0] === c).slice(0, 10);
+    let tries = 0;
+    // 模擬 transaction 衝突重跑：第一次讀到滿 20 條，重跑時另一邊已經刪掉一條
+    mem.store.update = async (_u, fn) => {
+      const twenty = full.flatMap((c) => [
+        { id: `${c}:navAbove`, type: 'navAbove' as const, code: c, threshold: 11, armed: true },
+        { id: `${c}:navBelow`, type: 'navBelow' as const, code: c, threshold: 9, armed: true },
+      ]);
+      tries++;
+      fn(twenty);
+      return fn(twenty.slice(1));
+    };
+    const extra = [...catalog.funds.keys()].filter((c) => siblings(catalog, c)[0] === c)[10];
+    const r = await call(d, 'PUT', `/api/me/alerts/${extra}`, { below: 9 }, 'good');
+    expect(tries).toBe(1);
+    expect(r.status).toBe(200);
+  });
+
   it('caps alerts at 20 per person', async () => {
     const { d } = deps();
     const codes = [...catalog.funds.keys()].filter((c) => siblings(catalog, c)[0] === c).slice(0, 11);
@@ -201,9 +221,9 @@ describe('price alerts API', () => {
     expect(me.hits[0]).toEqual({ id: 'a', code: 'DMA118', type: 'navBelow', navDate: '2026/12/10', text: expect.stringMatching(/^中信-豐收富利3 AB雙核心\(DMA118\/119\) 2026\/12\/10 淨值 9\.31，低於你設的 9\.5。$/) });
     // 讀取本身不清除
     expect(mem.hits.U1).toHaveLength(2);
-    expect((await call(d, 'DELETE', '/api/me/alert-hits', { ids: ['a'] }, 'good')).status).toBe(204);
+    expect((await call(d, 'POST', '/api/me/alert-hits/clear', { ids: ['a'] }, 'good')).status).toBe(204);
     expect(mem.hits.U1.map((h) => h.id)).toEqual(['b']);
-    expect((await call(d, 'DELETE', '/api/me/alert-hits', { ids: 'a' }, 'good')).status).toBe(400);
+    expect((await call(d, 'POST', '/api/me/alert-hits/clear', { ids: 'a' }, 'good')).status).toBe(400);
   });
 });
 
