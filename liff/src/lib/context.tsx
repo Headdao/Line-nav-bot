@@ -1,0 +1,32 @@
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { ApiClient } from './api';
+import type { AppConfig } from './types';
+
+interface Ctx {
+  api: ApiClient;
+  config: AppConfig | null;
+}
+
+const AppContext = createContext<Ctx | null>(null);
+
+export function AppProvider({ api, children }: { api: ApiClient; children: ReactNode }) {
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  useEffect(() => {
+    api.config().then(setConfig, () => setConfig(null));
+    // 統計 LIFF 開啟次數；失敗不影響使用
+    api.opened().catch(() => {});
+  }, [api]);
+  return <AppContext.Provider value={{ api, config }}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): Ctx {
+  const c = useContext(AppContext);
+  if (!c) throw new Error('useApp 需要包在 AppProvider 裡');
+  return c;
+}
+
+/** 頁尾警語：設定還沒載入時不顯示，避免閃一下預設文字又換掉。 */
+export function Disclaimer() {
+  const { config } = useApp();
+  return config ? <p className="disclaimer">{config.disclaimers.page}</p> : null;
+}

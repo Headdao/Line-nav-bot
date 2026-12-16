@@ -97,7 +97,7 @@ describe('personal API', () => {
   it('creates the user on first /api/me and returns subscriptions', async () => {
     const { d, ensured } = deps();
     const r = await call(d, 'GET', '/api/me', undefined, 'good');
-    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {} });
+    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {}, groups: [] });
     expect(r.headers['Cache-Control']).toBe(PRIVATE_CACHE);
     expect(ensured).toEqual(['U1']);
   });
@@ -113,6 +113,13 @@ describe('personal API', () => {
     expect(db.U1.codes).not.toContain('DMA999');
     expect(db.U1.series).toEqual(['好利成彰']);
     expect(db.U1.placement).toEqual({ [multi]: other });
+    // 分組跟「淨值」速報同一套：整個商品的組 whole，單獨訂閱的列可移除
+    const groups = JSON.parse(r.body).groups;
+    const whole = groups.find((g: any) => g.name === '好利成彰');
+    expect(whole.whole).toBe(true);
+    const row118 = groups.flatMap((g: any) => g.rows).find((x: any) => x.codes.includes('DMA118'));
+    expect(row118).toMatchObject({ codes: ['DMA118', 'DMA119'], removable: true, nav: '9.31' });
+    expect(whole.rows.some((x: any) => !x.removable)).toBe(true);
     // 文字指令看到同一份
     const mine = await handleText('我的標的', 'U1', data, d.users);
     expect(mine[0].text).toContain('DMA118/119');

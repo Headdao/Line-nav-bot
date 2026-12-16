@@ -4,3 +4,6 @@ dist
 test
 scripts
 docs
+liff
+firebase.json
+.firebaserc

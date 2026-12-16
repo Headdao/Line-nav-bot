@@ -1,0 +1,30 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import type { ApiClient } from './lib/api';
+import { AppProvider } from './lib/context';
+import { Help } from './pages/Help';
+import { Mine } from './pages/Mine';
+import { NotFound, Placeholder } from './pages/Placeholder';
+
+/** 路由用真正的網址（BrowserRouter），Android 返回鍵會回到上一頁；Firebase Hosting 把所有路徑導回 index.html。 */
+export function Routes_() {
+  return (
+    <Routes>
+      <Route path="/" element={<Mine />} />
+      <Route path="/help" element={<Help />} />
+      <Route path="/search" element={<Placeholder title="搜尋訂閱" />} />
+      <Route path="/focus" element={<Placeholder title="聚焦標的" />} />
+      <Route path="/fund/:code/*" element={<Placeholder title="單檔頁" tabs={false} />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+  );
+}
+
+export function App({ api }: { api: ApiClient }) {
+  return (
+    <AppProvider api={api}>
+      <BrowserRouter>
+        <Routes_ />
+      </BrowserRouter>
+    </AppProvider>
+  );
+}
