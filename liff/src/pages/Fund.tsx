@@ -335,9 +335,11 @@ function PerfCell({ label, value, strong }: { label: string; value?: number; str
 /** 同組代號（月撥現／轉投入…）績效不同時的切換器，選擇存在網址 ?v=，重新整理不會跑掉。 */
 function useVariant(fund: FundDetail): [string, ((c: string) => void) | null] {
   const [params, setParams] = useSearchParams();
+  const back = useBack();
   const wanted = params.get('v')?.toUpperCase() ?? fund.code;
   const code = perfCode(fund, fund.group.includes(wanted) ? wanted : fund.code) ?? fund.code;
-  const set = (c: string) => setParams({ v: c }, { replace: true });
+  // setParams 不帶 state 會把 location.state 清掉，返回鍵就回不到搜尋頁
+  const set = (c: string) => setParams({ v: c }, { replace: true, state: back });
   return [code, perfsDiffer(fund) ? set : null];
 }
 

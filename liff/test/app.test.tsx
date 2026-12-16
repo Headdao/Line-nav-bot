@@ -346,3 +346,45 @@ describe('搜尋訂閱', () => {
     expect((await screen.findByRole('link', { name: '搜尋訂閱' })).getAttribute('href')).toBe('/search?q=趨勢');
   });
 });
+
+describe('搜尋訂閱 審查修正', () => {
+  it('switching 撥回方式 keeps the way back to search', async () => {
+    render(
+      <AppProvider api={mockApi()}>
+        <MemoryRouter initialEntries={[{ pathname: '/fund/DMA112', state: { from: '/search?q=趨勢', label: '搜尋訂閱' } }]}>
+          <Routes_ />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+    fireEvent.click(await screen.findByRole('radio', { name: '轉投入' }));
+    await screen.findAllByText('+4.58%');
+    expect(screen.getByRole('link', { name: '搜尋訂閱' }).getAttribute('href')).toBe('/search?q=趨勢');
+  });
+
+  it('a just-typed query is used for the way back, and blank input shows no empty result', async () => {
+    renderAt('/search');
+    const box = await screen.findByRole('searchbox', { name: '搜尋帳戶或商品' });
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(screen.queryByText(/的結果/)).toBeNull();
+    fireEvent.change(box, { target: { value: '趨勢得利' } });
+    fireEvent.click(await screen.findByRole('link', { name: /貝萊德-趨勢得利/ }));
+    expect((await screen.findByRole('link', { name: '搜尋訂閱' })).getAttribute('href')).toBe('/search?q=%E8%B6%A8%E5%8B%A2%E5%BE%97%E5%88%A9');
+  });
+
+  it('says so when subscriptions cannot be read, but still lists funds', async () => {
+    const api = mockApi();
+    api.me = async () => {
+      throw new Error('401');
+    };
+    renderAt('/search?q=趨勢', api);
+    expect(await screen.findByText(/讀不到你的訂閱狀態/)).toBeTruthy();
+    expect(await screen.findByText('貝萊德-趨勢得利')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /訂閱/ })).toBeNull();
+  });
+
+  it('heads() always returns the first code of each group, sorted', async () => {
+    const { heads } = await import('../src/lib/search');
+    const { MOCK_FUNDS } = await import('../src/lib/mock');
+    expect(heads([...MOCK_FUNDS.funds].reverse()).map((f) => f.code)).toEqual(['DMA070', 'DMA112', 'DMA114', 'DMA116', 'DMA118', 'DMA128']);
+  });
+});

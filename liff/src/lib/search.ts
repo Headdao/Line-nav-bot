@@ -1,14 +1,14 @@
 import type { FundList, FundSummary, Me, ProductInfo, Subs } from './types';
 
-/** 同組代號只列一次（以第一個代號為代表），跟文字指令的搜尋結果一致。 */
+/** 同組代號只列一次，一律用同組第一個代號（group[0]）那筆，跟 searchFunds 一致，不受清單順序影響。 */
 export function heads(list: FundSummary[]): FundSummary[] {
-  const seen = new Set<string>();
-  return list.filter((f) => {
+  const byCode = new Map(list.map((f) => [f.code, f]));
+  const out = new Map<string, FundSummary>();
+  for (const f of list) {
     const k = f.group[0] ?? f.code;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+    if (!out.has(k)) out.set(k, byCode.get(k) ?? f);
+  }
+  return [...out.values()].sort((a, b) => a.code.localeCompare(b.code));
 }
 
 /** 搜尋字串正規化：全形轉半形、去空白、小寫。「dma 112」「112」都能找到 DMA112。 */
