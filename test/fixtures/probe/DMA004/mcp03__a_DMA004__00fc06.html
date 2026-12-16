@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>投資帳戶-績效</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Cache-Control" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=big5">
+<meta HTTP-EQUIV="PRAGMA" CONTENT="NO-CACHE">
+<script src="/JustPlugin/modernizr/GetJustPlugin.djjs?a=40"></script>
+<script src="/JustPlugin/js/polyFill.js"></script>
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=10"></script>
+<script type="text/JavaScript" src="/w/js/wtfund.js"></script>
+<script src="/JustPlugin/bs/3.3.7/js/GetJustPlugin.djjs?a=1"></script>
+<link rel="stylesheet" href="/JustPlugin/bs/3.3.7/css/GetJustPlugin.djcss?a=2">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5.1"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djcss?a=6">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/just.dataTables.extend.js"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/responsive/GetJustPlugin.djjs?a=7"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/responsive/GetJustPlugin.djcss?a=8">
+<script type="text/JavaScript" src="/w/js/jsFunction.djjs"></script>
+<link rel="stylesheet" href="/w/css/wfund.css" type="text/css">
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=12"></script>
+<script src="/JustPlugin/js/output.js"></script>
+<script src="/JustPlugin/js/common.js"></script>
+<link rel="stylesheet" href="/JustPlugin/css/common.min.css" type="text/css">
+<link rel="stylesheet" href="/JustPlugin/bs/checkbox/GetJustPlugin.djcss?a=53" type="text/css">
+</head>
+<body>
+<script type="text/javascript" src="/w/js/SU.js"></script>
+<div id="SysJustIFRAMEDIV" class="container-fluid">
+<div class="page-header">
+<h3>法國巴黎人壽環球穩健投資帳戶(委託聯博投信運用操作)-轉投入（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）（本投資標的於2023/7/1後不提供新契約連結）*<br/>
+</h3>
+</div>
+
+	<script type="text/javascript">
+		$(document).ready(function() {
+			var mlist = $('.dj-pills').find('ul')
+			,	li_h = mlist.find('li').outerHeight()
+			,	scrollerR = $('.scroller-right')
+			,	scrollerL = $('.scroller-left')
+			,	is_scrollerL_done = true
+			,	is_scrollerR_done = true
+			,	resizerTimer;
+
+			$(window)
+				.on('resize', function(e) {
+					reAdjust();
+				}).trigger('resize');
+
+			// 當螢幕寬度變化時，重新調整
+			function reAdjust() {
+				clearTimeout(resizerTimer);
+
+				if ( mlist.outerHeight() == li_h) {
+					scrollerR.fadeOut('slow');
+					scrollerL.fadeOut('slow');
+				} else {
+					scrollerR.fadeIn('slow');
+					scrollerL.fadeIn('slow');
+				}
+
+				resizerTimer = setTimeout( function() {
+					mlist.animate({
+						top: '-' + mlist.find('.active').position().top  + "px"
+					}, 'slow', function() {
+						scrollerR_status();
+						scrollerL_status();
+					});
+				}, 250);
+			}
+
+			// 控制左側按鈕是否顯示
+			function scrollerL_status(fn) {
+				if ( mlist.position().top == 0 )
+					scrollerL.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerL.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 控制右側按鈕是否顯示
+			function scrollerR_status(fn) {
+				if ( mlist.position().top * -1 == mlist.outerHeight() - li_h )
+					scrollerR.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerR.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 左側按鈕點擊事件
+			scrollerL.on('click', function() {
+				if ( !is_scrollerL_done || scrollerL.hasClass('disable') ) return;
+
+				is_scrollerL_done = false;
+				mlist.animate({
+					top: "+=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerR_status()
+					scrollerL_status( function() {
+						is_scrollerL_done = true;
+					});
+				});
+			});
+
+			// 右側按鈕點擊事件
+			scrollerR.on('click', function() {
+				if ( !is_scrollerR_done || scrollerR.hasClass('disable') ) return;
+
+				is_scrollerR_done = false;
+
+				mlist.animate({
+					top: "-=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerL_status();
+					scrollerR_status( function() {
+						is_scrollerR_done = true;
+					});
+
+				});
+			});
+		});
+	</script>
+<div class="dj-pills">
+<div class="scroller scroller-left"><i class="glyphicon glyphicon-chevron-up"></i></div>
+<div class="scroller scroller-right"><i class="glyphicon glyphicon-chevron-down"></i></div>
+<div class="pills-wrapper">
+<ul class="nav nav-pills list" >
+<li class=""><a href="/w/mcp/mcp01.djhtm?a=DMA004 ">基本資料</a></li>
+<li class=""><a href="/w/mcp/mcp02.djhtm?a=DMA004 ">淨值</a></li>
+<li class="active"><a href="/w/mcp/mcp03.djhtm?a=DMA004 ">績效</a></li>
+<li class=""><a href="/w/mcp/mcp04.djhtm?a=DMA004 ">資產撥回公告</a></li>
+</ul>
+</div>
+</div>
+<div class="top10"></div>
+<table class="table-bordered display simple-dt-responsive just-tb-h" style="width:100%">
+<thead>
+<tr>
+<th data-col-classname="text-center text-nowrap">帳戶績效</th>
+<th data-col-classname="text-right text-nowrap number-state">今年以來(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近一個月(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近三個月(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近六個月(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近一年(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近二年(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近三年(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">近五年(%)</th>
+<th data-col-classname="text-right text-nowrap number-state">成立以來(%)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>資產撥回前</td>
+<td>0.07</td>
+<td>-2.47</td>
+<td>-3.41</td>
+<td>-3.87</td>
+<td>0.83</td>
+<td>8.43</td>
+<td>18.85</td>
+<td>8.43</td>
+<td>44.56</td>
+</tr>
+<tr>
+<td>資產撥回後</td>
+<td>-7.89</td>
+<td>-3.20</td>
+<td>-5.54</td>
+<td>-8.02</td>
+<td>-7.51</td>
+<td>-8.15</td>
+<td>-6.47</td>
+<td>-25.28</td>
+<td>-33.50</td>
+</tr>
+</tbody>
+</table>
+<table><tr>
+<td class="txt_red" nowrap style="vertical-align: top;">註：</td>
+<td class="txt_red">帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。<br>(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。<br>(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。</td>
+</tr></table>
+<div class="well MsgText">
+<table class="table">
+<thead><tr><th class="text-nowrap" colspan="2">附註：</th></tr></thead>
+<tbody>
+<tr>
+<td class="text-nowrap">註1:</td>
+<td><b>投資標的如有收益分配時，其若為現金收益者為指投資標的名稱中有標明「配息」之投資標的；反之，即非為採取現金收益分配之投資標的；投資標的實際之收益分配方式，應依保險契約條款或商品說明書約定為準。</b></td>
+</tr>
+<tr>
+<td class="text-nowrap">註2:</td>
+<td>
+投資帳戶之投資管理公司係以誠信原則及專業經營方式管理本帳戶 ，惟風險無法因分散投資而完全消除， 投資管理公司及法國巴黎人壽對本帳戶不保證最低收益率；本投資帳戶之投資風險包括：
+<br>1. 國內外政治、法規變動之風險。
+<br>2. 國內外經濟、產業循環風險之風險。
+<br>3. 投資地區證券交易市場流動性不足之風險。
+<br>4. 投資地區外匯管制及匯率變動之風險。
+<br>5. 其他投資風險。 本投資帳戶稅法相關資訊，請參照所得稅法、所得基本稅額條例、財政部台財稅第09800542850號函令，請依財政部頒布之法規為準。
+</td>
+</tr>
+<tr>
+<td class="text-nowrap">註3:</td>
+<td>投資帳戶資產撥回比率並不代表報酬率，且過去資產撥回比率不代表未來資產撥回比率；投資帳戶淨值可能因市場因素而上下波動。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註4:</td>
+<td>投資帳戶名稱後有標示＊者，係指該投資帳戶於資產撥回前未先扣除應負擔之行政管理相關費用。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註5:</td>
+<td>投資帳戶之資產撥回機制可能由該帳戶之收益或本金中支付。任何涉及該帳戶本金支出的部分，可能導致原始投資金額減損。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註6:</td>
+<td>上述若提及之經濟走勢預測不必然代表投資帳戶之績效，投資帳戶投資風險請詳閱保險商品說明。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註7:</td>
+<td>投資帳戶之委託投資資產如投資於該全權委託投資事業經理之基金時，該部分委託資產全權委託投資事業不得另收取委託報酬。</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<script language="javascript" src="/w/js/SD.js"></script>
+</body></html>
