@@ -233,5 +233,5 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .profile-note { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
 .pre { white-space: pre-line; }
 .note-table-wrap { overflow-x: auto; }
-.note-table { font-size: 12px; }
+.note-table { font-size: 13px; }
 .note-table td { text-align: left; vertical-align: top; padding: 6px 8px; border: 1px solid var(--line); }

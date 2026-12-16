@@ -29,7 +29,7 @@ export interface FundProfile {
   title?: string;
   sourceUrl?: string;
   pdfHash?: string;
-  /** 最後一次檢查（YYYY-MM-DD） */
+  /** 最後一次成功讀到 PDF（或確認沒變）的日期 YYYY-MM-DD；空字串 = 還沒讀到，排程每天會再試 */
   checkedAt: string;
 }
 
@@ -57,7 +57,7 @@ export function buildProfile(
     out.basic = basic.fields;
     if (basic.rr) out.rr = basic.rr;
   }
-  // PDF 有寫風險等級時以 PDF 為準（mcp01 偶爾空白）
+  // RR 以帳戶頁 mcp01 為準；帳戶頁沒有時才用 PDF 的風險等級
   const pdfRR = /RR\s*(\d)/.exec(fields?.['風險等級'] ?? fields?.['風險收益等級'] ?? '')?.[1];
   if (pdfRR) out.rr ??= `RR${pdfRR}`;
 
@@ -110,7 +110,7 @@ export function toStored(p: FundProfile): Record<string, unknown> {
 /** 從 Firestore 讀出來：{ cells }[] 轉回 string[][] */
 export function fromStored(raw: Record<string, unknown> | undefined): FundProfile | undefined {
   if (!raw) return undefined;
-  const p = { ...raw, fields: (raw.fields as Record<string, string> | undefined) ?? {} } as unknown as FundProfile;
+  const p = { ...raw, fields: (raw.fields as Record<string, string> | undefined) ?? {}, checkedAt: (raw.checkedAt as string | undefined) ?? '' } as unknown as FundProfile;
   if (p.notes) {
     p.notes = Object.fromEntries(
       Object.entries(p.notes).map(([k, n]) => [

@@ -99,12 +99,26 @@ describe('撥回基準日規則', () => {
     ['無', { kind: 'none' }],
     ['有（註 3）', { kind: 'unknown' }],
     ['依投信通知', { kind: 'unknown' }],
+    ['每月第 0 個資產評價日', { kind: 'unknown' }],
+    ['每月第 99 個資產評價日', { kind: 'unknown' }],
+    ['每季（每年 1、13 月）第一個資產評價日', { kind: 'unknown' }],
   ])('%s', (text, kind) => expect(classifyRule(text)).toEqual(kind));
 
   it('finds the rule sentence inside a note', () => {
     expect(ruleSentence('基準日為每月 1 日、16 日，如遇非資產評價日時則順延至次一資產評價日 ( 首次基準日為…')).toBe(
       '基準日為每月 1 日、16 日，如遇非資產評價日時則順延至次一資產評價日',
     );
+  });
+
+  it('keeps parentheses that belong to the rule, cuts at 「（首次…」', () => {
+    expect(ruleSentence('基準日為每季（每年 1、4、7 及 10 月）第一個資產評價日，如遇非資產評價日時則順延；首次…')).toBe(
+      '基準日為每季（每年 1、4、7 及 10 月）第一個資產評價日，如遇非資產評價日時則順延',
+    );
+  });
+
+  it('finds last month\'s base date that rolled forward into this month', () => {
+    // 2027/12/31 放假（2028 元旦補假），順延到 2028/1/3（一）
+    expect(nextBaseDate({ kind: 'daysOfMonthRollForward', days: [31] }, '2028-01-01')?.date).toBe('2028/01/03');
   });
 
   it('computes the next base date across holidays, weekends and the year end', () => {
@@ -152,7 +166,17 @@ describe('profiles', () => {
 describe('monthly update job', () => {
   const parsed: Record<string, ParsedProfilePdf> = {};
   async function deps(store: Record<string, FundProfile> = {}): Promise<ProfileDeps & { store: Record<string, FundProfile>; parsePdf: ReturnType<typeof vi.fn>; fetchPdf: ReturnType<typeof vi.fn> }> {
-    parsed['112-113'] ??= await parse('112-113');
+    // 測試用：一份「涵蓋全部代號」的 PDF（每個代號都用 DMA112 的欄位）
+    if (!parsed['112-113']) {
+      const p = await parse('112-113');
+      const codes = [...catalog.funds.keys()];
+      parsed['112-113'] = {
+        ...p,
+        codes,
+        fields: Object.fromEntries(codes.map((c) => [c, p.fields.DMA112])),
+        refs: Object.fromEntries(codes.map((c) => [c, p.refs.DMA112])),
+      };
+    }
     return {
       store,
       fetchBasic: async (c) => ({ fields: { 受委託投資管理公司: `投信${c}` }, rr: 'RR3', profileUrl: `https://life.cardif.com.tw/${c}` }),
@@ -220,6 +244,59 @@ describe('monthly update job', () => {
   });
 });
 
+describe('monthly update job: retries', () => {
+  async function setup() {
+    const store: Record<string, FundProfile> = {};
+    const p112 = await parse('112-113');
+    const d = {
+      store,
+      fetchBasic: async () => ({ fields: { 成立日期: '2023/06/26' }, rr: 'RR3', profileUrl: 'https://life.cardif.com.tw/x' }),
+      fetchPdf: vi.fn(async (url: string): Promise<Uint8Array> => new TextEncoder().encode(`%PDF-${url}`)),
+      parsePdf: vi.fn(async (): Promise<ParsedProfilePdf | undefined> => p112),
+      getProfiles: async (codes: string[]) => Object.fromEntries(codes.filter((c) => store[c]).map((c) => [c, store[c]])),
+      saveProfiles: async (p: Record<string, FundProfile>) => void Object.assign(store, p),
+    };
+    return { d, store, p112 };
+  }
+
+  it('a failed download does not mark the month as checked, so tomorrow tries again', async () => {
+    const { d, store } = await setup();
+    d.fetchPdf.mockRejectedValue(new Error('down'));
+    await updateProfiles(d, catalog, '2026-12-16', { log: () => {} });
+    expect(store.DMA112.checkedAt).toBe('');
+    expect(store.DMA112.rr).toBe('RR3'); // 帳戶頁的資料照存
+    expect(profilesDue(['DMA112'], store, '2026-12-17')).toEqual(['DMA112']);
+    d.fetchPdf.mockImplementation(async (url: string) => new TextEncoder().encode(`%PDF-${url}`));
+    await updateProfiles(d, catalog, '2026-12-17', { log: () => {} });
+    expect(store.DMA112.checkedAt).toBe('2026-12-17');
+    expect(store.DMA112.distRule).toBe('每月第一個資產評價日');
+  });
+
+  it('a PDF that does not list the code keeps the old PDF content and date', async () => {
+    const { d, store, p112 } = await setup();
+    await updateProfiles(d, catalog, '2026-12-16', { log: () => {} });
+    const before = store.DMA112;
+    d.fetchPdf.mockImplementation(async (url: string) => new TextEncoder().encode(`%PDF-v2-${url}`));
+    d.parsePdf.mockResolvedValue({ ...p112, codes: ['DMA999'], fields: { DMA999: {} }, refs: {} });
+    const r = await updateProfiles(d, catalog, '2027-01-04', { log: () => {} });
+    expect(store.DMA112.fields).toEqual(before.fields);
+    expect(store.DMA112.pdfHash).toBe(before.pdfHash);
+    expect(store.DMA112.checkedAt).toBe('2026-12-16');
+    expect(r.failed).toContain('DMA112');
+  });
+
+  it('a manual rule saved before any scan still gets its PDF fields', async () => {
+    const { d, store } = await setup();
+    // 「基準日」指令只寫規則，不寫 checkedAt
+    store.DMA112 = fromStored({ distRule: '每月 16 日', distRuleKind: { kind: 'daysOfMonthRollForward', days: [16] }, manual: true })!;
+    expect(profilesDue(['DMA112'], store, '2026-12-16')).toEqual(['DMA112']);
+    await updateProfiles(d, catalog, '2026-12-16', { log: () => {} });
+    expect(store.DMA112.fields['計價幣別']).toBe('美元');
+    expect(store.DMA112.distRule).toBe('每月 16 日');
+    expect(store.DMA112.manual).toBe(true);
+  });
+});
+
 describe('text query and admin command', () => {
   const navs = Object.fromEntries([...catalog.funds.keys()].map((c) => [c, { date: '2026/12/10', nav: '9.31' }]));
   const data: BotData = {
@@ -245,7 +322,7 @@ describe('text query and admin command', () => {
     expect(cmd).toEqual({ code: 'DMA118', rule: '每月 16 日' });
     const setManualRule = vi.fn(async () => {});
     const out = await handleBaseDateCommand(cmd, data, { setManualRule }, '2026-12-16');
-    expect(setManualRule).toHaveBeenCalledWith(['DMA118', 'DMA119'], '每月 16 日', { kind: 'daysOfMonthRollForward', days: [16] }, '2026-12-16');
+    expect(setManualRule).toHaveBeenCalledWith(['DMA118', 'DMA119'], '每月 16 日', { kind: 'daysOfMonthRollForward', days: [16] });
     expect(out).toContain('下一次 2026/12/16');
     expect(await handleBaseDateCommand({ code: 'DMA118', rule: '看心情' }, data, { setManualRule }, '2026-12-16')).toMatch(/認不出/);
   });

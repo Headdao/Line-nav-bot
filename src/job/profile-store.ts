@@ -35,10 +35,11 @@ export function firestoreProfiles(db: Firestore) {
       await snapshotRef.set({ profileIndex: index }, { mergeFields: ['profileIndex'] });
     },
     /** 「基準日 DMA118 每月第一個資產評價日」：手動補規則，之後重掃 PDF 不覆寫（SPEC §3.10） */
-    async setManualRule(codes: string[], rule: string, kind: DistRuleKind, checkedAt: string) {
+    async setManualRule(codes: string[], rule: string, kind: DistRuleKind) {
       const batch = db.batch();
       for (const c of codes) {
-        batch.set(db.doc(`profiles/${c}`), { distRule: rule, distRuleKind: kind, manual: true, checkedAt }, { mergeFields: ['distRule', 'distRuleKind', 'manual', 'checkedAt'] });
+        // 不寫 checkedAt：還沒掃過 PDF 的代號，明天的排程照樣會去抓欄位與註
+        batch.set(db.doc(`profiles/${c}`), { distRule: rule, distRuleKind: kind, manual: true }, { mergeFields: ['distRule', 'distRuleKind', 'manual'] });
       }
       await batch.commit();
       const update = Object.fromEntries(codes.flatMap((c) => [[`profileIndex.${c}.rule`, rule], [`profileIndex.${c}.kind`, kind]]));

@@ -42,14 +42,16 @@ export function classifyRule(text: string | undefined): DistRuleKind {
   let months: number[] | undefined;
   const q = /每(?:季|年)[（(]?每年([\d、,及和與]+)月/.exec(r);
   if (q) months = q[1].split(/[^\d]+/).filter(Boolean).map(Number);
+  if (months && (!months.length || months.some((m) => m < 1 || m > 12))) return { kind: 'unknown' };
   const scope = q ? r.slice(q.index + q[0].length).replace(/^[）)]/, '') : r;
   const withMonths = <T extends object>(k: T) => (months ? { ...k, months } : k);
   if (!months && !/^每月/.test(r)) return { kind: 'unknown' };
   if (/最後一個(?:資產)?(?:評價|營業|交易)日/.test(scope)) return withMonths({ kind: 'lastTradingDayOfMonth' as const });
   const nth = /第(\d+)個(?:資產)?(?:評價|營業|交易)日/.exec(scope);
-  if (nth) return withMonths({ kind: 'nthTradingDayOfMonth' as const, n: Number(nth[1]) });
+  // 一個月最多約 23 個評價日；「第 0 個」「第 99 個」這種寫錯的永遠算不出日期，當成認不出來
+  if (nth) return Number(nth[1]) >= 1 && Number(nth[1]) <= 23 ? withMonths({ kind: 'nthTradingDayOfMonth' as const, n: Number(nth[1]) }) : { kind: 'unknown' };
   const cal = /第(\d+)個日曆日/.exec(scope);
-  if (cal) return withMonths({ kind: 'daysOfMonthRollForward' as const, days: [Number(cal[1])] });
+  if (cal) return Number(cal[1]) >= 1 && Number(cal[1]) <= 31 ? withMonths({ kind: 'daysOfMonthRollForward' as const, days: [Number(cal[1])] }) : { kind: 'unknown' };
   // 「每月16日」「每月第16日」「每月1日、16日」「每月第1日與第16日」
   const days = /^(?:每月)?((?:第?\d+日[、與和及,，]?)+)/.exec(scope.replace(/^每月/, ''));
   if (days) {
@@ -65,7 +67,8 @@ export function classifyRule(text: string | undefined): DistRuleKind {
  */
 export function ruleSentence(note: string): string | undefined {
   const flat = note.replace(/\n/g, '');
-  const m = /基準日(?:為|：|:)\s*每[^；;。(（]*/.exec(flat);
+  // 只在句號、分號或「（首次…」截斷；「每季（每年 1、4、7 及 10 月）」這種括號要留著
+  const m = /基準日(?:為|：|:)\s*每.*?(?=[。；;]|\s*[（(]\s*首次|$)/.exec(flat);
   return m?.[0].replace(/[，,\s]+$/, '').trim();
 }
 
@@ -120,7 +123,10 @@ export interface NextBaseDate {
 export function nextBaseDate(rule: DistRuleKind | undefined, today: string): NextBaseDate | undefined {
   if (!rule || rule.kind === 'none' || rule.kind === 'unknown') return undefined;
   let [y, m] = today.split('-').map(Number);
-  for (let i = 0; i < 15; i++) {
+  // 從上個月開始算：上個月月底的基準日遇假日可能順延到這個月（例如 12/31 放假順延到 1/3），已過去的日期下面會濾掉
+  m--;
+  if (m < 1) (m = 12), y--;
+  for (let i = 0; i < 16; i++) {
     const hit = candidates(rule, y, m)
       .map(([yy, mm, dd]) => iso(yy, mm, dd))
       .filter((d) => d >= today)

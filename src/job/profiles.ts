@@ -32,7 +32,8 @@ export interface ProfileDeps {
 /** 這個月還沒檢查過、或上次沒抓到的代號 */
 export function profilesDue(codes: string[], prev: Record<string, FundProfile>, date: string): string[] {
   const month = date.slice(0, 7);
-  return codes.filter((c) => !prev[c] || prev[c].checkedAt.slice(0, 7) !== month);
+  // checkedAt 空字串：還沒成功讀過 PDF（例如只有手動規則、或上次下載失敗）
+  return codes.filter((c) => !prev[c]?.checkedAt || prev[c].checkedAt.slice(0, 7) !== month);
 }
 
 /** DMA001～117 的投資帳戶介紹短網址；帳戶頁讀不到連結時才用（DMA118 以後這個網址是 404） */
@@ -63,6 +64,8 @@ export async function updateProfiles(
   const failed: string[] = [];
   const notices: string[] = [];
   const started = Date.now();
+  /** 這次 PDF 有讀到（或沒變）的代號數 */
+  let ok = 0;
 
   const one = async (head: string) => {
     const group = siblings(catalog, head);
@@ -87,25 +90,32 @@ export async function updateProfiles(
       if (same && before) {
         // PDF 沒變：只更新帳戶頁的資料與檢查日期
         p = { ...before, checkedAt: date, ...(basicFields ? { basic: basicFields.fields, ...(basicFields.rr ? { rr: basicFields.rr } : {}) } : {}) };
+        ok++;
+      } else if (pdf?.fields[code]) {
+        p = buildProfile(code, pdf, basicFields, { sourceUrl: url, pdfHash: hash, checkedAt: date });
+        ok++;
       } else {
-        p = buildProfile(code, pdf, basicFields, { sourceUrl: bytes ? url : before?.sourceUrl, pdfHash: pdf ? hash : before?.pdfHash, checkedAt: date });
-        if (p && !pdf && before) {
-          // PDF 讀不到或解析失敗：保留上次的 PDF 內容，只換帳戶頁資料
-          p = { ...before, ...p, fields: before.fields, notes: before.notes, distRule: before.distRule, distRuleKind: before.distRuleKind, pdfHash: before.pdfHash };
-        }
+        // PDF 下載失敗、解析失敗，或 PDF 裡沒有這個代號：保留上次的 PDF 內容，只換帳戶頁資料。
+        // checkedAt 不推進（新標的是空字串），明天的排程會再試，不必等下個月。
+        const fresh = buildProfile(code, undefined, basicFields, { checkedAt: before?.checkedAt ?? '' });
+        p = before ? { ...before, ...(fresh?.basic ? { basic: fresh.basic } : {}), ...(fresh?.rr ? { rr: fresh.rr } : {}) } : fresh;
+        if (bytes && pdf && !pdf.fields[code]) log(`${code} 不在投資帳戶介紹 PDF 裡（${url}）`);
+        failed.push(code);
+        if (!p) continue;
       }
       if (!p) {
         failed.push(code);
         continue;
       }
+      const parsedNow = !!pdf?.fields[code];
       if (before?.manual) {
         p.distRule = before.distRule;
         p.distRuleKind = before.distRuleKind;
         p.manual = true;
       }
-      if (pdf && before && !before.manual && ruleChanged(before, p)) {
+      if (parsedNow && before && !before.manual && ruleChanged(before, p)) {
         notices.push(`⚠️ ${code} 撥回基準日規則變了：「${before.distRule ?? '—'}」→「${p.distRule ?? '—'}」，請到官網確認。`);
-      } else if (pdf && p.distRuleKind?.kind === 'unknown' && (!before || before.distRule !== p.distRule)) {
+      } else if (parsedNow && p.distRuleKind?.kind === 'unknown' && (!before || before.distRule !== p.distRule)) {
         notices.push(`⚠️ ${code} 撥回基準日規則認不出來：「${p.distRule ?? '—'}」。可以傳「基準日 ${code} 每月第一個資產評價日」手動補。`);
       }
       next[code] = p;
@@ -132,7 +142,7 @@ export async function updateProfiles(
   // 已下架的代號不放進 index
   const index = indexOf(Object.fromEntries(codes.filter((c) => merged[c]).map((c) => [c, merged[c]])));
   if (Object.keys(next).length) await deps.saveProfiles(next, index);
-  log(`帳戶基本資料更新 ${Object.keys(next).length}/${due.length} 檔，失敗 ${failed.length} 檔，耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
-  if (!Object.keys(next).length && failed.length) notices.push(`⚠️ 帳戶基本資料（投資帳戶介紹 PDF）這次都沒抓到（${failed.length} 檔），明天再試。`);
-  return { updated: Object.keys(next).length, failed, notices };
+  log(`帳戶基本資料：PDF 讀到 ${ok}/${due.length} 檔，失敗 ${failed.length} 檔（明天再試），耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
+  if (!ok && failed.length) notices.push(`⚠️ 帳戶基本資料（投資帳戶介紹 PDF）這次都沒抓到（${failed.length} 檔），明天再試。`);
+  return { updated: ok, failed: [...new Set(failed)], notices };
 }
