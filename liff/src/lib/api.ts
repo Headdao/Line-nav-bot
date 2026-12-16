@@ -1,8 +1,9 @@
-import type { AppConfig, FundDetail, Me, Subs } from './types';
+import type { AppConfig, FundDetail, FundList, Me, Subs } from './types';
 
 /** LIFF 頁面用到的後端呼叫；測試和本機開發可以換成假的。 */
 export interface ApiClient {
   config(): Promise<AppConfig>;
+  funds(): Promise<FundList>;
   fund(code: string): Promise<FundDetail>;
   me(): Promise<Me>;
   putSubs(subs: Subs): Promise<Me>;
@@ -39,6 +40,7 @@ export function httpApi(getIdToken: () => string | null): ApiClient {
   }
   return {
     config: () => call('GET', '/api/config'),
+    funds: () => call('GET', '/api/funds'),
     fund: (code) => call('GET', `/api/funds/${encodeURIComponent(code)}`),
     me: () => call('GET', '/api/me', undefined, true),
     putSubs: (subs) => call('PUT', '/api/me/subs', subs, true),

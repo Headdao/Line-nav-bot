@@ -84,3 +84,32 @@ export interface FundDetail {
   perf: FundPerf | null;
   perfs: Record<string, FundPerf | null>;
 }
+
+/** GET /api/funds 的一檔 */
+export interface FundSummary {
+  code: string;
+  group: string[];
+  name: string;
+  rawName: string;
+  manager?: string;
+  currency?: string;
+  variant: string;
+  closed: boolean;
+  series: string[];
+  primarySeries: string;
+  nav: string | null;
+  date: string | null;
+}
+
+export interface ProductInfo {
+  name: string;
+  /** 完整列出的商品才能整個訂閱（跟文字指令「訂閱 好利成彰」一致） */
+  complete: boolean;
+  codes: string[];
+}
+
+/** GET /api/funds */
+export interface FundList {
+  funds: FundSummary[];
+  series: ProductInfo[];
+}

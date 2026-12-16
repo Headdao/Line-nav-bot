@@ -1,6 +1,6 @@
 import type { ApiClient } from './api';
 import { ApiError } from './api';
-import type { AppConfig, FundDetail, FundPerf, Me, MyGroup, Subs } from './types';
+import type { AppConfig, FundDetail, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
 
 /** 本機開發（VITE_MOCK=1）和測試用的假資料，不需要 LINE 登入。 */
 const DISCLAIMER =
@@ -42,6 +42,7 @@ export function mockApi(initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 
   const me = (): Me => ({ ...subs, groups: mockGroups(subs) });
   return {
     config: async () => MOCK_CONFIG,
+    funds: async () => MOCK_FUNDS,
     fund: async (code) => {
       const f = mockFund(code);
       return { ...f, perf: f.perfs[f.code] };
@@ -130,3 +131,37 @@ export function mockFund(code: string): FundDetail {
   }
   throw new ApiError(404, '找不到這檔標的');
 }
+
+const summary = (codes: string[], name: string, manager: string, series: string[], nav: string, closed = false): FundSummary[] =>
+  codes.map((code, i) => ({
+    code,
+    group: codes,
+    name,
+    rawName: `${manager}${name.split('-')[1] ?? name}投資帳戶`,
+    manager,
+    currency: '美元',
+    variant: ['月撥現', '轉投入'][i] ?? '',
+    closed,
+    series,
+    primarySeries: series[0],
+    nav,
+    date: '2026/12/12',
+  }));
+
+/** 搜尋頁假資料：豐收富利、好利成彰是完整列出的商品（可整個訂閱），價值大師、鑫動100 不是。 */
+export const MOCK_FUNDS: FundList = {
+  funds: [
+    ...summary(['DMA070', 'DMA071'], '安聯-豐收富利2 主題趨勢', '安聯投信', ['豐收富利'], '9.12', true),
+    ...summary(['DMA112', 'DMA113'], '貝萊德-趨勢得利', '貝萊德投信', ['鑫動100', '好利成彰'], '10.12'),
+    ...summary(['DMA114', 'DMA115'], '摩根-豐收富利PLUS', '摩根投信', ['豐收富利'], '9.48'),
+    ...summary(['DMA116', 'DMA117'], '安聯-豐收富利2 主題趨勢 PLUS', '安聯投信', ['豐收富利'], '9.38'),
+    ...summary(['DMA118', 'DMA119'], '中信-豐收富利3 AB雙核心', '中國信託投信', ['豐收富利'], '9.31'),
+    ...summary(['DMA128', 'DMA129'], '中信-Shiller全球多元', '中國信託投信', ['價值大師'], '9.94'),
+  ],
+  series: [
+    { name: '豐收富利', complete: true, codes: ['DMA070', 'DMA071', 'DMA114', 'DMA115', 'DMA116', 'DMA117', 'DMA118', 'DMA119'] },
+    { name: '價值大師', complete: false, codes: ['DMA128', 'DMA129'] },
+    { name: '鑫動100', complete: false, codes: ['DMA112', 'DMA113'] },
+    { name: '好利成彰', complete: true, codes: ['DMA112', 'DMA113'] },
+  ],
+};

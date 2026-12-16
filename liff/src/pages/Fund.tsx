@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { SubHead } from '../components/SubHead';
 import { ApiError } from '../lib/api';
@@ -27,6 +27,7 @@ import {
 } from '../lib/fund';
 import type { FundDetail, FundPerf, Me, Subs } from '../lib/types';
 import { NotFound } from './Placeholder';
+import type { BackState } from './Search';
 
 interface Props {
   fund: FundDetail;
@@ -126,12 +127,16 @@ const Check = () => (
   </svg>
 );
 
+/** 從哪一頁進來（搜尋訂閱等）；子頁之間來回時一路帶著，返回鍵才回得去。 */
+const useBack = () => (useLocation().state as BackState | null) ?? null;
+
 function CardHead({ title, to, label = '顯示全部' }: { title: string; to?: string; label?: string }) {
+  const back = useBack();
   return (
     <div className="card-head">
       <h2>{title}</h2>
       {to && (
-        <Link to={to} className="more">
+        <Link to={to} state={back} className="more">
           {label}
           <Icon name="chevron" size={14} width={2.5} />
         </Link>
@@ -150,13 +155,14 @@ function FundMain({ fund, me, busy, save }: Props) {
   const product = currentProduct(me, fund);
   const multi = fund.products.length > 1;
   const base = `/fund/${fund.code}`;
+  const back = useBack();
 
   return (
     <div className="page">
       <header className="hero fund-hero">
-        <Link to="/" className="back back-dark">
+        <Link to={back?.from ?? '/'} className="back back-dark">
           <Icon name="back" size={20} width={2.5} />
-          我的標的
+          {back?.label ?? '我的標的'}
         </Link>
         <p className="hero-kicker">{kicker(fund)}</p>
         <h1 className="fund-name">{fund.name}</h1>
@@ -277,7 +283,7 @@ function FundMain({ fund, me, busy, save }: Props) {
           <CardHead title="所屬商品與提醒" to={state === 'single' && multi ? `${base}/settings` : undefined} label="設定" />
           <div className="settings-list">
             {state === 'single' && multi ? (
-              <Link to={`${base}/settings`} className="set-row">
+              <Link to={`${base}/settings`} state={back} className="set-row">
                 所屬商品
                 <span className="set-val">{product}</span>
                 <Icon name="chevron" size={14} color="#AEAEB2" width={2.5} />
@@ -349,12 +355,13 @@ function Switcher({ fund, value, onChange, inline }: { fund: FundDetail; value: 
 }
 
 function FundPerfPage({ fund }: Props) {
+  const back = useBack();
   const [code, setCode] = useVariant(fund);
   const perf: FundPerf | null = fund.perfs[code] ?? null;
   const same = samePerfVariants(fund);
   return (
     <div className="page">
-      <SubHead title="績效" back={`/fund/${fund.code}`} backLabel={fund.name} />
+      <SubHead title="績效" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
       {setCode && <Switcher fund={fund} value={code} onChange={setCode} />}
       <section className="card-sec">
         <div className="card-head">
@@ -393,11 +400,12 @@ function FundPerfPage({ fund }: Props) {
 }
 
 function FundNavPage({ fund }: Props) {
+  const back = useBack();
   const rows = navRows(fund.history);
   const digits = navDigits(fund.nav);
   return (
     <div className="page">
-      <SubHead title="淨值紀錄" back={`/fund/${fund.code}`} backLabel={fund.name} />
+      <SubHead title="淨值紀錄" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
       <section className="card-sec">
         <div className="card-head">
           <h2>每日淨值</h2>
@@ -434,11 +442,12 @@ function FundNavPage({ fund }: Props) {
 }
 
 function FundSettingsPage({ fund, me, busy, save }: Props) {
+  const back = useBack();
   const state = subState(me, fund);
   const product = currentProduct(me, fund);
   return (
     <div className="page">
-      <SubHead title="所屬商品與提醒" back={`/fund/${fund.code}`} backLabel={fund.name} />
+      <SubHead title="所屬商品與提醒" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
       <section className="card-sec">
         <div className="card-head-col">
           <h2>所屬商品</h2>
