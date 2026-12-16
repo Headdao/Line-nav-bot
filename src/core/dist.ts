@@ -34,7 +34,7 @@ export function latestDist(page: DistPage, history?: NavHistory): DistInfo | und
     info.navBasis = page.navBasis ?? 'baseDate';
   } else if (history) {
     const i = history.dates.indexOf(r.baseDate);
-    if (i >= 0) {
+    if (i >= 0 && history.navs[i] > 0) {
       info.baseNav = history.navs[i];
       info.navBasis = 'history';
     }

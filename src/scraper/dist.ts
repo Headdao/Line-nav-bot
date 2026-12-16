@@ -40,7 +40,17 @@ const num = (s: string) => {
 };
 const clean = (s: string) => s.replace(/\s+/g, '');
 
-export function parseDistPage(html: string): DistPage {
+/** 2026/6/9 → 2026/06/09；不是日期回傳 undefined */
+export function normDate(s: string | undefined): string | undefined {
+  const m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(s ?? '');
+  return m ? `${m[1]}/${m[2].padStart(2, '0')}/${m[3].padStart(2, '0')}` : undefined;
+}
+
+/**
+ * 頁面不對（維護頁、殘缺 HTML：沒有撥回方式／頻率的基本表，也沒有撥回紀錄表）回傳 undefined，
+ * 呼叫端沿用舊值；正常的累積型頁面有基本表（方式、頻率是「無」），回傳 records: []。
+ */
+export function parseDistPage(html: string): DistPage | undefined {
   const $ = cheerio.load(html);
   const out: DistPage = { records: [] };
 
@@ -55,7 +65,8 @@ export function parseDistPage(html: string): DistPage {
   const table = $('table')
     .filter((_, t) => clean($(t).find('tr').first().text()).startsWith('資產撥回基準日'))
     .first();
-  if (!table.length) return out;
+  const hasBasics = out.method !== undefined || out.frequency !== undefined;
+  if (!table.length) return hasBasics ? out : undefined;
   const rows = table
     .find('tr')
     .map((_, tr) => [$(tr).find('th,td').map((_, c) => clean($(c).text())).get()])
@@ -66,14 +77,15 @@ export function parseDistPage(html: string): DistPage {
   const iAmount = col(/^每單位資產撥回金額/);
   const iNav = col(/^資產撥回(基準)?日淨值$/);
   const iRate = col(/^年化資產撥回率$/);
-  if (iDate < 0 || iAmount < 0) return out;
+  if (iDate < 0 || iAmount < 0) return hasBasics ? out : undefined;
   out.currency = /[（(](.+?)[)）]/.exec(head[iAmount])?.[1];
   if (iNav >= 0) out.navBasis = head[iNav].includes('基準日') ? 'baseDate' : 'payDate';
 
   for (const r of body) {
-    const date = r[iDate];
+    const date = normDate(r[iDate]);
     const amount = num(r[iAmount] ?? '');
-    if (!/^\d{4}\/\d{2}\/\d{2}$/.test(date ?? '') || amount === undefined) continue;
+    // 0 保留（有門檻的帳戶某月不撥回可能寫 0）；負數不合理，略過
+    if (!date || amount === undefined || amount < 0) continue;
     const rec: DistRecord = { baseDate: date, amount };
     const nav = iNav >= 0 ? num(r[iNav] ?? '') : undefined;
     if (nav !== undefined && nav > 0) rec.nav = nav;

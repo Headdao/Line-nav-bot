@@ -22,8 +22,8 @@ export function periodName(header: string): string {
 }
 
 const num = (s: string) => {
-  const t = s.replace(/[,\s]/g, '');
-  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : undefined;
+  const t = s.replace(/[,\s%]/g, '');
+  return /^[+-]?\d+(\.\d+)?$/.test(t) ? Number(t) : undefined;
 };
 
 export function parsePerfPage(html: string): PerfTable | undefined {
@@ -44,7 +44,7 @@ export function parsePerfPage(html: string): PerfTable | undefined {
     const out: Record<string, number> = {};
     periods.forEach((p, i) => {
       const v = num(r[i + 1] ?? '');
-      if (v !== undefined) out[p] = v;
+      if (p && v !== undefined) out[p] = v;
     });
     return out;
   };

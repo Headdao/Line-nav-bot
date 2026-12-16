@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { distRate, latestDist } from '../src/core/dist.js';
-import { parseDistPage } from '../src/scraper/dist.js';
+import { normDate, parseDistPage } from '../src/scraper/dist.js';
 import { parsePerfPage, periodName } from '../src/scraper/perf.js';
 
 // PR 1 實測存下的官網頁面（比爾 2026/12/16 在 Mac 上抓，已轉成 UTF-8）
@@ -41,12 +41,14 @@ describe('performance page (mcp03)', () => {
     expect(periodName('今年以來(%)')).toBe('今年以來');
     expect(periodName('成立以來(%)')).toBe('成立以來');
     expect(parsePerfPage('<html><table><tr><td>x</td></tr></table></html>')).toBeUndefined();
+    const t = parsePerfPage('<table><tr><th>帳戶績效</th><th>近一年(%)</th><th></th></tr><tr><td>資產撥回前</td><td>+4.61%</td><td>1</td></tr><tr><td>資產撥回後</td><td>-1.35</td><td>2</td></tr></table>')!;
+    expect(t).toEqual({ withDist: { 一年: 4.61 }, withoutDist: { 一年: -1.35 } });
   });
 });
 
 describe('distribution page (mcp04)', () => {
   it('reads the latest record with base-date NAV and currency', () => {
-    const d = parseDistPage(page('DMA112', 'mcp04'));
+    const d = parseDistPage(page('DMA112', 'mcp04'))!;
     expect(d).toMatchObject({ frequency: '月', currency: '美元', navBasis: 'baseDate' });
     expect(d.method).toContain('現金收益');
     expect(d.records[0]).toEqual({ baseDate: '2026/11/02', amount: 0.1024, nav: 11.17, annualRate: 11 });
@@ -54,25 +56,47 @@ describe('distribution page (mcp04)', () => {
   });
 
   it('older accounts give 撥回日淨值; 轉投入 has extra columns', () => {
-    const d3 = parseDistPage(page('DMA003', 'mcp04'));
+    const d3 = parseDistPage(page('DMA003', 'mcp04'))!;
     expect(d3).toMatchObject({ frequency: '雙週', navBasis: 'payDate' });
     expect(d3.records[0]).toEqual({ baseDate: '2026/11/16', amount: 0.025, nav: 6.75, annualRate: 8.89 });
-    const d4 = parseDistPage(page('DMA004', 'mcp04'));
+    const d4 = parseDistPage(page('DMA004', 'mcp04'))!;
     expect(d4.method).toContain('再投入');
     expect(d4.records[0]).toMatchObject({ baseDate: '2026/12/01', amount: 0.025, nav: 6.77 });
   });
 
   it('TWD account and accumulation class with no records', () => {
     expect(parseDistPage(page('DMA083', 'mcp04'))).toMatchObject({ currency: '新台幣', navBasis: 'baseDate' });
-    const acc = parseDistPage(page('DMA084', 'mcp04'));
+    const acc = parseDistPage(page('DMA084', 'mcp04'))!;
     expect(acc).toMatchObject({ method: '無', frequency: '無', records: [] });
     expect(latestDist(acc)).toBeUndefined();
   });
 });
 
+describe('distribution page: robustness', () => {
+  it('returns undefined for a maintenance or broken page, so callers keep the old value', () => {
+    expect(parseDistPage('<html><body>系統維護中</body></html>')).toBeUndefined();
+    expect(parseDistPage('<html><table><tr><td>x</td><td>y</td></tr></table></html>')).toBeUndefined();
+  });
+
+  it('pads unpadded dates, keeps zero amounts and drops negative ones', () => {
+    expect(normDate('2026/6/9')).toBe('2026/06/09');
+    expect(normDate('2026/12/09')).toBe('2026/12/09');
+    expect(normDate('x')).toBeUndefined();
+    const html = `<table><tr><td>資產撥回頻率</td><td>月</td></tr></table>
+      <table><tr><th>資產撥回基準日</th><th>資產撥回基準日淨值</th><th>每單位資產撥回金額(美元)</th></tr>
+      <tr><td>2026/12/1</td><td>10.00</td><td>0</td></tr>
+      <tr><td>2026/11/2</td><td>10.00</td><td>-0.05</td></tr>
+      <tr><td>2026/10/1</td><td>10.00</td><td>0.05</td></tr></table>`;
+    expect(parseDistPage(html)!.records.map((r) => [r.baseDate, r.amount])).toEqual([
+      ['2026/12/01', 0],
+      ['2026/10/01', 0.05],
+    ]);
+  });
+});
+
 describe('distribution rate', () => {
   it('= amount ÷ base-date NAV, in percent, and matches the site annual rate', () => {
-    const d = latestDist(parseDistPage(page('DMA112', 'mcp04')))!;
+    const d = latestDist(parseDistPage(page('DMA112', 'mcp04'))!)!;
     expect(d).toMatchObject({ amount: 0.1024, baseDate: '2026/11/02', baseNav: 11.17, navBasis: 'baseDate', currency: '美元', frequency: '月' });
     expect(d.rate).toBe(0.9167);
     // 官網年化 = 當次 × 12
@@ -83,6 +107,7 @@ describe('distribution rate', () => {
   it('falls back to our NAV history, then leaves the rate empty instead of guessing', () => {
     const page = { records: [{ baseDate: '2026/11/16', amount: 0.05 }] };
     expect(latestDist(page, { dates: ['2026/11/16'], navs: [10] })).toMatchObject({ baseNav: 10, navBasis: 'history', rate: 0.5 });
+    expect(latestDist(page, { dates: ['2026/11/16'], navs: [0] })!.rate).toBeUndefined();
     const none = latestDist(page, { dates: ['2026/11/17'], navs: [10] })!;
     expect(none.baseNav).toBeUndefined();
     expect(none.rate).toBeUndefined();
