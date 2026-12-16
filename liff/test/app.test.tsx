@@ -149,7 +149,11 @@ describe('單檔頁', () => {
   it('shows NAV, distribution, perf summary, recent NAVs, settings and the official link', async () => {
     renderAt('/fund/DMA112');
     expect(await screen.findByRole('heading', { name: '貝萊德-趨勢得利' })).toBeTruthy();
-    expect(screen.getByText('DMA112 月撥現｜DMA113 轉投入｜美元')).toBeTruthy();
+    expect(screen.getByText('DMA112 月撥現｜DMA113 轉投入｜美元｜RR3')).toBeTruthy();
+    expect(screen.getByText('2027/01/04')).toBeTruthy(); // 下一次基準日
+    expect(screen.getByText('規則：每月第一個資產評價日')).toBeTruthy();
+    expect(screen.getByText('貝萊德證券投資信託股份有限公司')).toBeTruthy(); // 帳戶基本資料摘要
+    expect(screen.getAllByRole('link', { name: /顯示全部/ }).some((a) => a.getAttribute('href') === '/fund/DMA112/profile')).toBe(true);
     expect(screen.getByText('10.12', { selector: '.fund-nav-num' })).toBeTruthy();
     expect(screen.getByText('+0.03', { selector: '.fund-change' })).toBeTruthy();
     expect(screen.getByText('0.415%')).toBeTruthy();
@@ -162,6 +166,18 @@ describe('單檔頁', () => {
     expect(screen.getByRole('link', { name: '官網淨值頁' }).getAttribute('href')).toBe('https://n.headdao.tw/DMA112');
     expect(await screen.findByText(/過去績效不代表未來/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
+  });
+
+  it('profile page lists every field, puts a note under the first field that cites it and its table as-is', async () => {
+    renderAt('/fund/DMA112/profile');
+    expect(await screen.findByRole('heading', { level: 1, name: '帳戶基本資料' })).toBeTruthy();
+    const labels = [...document.querySelectorAll('.profile-field > .label-sm:first-child')].map((x) => x.textContent);
+    expect(labels.slice(0, 4)).toEqual(['受委託投資管理公司', '成立日期', '經理人', '投資類型']);
+    expect(screen.getAllByText(/^註 3：基準日為每月第一個資產評價日/).length).toBe(1);
+    expect(screen.getByText('見註 3')).toBeTruthy();
+    const cells = [...document.querySelectorAll('.note-table tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(cells).toEqual([['適用時點', '2023 年 10 月 2 日起'], ['每單位資產提減 ( 撥回 ) 年率', 'NAV < 8：不撥回', '8 ≦ NAV < 10.5：5.0%']]);
+    expect(screen.getByRole('link', { name: 'PDF' }).getAttribute('href')).toMatch(/112-113\.pdf$/);
   });
 
   it('says data is pending, and a whole-product fund cannot be removed here', async () => {

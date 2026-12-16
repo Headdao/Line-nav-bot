@@ -20,6 +20,11 @@ export const TW_HOLIDAYS = new Set<string>([
   '2027-12-31', // 2028 元旦補假
 ]);
 
+/** 假日表涵蓋的年份；推算碰到不在這裡的年份時，日期可能不準（SPEC §3.10）。 */
+export function holidayYears(): Set<number> {
+  return new Set([...TW_HOLIDAYS].map((d) => Number(d.slice(0, 4))));
+}
+
 /** 台北時間的日期與時分。 */
 export function taipeiNow(now = new Date()): { date: string; minutes: number; weekday: number } {
   const t = new Date(now.getTime() + 8 * 3600_000);

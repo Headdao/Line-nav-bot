@@ -19,6 +19,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "cheerio": "^1.2.0",
     "iconv-lite": "^0.7.3",
+    "pdfjs-dist": "^5.7.284",
     "satori": "^0.66.0"
   },
   "devDependencies": {

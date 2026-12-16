@@ -14,7 +14,8 @@ import { displayName, navLink, normalizeSubs, productNames, type BotData, type U
 import type { VerifiedUser } from './auth.js';
 import { cardAvailability, cardKey, cardView, type CardView } from '../cardgen/view.js';
 import { hitSentence, MAX_ALERTS, parseThreshold, setAlerts, type Alert, type AlertHit } from '../core/alerts.js';
-import { nameWithCodes } from '../webhook/commands.js';
+import { baseDateOf, nameWithCodes } from '../webhook/commands.js';
+import type { FundProfile } from '../core/profile.js';
 
 export interface ApiRequest {
   method: string;
@@ -49,6 +50,21 @@ export interface ApiDeps {
   alerts: AlertStore;
   /** 分享圖卡（計畫 PR 9）：存放在公開讀取的 Cloud Storage；沒設定 bucket 時為 undefined */
   cards?: CardStore;
+  /** profiles/{code}（計畫 PR 10）：帳戶基本資料、引用的註；未提供時單檔頁不顯示 */
+  getProfile?(code: string): Promise<FundProfile | undefined>;
+}
+
+/** 單檔頁用的基本資料：不送 PDF 雜湊這類內部欄位 */
+function profileView(p: FundProfile | undefined) {
+  if (!p) return null;
+  return {
+    fields: p.fields,
+    notes: p.notes ?? {},
+    basic: p.basic ?? {},
+    distRule: p.distRule ?? null,
+    sourceUrl: p.sourceUrl ?? null,
+    checkedAt: p.checkedAt,
+  };
 }
 
 export interface CardStore {
@@ -210,7 +226,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     const code = m[1].toUpperCase();
     const data = await deps.loadData();
     if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的', PUBLIC_CACHE);
-    const h = await deps.getHistory(code);
+    const [h, profile] = await Promise.all([deps.getHistory(code), deps.getProfile?.(code).catch(() => undefined)]);
     const group = siblings(data.catalog, code);
     return json(
       200,
@@ -226,6 +242,11 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
         // 由新到舊，單檔頁淨值紀錄直接用
         history: h ? h.dates.map((d, i) => ({ date: d, nav: h.navs[i] })).reverse() : [],
         perf: data.perf?.[code] ?? null,
+        /** 風險報酬等級（帳戶頁或投資帳戶介紹 PDF），沒有時 null */
+        rr: data.profileIndex?.[code]?.rr ?? profile?.rr ?? null,
+        /** 撥回基準日規則與下一次日期（同組第一個有撥回的代號），累積型或還沒資料時 null */
+        baseDate: baseDateOf(data, code) ?? null,
+        profile: profileView(profile),
       },
       PUBLIC_CACHE,
     );

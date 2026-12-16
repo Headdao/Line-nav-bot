@@ -8,6 +8,8 @@ import type { LineClient } from '../line/client.js';
 import type { AppConfig } from '../core/app-config.js';
 import { buildPerf, needsHistory, type FundPerf, type PerfDistPages, type PerfResult } from '../core/perf.js';
 import type { NavHistory } from '../core/history.js';
+import { holidayYears } from '../core/calendar.js';
+import { updateProfiles, type ProfileDeps } from './profiles.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -18,6 +20,8 @@ export interface RunState {
   lockedAt: number;
   /** 當日績效與撥回已抓過（一天一次，計畫 PR 3b） */
   perfDone?: boolean;
+  /** 當日帳戶基本資料已檢查過（一天一次；實際每月才重掃 PDF，計畫 PR 10） */
+  profilesDone?: boolean;
 }
 
 /** 跟著快照一起保存的狀態。 */
@@ -87,6 +91,10 @@ export interface JobDeps {
   perfNow?: boolean;
   /** 抓績效的併發數 */
   perfConcurrency?: number;
+  /** 帳戶基本資料與投資帳戶介紹 PDF（計畫 PR 10）；未提供時不更新 */
+  profiles?: ProfileDeps;
+  /** 不等速報、這次一定重掃全部投資帳戶介紹 PDF（手動實測，PROFILES=1） */
+  profilesNow?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -185,6 +193,12 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     lastScanDate = date;
     log(`全站掃描：清單外新發現 ${found.length} 張保單`);
   }
+  // 下一次撥回基準日要用假日表推算：45 天後的年份還沒有假日表就提醒比爾補（SPEC §3.10）
+  const ahead = new Date(Date.parse(date) + 45 * 86_400_000).getUTCFullYear();
+  if (!holidayYears().has(ahead)) {
+    const msg = `📅 請補 ${ahead} 年假日表（src/core/calendar.ts），不然下一次撥回基準日可能算錯。`;
+    if (!notices.includes(msg)) notices.push(msg);
+  }
   let noticesSent = false;
 
   run.baseline ??= Object.fromEntries(codes.map((c) => [c, snapshot[c]?.date ?? '']));
@@ -270,6 +284,18 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
         await deps.store.addNotices([`⚠️ ${date} 績效資料未更新（${r.failed.length} 檔都沒抓到），沿用前一次的資料。`]);
     } catch (e) {
       log(`績效抓取失敗：${(e as Error).message}`);
+    }
+  }
+
+  // 帳戶基本資料與撥回基準日規則（計畫 PR 10）：一樣放在速報之後；每天檢查一次，實際上每月才重掃 PDF
+  if (deps.profiles && !run.profilesDone && (run.pushed || run.status === 'done' || deps.profilesNow)) {
+    try {
+      const r = await updateProfiles(deps.profiles, catalog, date, { force: deps.profilesNow, log });
+      run.profilesDone = true;
+      if (!deps.force) await deps.store.saveRun(date, run);
+      if (r.notices.length) await deps.store.addNotices(r.notices);
+    } catch (e) {
+      log(`帳戶基本資料更新失敗：${(e as Error).message}`);
     }
   }
 

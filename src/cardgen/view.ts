@@ -4,11 +4,11 @@
  */
 import { createHash } from 'node:crypto';
 import { siblings } from '../core/report.js';
-import { displayName } from '../webhook/commands.js';
+import { baseDateOf, displayName } from '../webhook/commands.js';
 import type { ApiData } from '../api/api.js';
 
-/** 圖卡版面或內容規則改了就升版，舊圖不會被沿用（PR 10 加上下一次基準日時升到 v2）。 */
-export const CARD_VERSION = 'v1';
+/** 圖卡版面或內容規則改了就升版，舊圖不會被沿用（v2：PR 10 加上下一次基準日）。 */
+export const CARD_VERSION = 'v2';
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1350;
 /** 圖卡只印一行資料來源；長段警語另外當第二則文字訊息送出（比爾 2026/12/16） */
@@ -35,7 +35,7 @@ export interface CardView {
   nav: string;
   navDate: string;
   /** label：哪個代號的撥回，例如「DMA112 月撥現」 */
-  dist?: { label: string; rate: string; baseDate: string };
+  dist?: { label: string; rate: string; baseDate: string; nextBaseDate?: string };
   perf?: { withDist: string; withoutDist: string; asOf: string };
   source: string;
 }
@@ -79,7 +79,8 @@ export function cardView(data: ApiData, code: string, opts: CardOptions): CardVi
       const d = perfOf(data, c)?.dist;
       if (d?.baseDate && (d.baseNav ?? 0) > 0 && typeof d.amount === 'number') {
         const variant = data.catalog.funds.get(c)?.variant ?? '';
-        view.dist = { label: `${c} ${variant}`.trim(), rate: `${((d.amount / d.baseNav!) * 100).toFixed(3)}%`, baseDate: d.baseDate };
+        const next = baseDateOf(data, code)?.next;
+        view.dist = { label: `${c} ${variant}`.trim(), rate: `${((d.amount / d.baseNav!) * 100).toFixed(3)}%`, baseDate: d.baseDate, ...(next ? { nextBaseDate: next } : {}) };
         break;
       }
     }

@@ -221,3 +221,17 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .alert-field input::placeholder { color: #8e8e93; font-weight: 400; }
 .form-error { margin: 0; font-size: 15px; color: var(--down); }
 .form-ok { margin: 0; font-size: 15px; color: var(--up); }
+
+/* 帳戶基本資料（計畫 PR 10） */
+.profile-list { display: flex; flex-direction: column; }
+.profile-row { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.profile-row:first-child { border-top: none; }
+.profile-row span { color: var(--sub); flex-shrink: 0; }
+.profile-row b { font-weight: 600; text-align: right; }
+.profile-field { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
+.profile-field:first-child { border-top: none; padding-top: 0; }
+.profile-note { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.pre { white-space: pre-line; }
+.note-table-wrap { overflow-x: auto; }
+.note-table { font-size: 12px; }
+.note-table td { text-align: left; vertical-align: top; padding: 6px 8px; border: 1px solid var(--line); }

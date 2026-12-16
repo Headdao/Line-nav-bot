@@ -4,6 +4,9 @@ import { buildSubscriptionLines, formatCodes, formatReport, LINE_MAX_MESSAGES, s
 import type { NavPoint } from '../core/types.js';
 import { publicNavUrl } from '../scraper/fetch.js';
 import { hitsMessage, type AlertHit } from '../core/alerts.js';
+import { nextBaseDate } from '../core/dist-rule.js';
+import { taipeiNow } from '../core/calendar.js';
+import type { ProfileIndexEntry } from '../job/profiles.js';
 
 export interface BotData {
   catalog: Catalog;
@@ -18,6 +21,24 @@ export interface BotData {
   perfPeriods?: string[];
   /** 單檔查詢附在撥回率下面的一行（config/app.disclaimers.dist） */
   distNote?: string;
+  /** snapshots/latest.profileIndex：撥回基準日規則與 RR（計畫 PR 10） */
+  profileIndex?: Record<string, ProfileIndexEntry>;
+  /** 台北今天 YYYY-MM-DD（推算下一次基準日用；測試可固定） */
+  today?: string;
+}
+
+/**
+ * 一組代號的撥回基準日：從組頭開始找第一個有規則、不是「無」的代號。
+ * 認得的規則回傳下一次日期；認不出來的只回傳原文。
+ */
+export function baseDateOf(data: BotData, head: string): { code: string; rule: string; next?: string } | undefined {
+  for (const c of siblings(data.catalog, head)) {
+    const e = data.profileIndex?.[c];
+    if (!e?.rule || e.kind?.kind === 'none') continue;
+    const next = nextBaseDate(e.kind, data.today ?? taipeiNow().date);
+    return { code: c, rule: e.rule, ...(next ? { next: next.date } : {}) };
+  }
+  return undefined;
 }
 
 /** 某檔標的的官網淨值頁連結（有短網址網域時用短網址）。 */
@@ -128,12 +149,16 @@ export function perfBlock(data: BotData, head: string): string {
         : `💰 當次撥回每單位 ${d.amount}${cur}（${c}，基準日 ${d.baseDate}，${navLabel}待更新）`;
     break;
   }
-  if (!lines.length && !dist) return '';
+  const base = baseDateOf(data, head);
+  const baseLine = base && (base.next ? `📅 下一次撥回基準日 ${base.next}（${base.rule}）` : `📅 撥回基準日：${base.rule}`);
+  if (!lines.length && !dist && !baseLine) return '';
   // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
   const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
   return [
     ...(perfLines.length ? [`📈 ${displayName(data, head)} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : []),
-    ...(dist ? [dist, data.distNote ?? '撥回來源可能為本金，撥回率與撥回金額非固定。'] : []),
+    ...(dist ? [dist] : []),
+    ...(baseLine ? [baseLine] : []),
+    ...(dist || baseLine ? [data.distNote ?? '撥回來源可能為本金，撥回率與撥回金額非固定。'] : []),
   ].join('\n');
 }
 

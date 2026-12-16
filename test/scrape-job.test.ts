@@ -225,6 +225,37 @@ describe('scrape job', () => {
     expect(fetchPerfDist).toHaveBeenCalledTimes(codes.length);
   });
 
+  it('checks account profiles after the push, once a day, and queues their notices', async () => {
+    const codes = await allCodes();
+    const { store, runs, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line } = fakeLine();
+    const saved: Record<string, unknown> = {};
+    const profiles = {
+      fetchBasic: vi.fn(async () => undefined),
+      fetchPdf: vi.fn(async (): Promise<Uint8Array> => {
+        throw new Error('down');
+      }),
+      parsePdf: vi.fn(async () => undefined),
+      getProfiles: async () => ({}),
+      saveProfiles: async (p: Record<string, unknown>) => void Object.assign(saved, p),
+    };
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    await runScrapeJob({ store, fetchProduct, fetchNavs, profiles, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(profiles.fetchPdf).toHaveBeenCalled();
+    expect(runs['2026-12-14']?.profilesDone).toBe(true);
+    expect(meta().pendingNotices?.at(-1)).toMatch(/帳戶基本資料.*都沒抓到/);
+  });
+
+  it('asks the admin to add next year\'s holiday table 45 days ahead', async () => {
+    const codes = await allCodes();
+    const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line, push } = fakeLine();
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2027/12/01');
+    // 2027/11/30（二）：45 天後是 2028 年，假日表還沒有
+    await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: new Date('2027-11-30T12:30:00+08:00'), log: () => {}, scanEveryDays: 0 });
+    expect(push.mock.calls[0][1].at(-1)).toContain('請補 2028 年假日表');
+  });
+
   it('keeps old values for failed funds, warns the admin next day when all fail, and PERF=1 forces a run', async () => {
     const codes = await allCodes();
     const { store, perf, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));

@@ -112,6 +112,31 @@ export interface FundDetail {
   history: { date: string; nav: number }[];
   perf: FundPerf | null;
   perfs: Record<string, FundPerf | null>;
+  /** 風險報酬等級，例如 RR3（計畫 PR 10）；沒有資料時 null */
+  rr?: string | null;
+  /** 撥回基準日規則與下一次日期（YYYY/MM/DD）；累積型或還沒資料時 null。規則認不出來時沒有 next。 */
+  baseDate?: { code: string; rule: string; next?: string } | null;
+  /** 帳戶基本資料（投資帳戶介紹 PDF + 帳戶頁）；還沒抓過時 null */
+  profile?: FundProfile | null;
+}
+
+/** 投資帳戶介紹 PDF 引用的註（SPEC §2.7） */
+export interface ProfileNote {
+  text: string;
+  tables?: { rows: string[][] }[];
+  /** 引用這個註的欄位名，依 PDF 上的順序 */
+  refBy: string[];
+}
+
+export interface FundProfile {
+  /** 投資帳戶介紹 PDF 的欄位，依 PDF 上的順序；值保留原文（含「（註 3）」） */
+  fields: Record<string, string>;
+  notes: Record<string, ProfileNote>;
+  /** 帳戶頁的欄位（受委託投資管理公司、成立日期、經理人等） */
+  basic: Record<string, string>;
+  distRule: string | null;
+  sourceUrl: string | null;
+  checkedAt: string;
 }
 
 /** GET /api/funds 的一檔 */

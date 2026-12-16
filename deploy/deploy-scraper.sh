@@ -22,9 +22,9 @@ for ROLE in roles/run.builder roles/datastore.user roles/logging.logWriter roles
     --condition=None >/dev/null
 done
 
-# 建置並部署 Job
+# 建置並部署 Job（計畫 PR 10 起每月要解析約 60 份投資帳戶介紹 PDF，記憶體從 512Mi 調到 1Gi）
 gcloud run jobs deploy "$JOB" --source . --region "$REGION" \
-  --memory 512Mi --task-timeout 600 --max-retries 0
+  --memory 1Gi --task-timeout 600 --max-retries 0
 
 # 交易日 12:00–13:45 每 15 分鐘觸發（程式只在 12:15–13:30 實際執行）
 gcloud run jobs add-iam-policy-binding "$JOB" --region "$REGION" \
@@ -48,3 +48,9 @@ echo "  注意：今天的淨值還沒推播過時，FORCE=1 一樣會推播速�
 echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1,PERF=1"
 echo "  gcloud run jobs execute $JOB --region $REGION --wait"
 echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE,PERF"
+echo
+echo "手動重掃全部投資帳戶介紹 PDF（計畫 PR 10；寫 profiles/{代號} 和 snapshots/latest.profileIndex，約 1～2 分鐘）："
+echo "  一樣：今天還沒推播過時，FORCE=1 會推播速報給你。"
+echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1,PROFILES=1"
+echo "  gcloud run jobs execute $JOB --region $REGION --wait"
+echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE,PROFILES"
