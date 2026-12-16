@@ -4,6 +4,7 @@ import { PRODUCTS } from '../src/config.js';
 import { isTradingDay, taipeiNow } from '../src/core/calendar.js';
 import { buildCatalog, catalogToJSON } from '../src/core/report.js';
 import { mergeHistory, type NavHistory } from '../src/core/history.js';
+import { DEFAULT_APP_CONFIG } from '../src/core/app-config.js';
 import type { NavPoint } from '../src/core/types.js';
 import { runScrapeJob, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
@@ -41,6 +42,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     },
     saveRun: async (d, s) => void (runs[d] = { ...s }),
     getUserSubs: async () => undefined,
+    getAppConfig: async () => DEFAULT_APP_CONFIG,
   };
   return { store, runs, history, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
 }

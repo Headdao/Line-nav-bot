@@ -1,0 +1,166 @@
+/**
+ * LIFF 用的 REST API（SPEC §3.3），跟 webhook 同一個 Cloud Run 服務的 /api/** 路由。
+ * 這裡是純邏輯：輸入請求、回傳狀態碼與 JSON，Firestore 和 LINE 由 deps 提供，方便測試。
+ *
+ * 公開（不需登入，CDN 可快取 5 分鐘）：GET /api/config、GET /api/funds、GET /api/funds/:code
+ * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened
+ */
+import type { AppConfig } from '../core/app-config.js';
+import type { NavHistory } from '../core/history.js';
+import { siblings, type Subscription } from '../core/report.js';
+import { displayName, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
+import type { VerifiedUser } from './auth.js';
+
+export interface ApiRequest {
+  method: string;
+  /** 不含查詢字串，例如 /api/funds/DMA100 */
+  path: string;
+  authorization?: string;
+  body?: string;
+}
+
+export interface ApiResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+export interface ApiData extends BotData {
+  /** snapshots/latest.perf（PR 3 第二部分開始寫入；還沒有時為 undefined） */
+  perf?: Record<string, unknown>;
+}
+
+export interface ApiDeps {
+  loadData(): Promise<ApiData>;
+  getConfig(): Promise<AppConfig>;
+  getHistory(code: string): Promise<NavHistory | undefined>;
+  users: UserStore;
+  /** 第一次呼叫 /api/me 時建立 users/{id}，寫入 displayName、shortId */
+  ensureUser(user: VerifiedUser): Promise<void>;
+  verify(idToken: string | undefined): Promise<VerifiedUser | undefined>;
+  /** 記一次 LIFF 開啟（統計） */
+  recordOpen(userId: string): Promise<void>;
+}
+
+export const PUBLIC_CACHE = 'public, max-age=300';
+export const PRIVATE_CACHE = 'private, no-store';
+const MAX_BODY = 64 * 1024;
+
+const json = (status: number, body: unknown, cache: string): ApiResponse => ({
+  status,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache },
+  body: JSON.stringify(body),
+});
+const error = (status: number, message: string, cache = PRIVATE_CACHE) => json(status, { error: message }, cache);
+
+/** 一檔標的給 LIFF 的摘要。 */
+export function fundSummary(data: ApiData, code: string) {
+  const f = data.catalog.funds.get(code)!;
+  const nav = data.navs[code];
+  return {
+    code,
+    /** 合併列示的同組代號（例如月撥現／轉投入） */
+    group: siblings(data.catalog, code),
+    name: displayName(data, code),
+    rawName: f.rawName,
+    manager: f.manager,
+    currency: f.currency,
+    variant: f.variant,
+    closed: f.closed,
+    series: f.allSeries,
+    primarySeries: f.seriesName,
+    nav: nav?.nav ?? null,
+    date: nav?.date ?? null,
+  };
+}
+
+/** 與前一筆淨值比較；歷史不到兩筆時為 null。 */
+export function navChange(h: NavHistory | undefined) {
+  if (!h || h.navs.length < 2) return null;
+  const cur = h.navs.at(-1)!;
+  const prev = h.navs.at(-2)!;
+  return { prevDate: h.dates.at(-2)!, prev, diff: +(cur - prev).toFixed(6), pct: +(((cur - prev) / prev) * 100).toFixed(4) };
+}
+
+function parseSubs(body: string | undefined): Subscription | undefined {
+  try {
+    const o = JSON.parse(body ?? '');
+    const strs = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : undefined);
+    const codes = strs(o?.codes);
+    const series = strs(o?.series);
+    const placement = o?.placement ?? {};
+    if (!codes || !series || typeof placement !== 'object' || Array.isArray(placement)) return undefined;
+    if (!Object.values(placement).every((v) => typeof v === 'string')) return undefined;
+    return { codes, series, placement: placement as Record<string, string> };
+  } catch {
+    return undefined;
+  }
+}
+
+export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResponse> {
+  const path = req.path.replace(/\/+$/, '');
+  const method = req.method.toUpperCase();
+
+  // ── 公開資料 ──
+  if (path === '/api/config' && method === 'GET') {
+    const c = await deps.getConfig();
+    return json(200, { disclaimers: c.disclaimers, perfPeriods: c.perfPeriods, liffId: c.liffId ?? null }, PUBLIC_CACHE);
+  }
+  if (path === '/api/funds' && method === 'GET') {
+    const data = await deps.loadData();
+    return json(
+      200,
+      {
+        funds: [...data.catalog.funds.keys()].map((c) => fundSummary(data, c)),
+        series: data.catalog.series.map((s) => ({ name: s.name, complete: s.complete, codes: s.codes })),
+      },
+      PUBLIC_CACHE,
+    );
+  }
+  const m = /^\/api\/funds\/(DMA\d{3})$/i.exec(path);
+  if (m && method === 'GET') {
+    const code = m[1].toUpperCase();
+    const data = await deps.loadData();
+    if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的', PUBLIC_CACHE);
+    const h = await deps.getHistory(code);
+    return json(
+      200,
+      {
+        ...fundSummary(data, code),
+        products: productNames(data, siblings(data.catalog, code)[0]),
+        change: navChange(h),
+        // 由新到舊，單檔頁淨值紀錄直接用
+        history: h ? h.dates.map((d, i) => ({ date: d, nav: h.navs[i] })).reverse() : [],
+        perf: data.perf?.[code] ?? null,
+      },
+      PUBLIC_CACHE,
+    );
+  }
+
+  // ── 個人資料：一律要 ID token，不快取 ──
+  if (path === '/api/me' || path.startsWith('/api/me/')) {
+    const token = /^Bearer\s+(.+)$/i.exec(req.authorization ?? '')?.[1];
+    const user = await deps.verify(token);
+    if (!user) return error(401, '請重新開啟頁面登入');
+
+    if (path === '/api/me' && method === 'GET') {
+      await deps.ensureUser(user);
+      const sub = await deps.users.getSubs(user.userId);
+      return json(200, { codes: sub.codes, series: sub.series, placement: sub.placement ?? {} }, PRIVATE_CACHE);
+    }
+    if (path === '/api/me/subs' && method === 'PUT') {
+      if ((req.body?.length ?? 0) > MAX_BODY) return error(413, '資料太大');
+      const input = parseSubs(req.body);
+      if (!input) return error(400, '格式不對：需要 { codes: string[], series: string[], placement?: { 代號: 商品 } }');
+      const data = await deps.loadData();
+      const sub = normalizeSubs(data, input);
+      await deps.users.setSubs(user.userId, sub);
+      return json(200, { codes: sub.codes, series: sub.series, placement: sub.placement ?? {} }, PRIVATE_CACHE);
+    }
+    if (path === '/api/me/opened' && method === 'POST') {
+      await deps.recordOpen(user.userId);
+      return { status: 204, headers: { 'Cache-Control': PRIVATE_CACHE }, body: '' };
+    }
+  }
+  return error(404, '找不到這個 API');
+}

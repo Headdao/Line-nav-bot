@@ -5,6 +5,7 @@ import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, f
 import { seriesNameFromTitle } from '../core/naming.js';
 import type { NavPoint, ProductConfig, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
+import type { AppConfig } from '../core/app-config.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -40,6 +41,8 @@ export interface Store {
   /** 取得當日執行鎖；已完成或他人正在執行時回傳 null */
   lockRun(date: string, nowMs: number): Promise<RunState | null>;
   saveRun(date: string, state: RunState): Promise<void>;
+  /** config/app（警語等）；讀不到時回傳預設值 */
+  getAppConfig(): Promise<AppConfig>;
   /** 使用者訂閱；沒有任何訂閱時回傳 undefined */
   getUserSubs(userId: string): Promise<Subscription | undefined>;
 }
@@ -181,7 +184,7 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
 
   if (!run.pushed && advanced / codes.length >= ratioNeeded) {
     const sub = (deps.adminUserId && (await deps.store.getUserSubs(deps.adminUserId))) || { codes: FEATURED_CODES, series: [] };
-    const opts = { nameOverrides: NAME_OVERRIDES };
+    const opts = { nameOverrides: NAME_OVERRIDES, footer: (await deps.store.getAppConfig()).disclaimers.report };
     const texts = withNotices(formatReport(buildSubscriptionLines(catalog, snapshot, sub, opts), opts), notices);
     if (await sendToAdmin(deps, texts, log)) {
       run.pushed = true;

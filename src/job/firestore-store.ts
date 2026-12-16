@@ -1,4 +1,5 @@
 import { FieldValue, Firestore } from '@google-cloud/firestore';
+import { resolveAppConfig } from '../core/app-config.js';
 import { mergeHistory, type NavHistory } from '../core/history.js';
 import type { NavPoint } from '../core/types.js';
 import type { RunState, Store } from './scrape-job.js';
@@ -76,6 +77,14 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
     },
     async saveRun(date, state) {
       await db.doc(`runs/${date}`).set(state);
+    },
+    async getAppConfig() {
+      try {
+        return resolveAppConfig((await db.doc('config/app').get()).data());
+      } catch (e) {
+        console.warn(`讀取 config/app 失敗，用預設警語：${(e as Error).message}`);
+        return resolveAppConfig(undefined);
+      }
     },
     async getUserSubs(userId) {
       const s = await db.doc(`users/${userId}`).get();

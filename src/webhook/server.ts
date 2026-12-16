@@ -2,10 +2,17 @@
  * LINE webhook（Cloud Run service）。輕量：不含爬蟲，只讀 Firestore。
  *
  * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、ADMIN_USER_ID、PORT、
- *   LINK_BASE_URL（短網址網域，例如 https://n.example.com；GET /DMA100 會轉到官網淨值頁）
+ *   LINK_BASE_URL（短網址網域，例如 https://n.example.com；GET /DMA100 會轉到官網淨值頁）、
+ *   LINE_LOGIN_CHANNEL_ID（LIFF 所在的 LINE Login Channel ID，驗證 ID token 用；未設定時 /api/me* 一律 401）
+ *
+ * 路由：/api/** 給 LIFF（src/api，ID token 驗證）；POST 其他路徑是 LINE webhook（簽章驗證）；GET 其他路徑是短網址。
  */
 import { createServer } from 'node:http';
 import { Firestore } from '@google-cloud/firestore';
+import { handleApi, type ApiData } from '../api/api.js';
+import { idTokenVerifier } from '../api/auth.js';
+import { resolveAppConfig, type AppConfig } from '../core/app-config.js';
+import type { NavHistory } from '../core/history.js';
 import { catalogFromJSON } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { classifyPostback, classifyText, parseStatsCommand, type Command } from '../core/stats.js';
@@ -22,19 +29,38 @@ const linkBase = process.env.LINK_BASE_URL || undefined;
 const db = new Firestore({ ignoreUndefinedProperties: true });
 const stats = statsStore(db, token);
 
+// 設定快取 60 秒
+let configCache: { at: number; config: AppConfig } | undefined;
+async function getConfig(): Promise<AppConfig> {
+  if (configCache && Date.now() - configCache.at < 60_000) return configCache.config;
+  let config: AppConfig;
+  try {
+    config = resolveAppConfig((await db.doc('config/app').get()).data());
+  } catch (e) {
+    console.warn('讀取 config/app 失敗，用預設值', e);
+    config = resolveAppConfig(undefined);
+  }
+  configCache = { at: Date.now(), config };
+  return config;
+}
+
 // 快照快取 60 秒，避免每則訊息都讀 Firestore
-let cache: { at: number; data: BotData } | undefined;
-async function loadData(): Promise<BotData> {
+let cache: { at: number; data: ApiData } | undefined;
+async function loadData(): Promise<ApiData> {
   if (cache && Date.now() - cache.at < 60_000) return cache.data;
-  const s = await db.doc('snapshots/latest').get();
-  const data: BotData = {
+  const [s, config] = await Promise.all([db.doc('snapshots/latest').get(), getConfig()]);
+  const data: ApiData = {
     catalog: catalogFromJSON(s.get('catalog')),
     navs: (s.get('funds') as Record<string, NavPoint> | undefined) ?? {},
     linkBase,
+    footer: config.disclaimers.report,
+    perf: s.get('perf') as Record<string, unknown> | undefined,
   };
   cache = { at: Date.now(), data };
   return data;
 }
+
+const verify = idTokenVerifier(process.env.LINE_LOGIN_CHANNEL_ID);
 
 const users: UserStore = {
   async getSubs(userId) {
@@ -90,7 +116,46 @@ async function handleEvent(ev: any) {
   if (cmd) await stats.record(userId, cmd);
 }
 
+async function readBody(req: import('node:http').IncomingMessage, limit = 256 * 1024): Promise<string | undefined> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > limit) return undefined;
+    chunks.push(c as Buffer);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 createServer(async (req, res) => {
+  const path = (req.url ?? '/').split('?')[0];
+  if (path === '/api' || path.startsWith('/api/')) {
+    try {
+      const body = req.method === 'GET' ? undefined : await readBody(req, 64 * 1024 + 1);
+      const r = await handleApi(
+        { method: req.method ?? 'GET', path, authorization: req.headers.authorization, body },
+        {
+          loadData,
+          getConfig,
+          getHistory: async (code) => (await db.doc(`history/${code}`).get()).data() as NavHistory | undefined,
+          users,
+          verify,
+          ensureUser: async (u) => {
+            const ref = db.doc(`users/${u.userId}`);
+            const s = await ref.get();
+            if (!s.exists || (u.name && !s.get('displayName')))
+              await ref.set({ ...(u.name ? { displayName: u.name } : {}), shortId: u.userId.slice(-4), ...(s.exists ? {} : { createdAt: new Date().toISOString() }) }, { merge: true });
+          },
+          recordOpen: (userId) => stats.record(userId, 'liff'),
+        },
+      );
+      res.writeHead(r.status, r.headers).end(r.body);
+    } catch (e) {
+      console.error(e);
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' }).end('{"error":"伺服器錯誤"}');
+    }
+    return;
+  }
   if (req.method !== 'POST') {
     // 短網址：GET /DMA100 → 302 到官網淨值頁
     const code = shortLinkCode(req.url ?? '');

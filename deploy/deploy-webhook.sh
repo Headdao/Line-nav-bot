@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # 部署 LINE webhook（Cloud Run service），並讓排程抓取工作能推播給管理者。
 # 前提：已建立 Secret Manager 的 line-channel-access-token 與 line-channel-secret。
-# 用法：ADMIN_USER_ID=Uxxxx [LINK_DOMAIN=n.example.com] bash deploy/deploy-webhook.sh
+# 用法：ADMIN_USER_ID=Uxxxx [LINK_DOMAIN=n.example.com] [LINE_LOGIN_CHANNEL_ID=200xxxxxxx] bash deploy/deploy-webhook.sh
 # LINK_DOMAIN：短網址網域（需先依 docs/SHORT-LINKS.md 綁定）；未設定時短網址用 Cloud Run 網址
+# LINE_LOGIN_CHANNEL_ID：LIFF 所在的 LINE Login Channel ID（v2 的 /api/me 驗證 ID token 用）；未設定時沿用目前的值
 set -euo pipefail
 PROJECT=${PROJECT:-line-nav-bot}
 REGION=${REGION:-asia-east1}
@@ -13,7 +14,7 @@ gcloud config set project "$PROJECT"
 gcloud run deploy line-webhook --source . --region "$REGION" \
   --command node --args dist/src/webhook/server.js \
   --memory 256Mi --max-instances 2 --allow-unauthenticated \
-  --update-env-vars ADMIN_USER_ID="$ADMIN_USER_ID" \
+  --update-env-vars ADMIN_USER_ID="$ADMIN_USER_ID"${LINE_LOGIN_CHANNEL_ID:+,LINE_LOGIN_CHANNEL_ID=$LINE_LOGIN_CHANNEL_ID} \
   --set-secrets LINE_CHANNEL_SECRET=line-channel-secret:latest,LINE_CHANNEL_ACCESS_TOKEN=line-channel-access-token:latest
 
 gcloud run jobs update nav-scraper --region "$REGION" \

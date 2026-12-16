@@ -15,6 +15,7 @@ export const COMMANDS = {
   query: '查代號',
   place: '放在',
   help: '說明',
+  liff: 'LIFF 開啟',
   other: '其他',
 } as const;
 export type Command = keyof typeof COMMANDS;

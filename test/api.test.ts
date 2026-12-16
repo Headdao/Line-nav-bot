@@ -1,0 +1,151 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { handleApi, navChange, PRIVATE_CACHE, PUBLIC_CACHE, type ApiData, type ApiDeps } from '../src/api/api.js';
+import { idTokenVerifier } from '../src/api/auth.js';
+import { PRODUCTS } from '../src/config.js';
+import { DEFAULT_APP_CONFIG, resolveAppConfig } from '../src/core/app-config.js';
+import { buildCatalog, catalogFromJSON, catalogToJSON, siblings, type Subscription } from '../src/core/report.js';
+import type { NavPoint } from '../src/core/types.js';
+import { parseProductPage } from '../src/scraper/parse.js';
+import { handleText, productNames } from '../src/webhook/commands.js';
+
+const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
+const pages = ['UA0054', 'UA0093', 'UA0078', 'UA0053', 'UA0081', 'UA0080', 'UA0072'].map((c) => parseProductPage(c, fx(`${c.toLowerCase()}.html`)));
+const catalog = catalogFromJSON(JSON.parse(JSON.stringify(catalogToJSON(buildCatalog(PRODUCTS, pages)))));
+const navs: Record<string, NavPoint> = Object.fromEntries([...catalog.funds.keys()].map((c) => [c, { date: '2026/12/10', nav: '9.31' }]));
+const data: ApiData = { catalog, navs, perf: { DMA118: { asOf: '2026/12/09', withDist: { 一年: 5.1 } } } };
+
+function deps(over: Partial<ApiDeps> = {}) {
+  const db: Record<string, Subscription> = {};
+  const ensured: string[] = [];
+  const opened: string[] = [];
+  const d: ApiDeps = {
+    loadData: async () => data,
+    getConfig: async () => DEFAULT_APP_CONFIG,
+    getHistory: async (code) => (code === 'DMA118' ? { dates: ['2026/12/09', '2026/12/10'], navs: [9.2, 9.31] } : undefined),
+    users: { getSubs: async (u) => db[u] ?? { codes: [], series: [] }, setSubs: async (u, s) => void (db[u] = s) },
+    ensureUser: async (u) => void ensured.push(u.userId),
+    verify: async (t) => (t === 'good' ? { userId: 'U1', name: '比爾', exp: 9e9 } : undefined),
+    recordOpen: async (u) => void opened.push(u),
+    ...over,
+  };
+  return { d, db, ensured, opened };
+}
+const call = (d: ApiDeps, method: string, path: string, body?: unknown, token?: string) =>
+  handleApi({ method, path, body: body === undefined ? undefined : JSON.stringify(body), authorization: token ? `Bearer ${token}` : undefined }, d);
+
+describe('app config', () => {
+  it('falls back to defaults and never uses forbidden wording', () => {
+    const c = resolveAppConfig({ disclaimers: { report: '  自訂頁尾 ', page: '' }, perfPeriods: ['一年', 3] });
+    expect(c.disclaimers.report).toBe('自訂頁尾');
+    expect(c.disclaimers.page).toBe(DEFAULT_APP_CONFIG.disclaimers.page);
+    expect(c.perfPeriods).toEqual(['一年']);
+    expect(resolveAppConfig(undefined)).toEqual(DEFAULT_APP_CONFIG);
+    expect(JSON.stringify(DEFAULT_APP_CONFIG)).not.toMatch(/個人整理|非官方/);
+  });
+
+  it('uses the configured footer in text replies', async () => {
+    const out = await handleText('DMA118', 'U1', { ...data, footer: '資料來源：測試頁尾' }, deps().d.users);
+    expect(out[0].text).toContain('資料來源：測試頁尾');
+  });
+});
+
+describe('public API', () => {
+  it('serves config and the fund list with a public cache', async () => {
+    const { d } = deps();
+    const c = await call(d, 'GET', '/api/config');
+    expect(c.headers['Cache-Control']).toBe(PUBLIC_CACHE);
+    expect(JSON.parse(c.body).disclaimers.share).toBe(DEFAULT_APP_CONFIG.disclaimers.share);
+    const r = await call(d, 'GET', '/api/funds');
+    const body = JSON.parse(r.body);
+    expect(body.funds.length).toBe(catalog.funds.size);
+    expect(body.funds.find((f: any) => f.code === 'DMA118')).toMatchObject({ group: ['DMA118', 'DMA119'], nav: '9.31', name: '中信-豐收富利3 AB雙核心' });
+    expect(body.series.some((s: any) => s.name === '好利成彰' && s.complete)).toBe(true);
+  });
+
+  it('serves one fund with history (newest first), change and perf', async () => {
+    const r = await call(deps().d, 'GET', '/api/funds/dma118');
+    expect(r.status).toBe(200);
+    const b = JSON.parse(r.body);
+    expect(b.history).toEqual([
+      { date: '2026/12/10', nav: 9.31 },
+      { date: '2026/12/09', nav: 9.2 },
+    ]);
+    expect(b.change).toMatchObject({ prev: 9.2, diff: 0.11 });
+    expect(b.perf).toMatchObject({ withDist: { 一年: 5.1 } });
+    expect((await call(deps().d, 'GET', '/api/funds/DMA999')).status).toBe(404);
+    expect(navChange({ dates: ['2026/12/10'], navs: [1] })).toBeNull();
+  });
+});
+
+describe('personal API', () => {
+  it('needs a verified ID token and is never cached', async () => {
+    const { d } = deps();
+    for (const [m, p] of [['GET', '/api/me'], ['PUT', '/api/me/subs'], ['POST', '/api/me/opened']] as const) {
+      const r = await call(d, m, p, undefined, 'bad');
+      expect(r.status).toBe(401);
+      expect(r.headers['Cache-Control']).toBe(PRIVATE_CACHE);
+    }
+  });
+
+  it('creates the user on first /api/me and returns subscriptions', async () => {
+    const { d, ensured } = deps();
+    const r = await call(d, 'GET', '/api/me', undefined, 'good');
+    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {} });
+    expect(r.headers['Cache-Control']).toBe(PRIVATE_CACHE);
+    expect(ensured).toEqual(['U1']);
+  });
+
+  it('replaces subscriptions as a whole, normalized like text commands', async () => {
+    const { d, db } = deps();
+    // 上架多個商品、而且是組內第一個代號的標的
+    const multi = [...catalog.funds.keys()].find((c) => siblings(catalog, c)[0] === c && productNames(data, c).length > 1)!;
+    const other = productNames(data, multi)[1];
+    const r = await call(d, 'PUT', '/api/me/subs', { codes: ['dma118', 'DMA999', multi], series: ['好利成彰', '不存在'], placement: { [multi]: other, DMA118: '不存在' } }, 'good');
+    expect(r.status).toBe(200);
+    expect(db.U1.codes).toContain('DMA119');
+    expect(db.U1.codes).not.toContain('DMA999');
+    expect(db.U1.series).toEqual(['好利成彰']);
+    expect(db.U1.placement).toEqual({ [multi]: other });
+    // 文字指令看到同一份
+    const mine = await handleText('我的標的', 'U1', data, d.users);
+    expect(mine[0].text).toContain('DMA118/119');
+  });
+
+  it('rejects malformed bodies and records LIFF opens', async () => {
+    const { d, opened } = deps();
+    expect((await call(d, 'PUT', '/api/me/subs', { codes: 'DMA118', series: [] }, 'good')).status).toBe(400);
+    expect((await handleApi({ method: 'PUT', path: '/api/me/subs', body: 'x'.repeat(70_000), authorization: 'Bearer good' }, d)).status).toBe(413);
+    expect((await call(d, 'POST', '/api/me/opened', undefined, 'good')).status).toBe(204);
+    expect(opened).toEqual(['U1']);
+    expect((await call(d, 'GET', '/api/nope')).status).toBe(404);
+  });
+});
+
+describe('ID token verifier', () => {
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+  it('verifies with the Login Channel ID, caches until exp, rejects other audiences', async () => {
+    let now = 1_000_000_000_000;
+    const fetchFn = vi.fn(async (_u: any, init: any) => {
+      const p = new URLSearchParams(init.body);
+      if (p.get('id_token') === 'other-aud') return ok({ sub: 'U2', aud: 'X', exp: now / 1000 + 60 });
+      return ok({ sub: 'U1', aud: '200', name: '比爾', exp: now / 1000 + 60 });
+    });
+    const verify = idTokenVerifier('200', fetchFn as unknown as typeof fetch, () => now);
+    expect(await verify('t1')).toMatchObject({ userId: 'U1', name: '比爾' });
+    expect(new URLSearchParams(fetchFn.mock.calls[0][1].body).get('client_id')).toBe('200');
+    await verify('t1');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    now += 61_000; // 快取過期後重新向 LINE 驗證
+    expect(await verify('t1')).toMatchObject({ userId: 'U1' });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+    expect(await verify('other-aud')).toBeUndefined();
+    expect(await idTokenVerifier(undefined, fetchFn as unknown as typeof fetch)('t1')).toBeUndefined();
+  });
+
+  it('returns undefined when LINE rejects the token', async () => {
+    const verify = idTokenVerifier('200', (async () => new Response('{}', { status: 400 })) as unknown as typeof fetch);
+    expect(await verify('bad')).toBeUndefined();
+  });
+});
