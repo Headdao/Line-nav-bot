@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildMenu, MENU_NAME, planSteps } from '../scripts/rich-menu-lib.js';
+import { buildMenu, defaultMenuId, LineApiError, MENU_NAME, planSteps } from '../scripts/rich-menu-lib.js';
 import { DEFAULT_APP_CONFIG, resolveAppConfig } from '../src/core/app-config.js';
 import { formatStats } from '../src/core/stats.js';
 import { WELCOME_V2, welcome } from '../src/webhook/commands.js';
@@ -54,6 +54,28 @@ describe('rich menu', () => {
       'DELETE /v2/bot/user/Uadmin/richmenu',
       'DELETE /v2/bot/richmenu/a',
     ]);
+    // 管理者已沒有個人綁定時（404）不中斷
+    expect(steps[1].ok404).toBe(true);
+    expect(steps.filter((s) => s.ok404).length).toBe(1);
+  });
+
+  it('treats only 404 as "no default menu"; other errors abort', async () => {
+    expect(await defaultMenuId(async () => ({ richMenuId: 'def' }))).toBe('def');
+    expect(
+      await defaultMenuId(async () => {
+        throw new LineApiError(404, 'not found');
+      }),
+    ).toBeUndefined();
+    await expect(
+      defaultMenuId(async () => {
+        throw new LineApiError(500, 'server error');
+      }),
+    ).rejects.toThrow('server error');
+    await expect(
+      defaultMenuId(async () => {
+        throw new Error('timeout');
+      }),
+    ).rejects.toThrow('timeout');
   });
 });
 
