@@ -20,6 +20,8 @@ export interface AppConfig {
   /** 績效期間的顯示順序（官網表頭原文）；PR 2 實測後依官網表頭調整 */
   perfPeriods: string[];
   liffId?: string;
+  /** v2 正式上線（四格 Rich Menu 設為所有人預設）後才設為 true；新好友才收到新版歡迎訊息（計畫 PR 8、PR 13） */
+  v2Launched: boolean;
 }
 
 const PAGE =
@@ -33,6 +35,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     share: PAGE,
   },
   perfPeriods: ['一個月', '一年', '成立以來'],
+  v2Launched: false,
 };
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
@@ -52,5 +55,7 @@ export function resolveAppConfig(raw: unknown): AppConfig {
     },
     perfPeriods: periods.length ? periods : DEFAULT_APP_CONFIG.perfPeriods,
     ...(str(o.liffId) ? { liffId: str(o.liffId) } : {}),
+    // 只認 true，避免字串 "false" 之類被當成開啟
+    v2Launched: o.v2Launched === true,
   };
 }

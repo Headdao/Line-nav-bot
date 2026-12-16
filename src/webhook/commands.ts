@@ -300,7 +300,15 @@ export function normalizeSubs(data: BotData, sub: Subscription): Subscription {
   return { codes, series, placement };
 }
 
-export function welcome(data: BotData): OutMessage[] {
-  const intro = text(`歡迎加入法巴人壽淨值速報 💎\n每個交易日中午後更新淨值。\n\n${HELP}`);
+/** v2 歡迎訊息（SPEC §3.12）：引導點四格選單，不放 LIFF 連結，也不列全部文字指令（打「說明」看）。 */
+export const WELCOME_V2 =
+  '歡迎加入法巴人壽淨值速報 💎\n每個交易日中午後更新淨值。\n\n點下方選單「查詢淨值」看速報，「我的標的」「搜尋訂閱」挑選你要追蹤的標的，「聚焦標的」看精選帳戶的特色。\n\n想用文字指令，打「說明」。';
+
+/**
+ * 加好友的歡迎訊息加精選速報。v2Launched（config/app）為 true 前沿用 v1 文案：
+ * 正式上線前新好友看到的還是 v1 選單，引導去點四格會對不上。
+ */
+export function welcome(data: BotData, v2Launched = false): OutMessage[] {
+  const intro = text(v2Launched ? WELCOME_V2 : `歡迎加入法巴人壽淨值速報 💎\n每個交易日中午後更新淨值。\n\n${HELP}`);
   return data.catalog.funds.size ? [intro, ...report(data, { codes: FEATURED_CODES, series: [] })].slice(0, 5) : [intro];
 }

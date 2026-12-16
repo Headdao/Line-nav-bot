@@ -121,7 +121,7 @@ async function handleEvent(ev: any) {
   let out: OutMessage[] = [];
   let cmd: Command | undefined;
   if (ev.type === 'follow') {
-    out = welcome(data);
+    out = welcome(data, (await getConfig()).v2Launched);
   } else if (ev.type === 'message' && ev.message?.type === 'text') {
     const msg: string = ev.message.text;
     const days = parseStatsCommand(msg);
