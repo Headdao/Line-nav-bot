@@ -1,0 +1,101 @@
+/**
+ * 帳戶月報（計畫 PR 11、SPEC §3.11）：只解析聚焦清單的帳戶。
+ *
+ * 月報在 cardif.moneydj.com/SaveFile/McpDoc/{代號}-2.pdf，網址固定，每月中旬就地覆蓋成上個月的資料，拿不到舊期。
+ * 這裡只放月報上「照抄」的數字；標示（辣度、保存方式、過敏原、特色徽章）由計畫 PR 12 的規則表產生。
+ */
+
+/** 月報解析結果：月報上直接寫的資料，原文照存，不估算 */
+export interface MonthlyReport {
+  /** 資料日期 YYYY/MM/DD（月底） */
+  reportDate: string;
+  /** 帳戶全名（月報標題） */
+  title?: string;
+  /** 代操投信 */
+  manager?: string;
+  /** 經理人 */
+  fundManager?: string;
+  custodian?: string;
+  inception?: string;
+  currency?: string;
+  /** 管理費等費用，原文 */
+  fees?: Record<string, string>;
+  /** 帳戶淨值（原文） */
+  nav?: string;
+  /** 帳戶規模（原文，含幣別） */
+  aum?: string;
+  /** 資產配置，依月報上的順序 */
+  allocation: { name: string; pct: number }[];
+  /** 前幾大持股 */
+  holdings: { name: string; pct: number }[];
+  /** 近 12 個月撥回：月份 YYYY/MM、每單位金額、可分配淨利與本金的比例 */
+  dists: { month: string; amount: string; profitPct?: number; principalPct?: number }[];
+  /** 一年年化波動度（%） */
+  vol1y?: number;
+  /** 績效（期間 → 原文） */
+  perf?: Record<string, string>;
+  /** 其他月報欄位（欄位名 → 原文），供 PR 12 規則表與比對用 */
+  fields?: Record<string, string>;
+}
+
+/** 存在 labels/{account}.monthly 的一筆月報，含來源與檢查資訊 */
+export interface StoredMonthly {
+  account: string;
+  codes: string[];
+  report: MonthlyReport;
+  pdfUrl: string;
+  pdfHash: string;
+  /** 解析日期 YYYY-MM-DD */
+  parsedAt: string;
+}
+
+/** 聚焦清單的起始 8 檔（比爾 2026/12/16，沿用示意稿）；以帳戶代表代號記 */
+export const DEFAULT_FOCUS = ['DMA083', 'DMA052', 'DMA124', 'DMA112', 'DMA100', 'DMA101', 'DMA071', 'DMA103'];
+
+/** 月報 PDF 網址 */
+export const monthlyUrl = (code: string) => `https://cardif.moneydj.com/SaveFile/McpDoc/${code.toUpperCase()}-2.pdf`;
+
+/** 上個月的年月 YYYY/MM（date 為 YYYY-MM-DD） */
+export function previousMonth(date: string): string {
+  const [y, m] = date.split('-').map(Number);
+  return m === 1 ? `${y - 1}/12` : `${y}/${String(m - 1).padStart(2, '0')}`;
+}
+
+/**
+ * 這個帳戶今天要不要抓月報：每月 15 日以後，手上的月報還不是上個月的就抓。
+ * 抓到同一份（雜湊沒變）也算沒更新，明天再試，直到月底。
+ */
+export function monthlyDue(prev: StoredMonthly | undefined, date: string): boolean {
+  if (Number(date.slice(8, 10)) < 15) return false;
+  return !prev || prev.report.reportDate.slice(0, 7) < previousMonth(date);
+}
+
+const pp = (n: number) => `${n.toFixed(1)}%`;
+
+/**
+ * 新舊月報的差異，給比爾的速報用（SPEC §3.11.3）。只列有意義的變化：
+ * 規模、波動度、資產配置變動 ≥ 5 個百分點、近 12 個月撥回含本金月數、新出現或消失的配置類別。
+ */
+export function diffMonthly(name: string, prev: MonthlyReport | undefined, next: MonthlyReport): string | undefined {
+  const month = next.reportDate.slice(0, 7);
+  if (!prev) return `📊 ${name} 月報（${month}）已讀入。`;
+  const parts: string[] = [];
+  if (prev.aum !== next.aum && next.aum) parts.push(`規模 ${prev.aum ?? '—'} → ${next.aum}`);
+  if (next.vol1y != null && prev.vol1y !== next.vol1y) parts.push(`一年波動 ${prev.vol1y != null ? pp(prev.vol1y) : '—'} → ${pp(next.vol1y)}`);
+  const before = new Map(prev.allocation.map((a) => [a.name, a.pct]));
+  const after = new Map(next.allocation.map((a) => [a.name, a.pct]));
+  for (const [k, v] of after) {
+    const o = before.get(k);
+    if (o == null) parts.push(`新增配置 ${k} ${pp(v)}`);
+    else if (Math.abs(v - o) >= 5) parts.push(`${k} ${pp(o)} → ${pp(v)}`);
+  }
+  for (const [k, v] of before) if (!after.has(k)) parts.push(`配置 ${k}（原 ${pp(v)}）不見了`);
+  const cap = (r: MonthlyReport) => capitalDistMonths(r);
+  if (cap(prev) !== cap(next)) parts.push(`近 12 個月撥回含本金 ${cap(prev)} → ${cap(next)} 個月`);
+  return `📊 ${name} 月報（${month}）${parts.length ? '：' + parts.join('；') : '已更新，主要數字沒有明顯變化。'}`;
+}
+
+/** 近 12 個月撥回有動用本金的月數 */
+export function capitalDistMonths(r: MonthlyReport): number {
+  return r.dists.slice(0, 12).filter((d) => (d.principalPct ?? 0) > 0).length;
+}

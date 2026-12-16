@@ -1,0 +1,79 @@
+/**
+ * 帳戶月報（計畫 PR 11）：聚焦清單的帳戶每月 15 日以後每天檢查一次，讀到上個月的月報就存進 labels/{account}.monthly。
+ * 月報網址固定、就地覆蓋：同一帳戶先試代表代號，沒有再試同組其他代號。
+ */
+import { createHash } from 'node:crypto';
+import { siblings, type Catalog } from '../core/report.js';
+import { diffMonthly, monthlyDue, monthlyUrl, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
+
+export interface MonthlyDeps {
+  fetchPdf(url: string): Promise<Uint8Array>;
+  parsePdf(bytes: Uint8Array): Promise<MonthlyReport | undefined>;
+  /** 聚焦清單（帳戶代號）；Firestore 還沒有時用 DEFAULT_FOCUS */
+  getFocus(): Promise<string[]>;
+  getMonthly(accounts: string[]): Promise<Record<string, StoredMonthly>>;
+  saveMonthly(items: Record<string, StoredMonthly>): Promise<void>;
+  /** 存 PDF 原檔備查（reports/{account}/{yyyy-mm}.pdf）；未提供時不存 */
+  archivePdf?(account: string, month: string, bytes: Uint8Array): Promise<void>;
+}
+
+export async function updateMonthly(
+  deps: MonthlyDeps,
+  catalog: Catalog,
+  date: string,
+  opts: { force?: boolean; log?: (m: string) => void; nameOf?: (code: string) => string } = {},
+): Promise<{ updated: string[]; failed: string[]; notices: string[] }> {
+  const log = opts.log ?? console.log;
+  const nameOf = opts.nameOf ?? ((c: string) => c);
+  // 清單裡的代號換成帳戶代表代號（同組第一個）；已下架的略過
+  const focus = [...new Set((await deps.getFocus()).filter((c) => catalog.funds.has(c)).map((c) => siblings(catalog, c)[0]))];
+  const prev = await deps.getMonthly(focus);
+  const due = opts.force ? focus : focus.filter((a) => monthlyDue(prev[a], date));
+  const updated: string[] = [];
+  const failed: string[] = [];
+  const notices: string[] = [];
+  const next: Record<string, StoredMonthly> = {};
+
+  for (const account of due) {
+    const codes = siblings(catalog, account);
+    let bytes: Uint8Array | undefined;
+    let url = '';
+    for (const c of codes) {
+      url = monthlyUrl(c);
+      bytes = await deps.fetchPdf(url).catch((e) => (log(`${c} 月報下載失敗：${(e as Error).message}`), undefined));
+      if (bytes) break;
+    }
+    if (!bytes) {
+      failed.push(account);
+      continue;
+    }
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    const old = prev[account];
+    if (old?.pdfHash === hash && !opts.force) continue; // 還是同一份，明天再試
+    const report = await deps.parsePdf(bytes).catch((e) => (log(`${account} 月報解析錯誤：${(e as Error).message}`), undefined));
+    if (!report?.reportDate) {
+      log(`${account} 月報解析失敗（${url}）`);
+      failed.push(account);
+      continue;
+    }
+    // 檔案變了但資料日期沒比手上的新（例如官網更正版面）：照存，但不當成新月份通知
+    if (!opts.force && old && report.reportDate < old.report.reportDate) {
+      log(`${account} 月報資料日期 ${report.reportDate} 比手上的 ${old.report.reportDate} 舊，略過`);
+      continue;
+    }
+    next[account] = { account, codes, report, pdfUrl: url, pdfHash: hash, parsedAt: date };
+    updated.push(account);
+    if (deps.archivePdf) await deps.archivePdf(account, report.reportDate.slice(0, 7).replace('/', '-'), bytes).catch((e) => log(`${account} 月報備份失敗：${(e as Error).message}`));
+    if (!old || old.report.reportDate !== report.reportDate) {
+      const n = diffMonthly(nameOf(account), old?.report, report);
+      if (n) notices.push(n);
+    }
+  }
+
+  if (Object.keys(next).length) await deps.saveMonthly(next);
+  if (due.length) log(`帳戶月報：檢查 ${due.length} 檔，更新 ${updated.length} 檔，失敗 ${failed.length} 檔`);
+  // 月底還有讀不到的才通知，平常每天重試即可
+  const lastDays = Number(date.slice(8, 10)) >= 28;
+  if (failed.length && lastDays) notices.push(`⚠️ 帳戶月報這個月還沒讀到：${failed.map(nameOf).join('、')}。`);
+  return { updated, failed, notices };
+}

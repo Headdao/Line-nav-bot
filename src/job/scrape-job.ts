@@ -2,7 +2,7 @@ import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
 import { diffCatalog, discoverProducts, findUnlisted, formatDiscovery, formatUnlisted, scanProducts } from '../core/changes.js';
 import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, type Subscription } from '../core/report.js';
-import { seriesNameFromTitle } from '../core/naming.js';
+import { defaultShortName, seriesNameFromTitle } from '../core/naming.js';
 import type { NavPoint, ProductConfig, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
 import type { AppConfig } from '../core/app-config.js';
@@ -10,6 +10,7 @@ import { buildPerf, needsHistory, type FundPerf, type PerfDistPages, type PerfRe
 import type { NavHistory } from '../core/history.js';
 import { holidayYears } from '../core/calendar.js';
 import { updateProfiles, type ProfileDeps } from './profiles.js';
+import { updateMonthly, type MonthlyDeps } from './monthly.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -22,6 +23,8 @@ export interface RunState {
   perfDone?: boolean;
   /** 當日帳戶基本資料已檢查過（一天一次；實際每月才重掃 PDF，計畫 PR 10） */
   profilesDone?: boolean;
+  /** 當日聚焦帳戶的月報已檢查過（每月 15 日以後每天一次，計畫 PR 11） */
+  monthlyDone?: boolean;
 }
 
 /** 跟著快照一起保存的狀態。 */
@@ -95,6 +98,10 @@ export interface JobDeps {
   profiles?: ProfileDeps;
   /** 不等速報、這次一定重掃全部投資帳戶介紹 PDF（手動實測，PROFILES=1） */
   profilesNow?: boolean;
+  /** 聚焦帳戶的月報（計畫 PR 11）；未提供時不抓 */
+  monthly?: MonthlyDeps;
+  /** 不等速報、這次一定重抓聚焦帳戶的月報（手動實測，MONTHLY=1） */
+  monthlyNow?: boolean;
   log?: (msg: string) => void;
 }
 
@@ -296,6 +303,18 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
       if (r.notices.length) await deps.store.addNotices(r.notices);
     } catch (e) {
       log(`帳戶基本資料更新失敗：${(e as Error).message}`);
+    }
+  }
+
+  // 聚焦帳戶的月報（計畫 PR 11）：一樣放在速報之後；每月 15 日以後每天檢查，讀到上個月的就不再抓
+  if (deps.monthly && !run.monthlyDone && (run.pushed || run.status === 'done' || deps.monthlyNow)) {
+    try {
+      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf: (c) => { const f = catalog.funds.get(c); return f ? defaultShortName(f) : c; } });
+      run.monthlyDone = true;
+      if (!deps.force) await deps.store.saveRun(date, run);
+      if (r.notices.length) await deps.store.addNotices(r.notices);
+    } catch (e) {
+      log(`帳戶月報更新失敗：${(e as Error).message}`);
     }
   }
 
