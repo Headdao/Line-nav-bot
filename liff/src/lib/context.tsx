@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ApiClient } from './api';
 import type { AppConfig } from './types';
 
@@ -11,10 +11,14 @@ const AppContext = createContext<Ctx | null>(null);
 
 export function AppProvider({ api, children }: { api: ApiClient; children: ReactNode }) {
   const [config, setConfig] = useState<AppConfig | null>(null);
+  const counted = useRef<ApiClient | null>(null);
   useEffect(() => {
     api.config().then(setConfig, () => setConfig(null));
-    // 統計 LIFF 開啟次數；失敗不影響使用
-    api.opened().catch(() => {});
+    // 統計 LIFF 開啟次數，每次開啟只記一次（StrictMode 開發模式會跑兩次 effect）；失敗不影響使用
+    if (counted.current !== api) {
+      counted.current = api;
+      api.opened().catch(() => {});
+    }
   }, [api]);
   return <AppContext.Provider value={{ api, config }}>{children}</AppContext.Provider>;
 }

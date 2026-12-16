@@ -89,17 +89,17 @@ export function navChange(h: NavHistory | undefined, date: string | undefined) {
 
 /**
  * 「我的標的」的分組：跟「淨值」文字速報同一套邏輯（buildSubscriptionLines），所以 LIFF 和聊天室看到的一致。
- * 每組是一個商品；whole = 整個商品訂閱。每列帶 removable：單獨訂閱的列可以在編輯模式移除，
- * 只因整個商品訂閱而出現的列不能單獨移除（要取消整個商品）。
+ * 每組是一個商品；whole = 整個商品訂閱。每列帶 removable：
+ * buildSubscriptionLines 裡整個商品的組只由 sub.series 產生（單檔訂閱被涵蓋時不另列），所以 whole 組的列都不能單獨移除
+ * （要取消整個商品）；其他組都由 sub.codes 產生，都可以移除。
  */
 export function myGroups(data: ApiData, sub: Subscription) {
   const lines = buildSubscriptionLines(data.catalog, data.navs, sub, { nameOverrides: NAME_OVERRIDES });
-  const own = new Set(sub.codes);
   const groups: { name: string; whole: boolean; rows: { codes: string[]; name: string; nav: string; date: string; closed: boolean; removable: boolean }[] }[] = [];
   for (const l of lines) {
     let g = groups.find((x) => x.name === l.seriesName);
     if (!g) groups.push((g = { name: l.seriesName, whole: sub.series.includes(l.seriesName), rows: [] }));
-    g.rows.push({ codes: l.codes, name: l.name, nav: l.nav, date: l.date, closed: l.closed, removable: l.codes.some((c) => own.has(c)) });
+    g.rows.push({ codes: l.codes, name: l.name, nav: l.nav, date: l.date, closed: l.closed, removable: !g.whole });
   }
   return groups;
 }

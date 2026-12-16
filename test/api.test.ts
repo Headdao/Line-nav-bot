@@ -119,10 +119,19 @@ describe('personal API', () => {
     expect(whole.whole).toBe(true);
     const row118 = groups.flatMap((g: any) => g.rows).find((x: any) => x.codes.includes('DMA118'));
     expect(row118).toMatchObject({ codes: ['DMA118', 'DMA119'], removable: true, nav: '9.31' });
-    expect(whole.rows.some((x: any) => !x.removable)).toBe(true);
+    expect(whole.rows.every((x: any) => !x.removable)).toBe(true);
     // 文字指令看到同一份
     const mine = await handleText('我的標的', 'U1', data, d.users);
     expect(mine[0].text).toContain('DMA118/119');
+  });
+
+  it('does not offer to remove a single fund that a whole-product subscription also covers', async () => {
+    const { d } = deps();
+    const inSeries = catalog.series.find((s) => s.name === '好利成彰')!.codes[0];
+    const r = await call(d, 'PUT', '/api/me/subs', { codes: [inSeries], series: ['好利成彰'] }, 'good');
+    const rows = JSON.parse(r.body).groups.flatMap((g: any) => g.rows);
+    const row = rows.find((x: any) => x.codes.includes(inSeries));
+    expect(row.removable).toBe(false);
   });
 
   it('rejects malformed bodies and records LIFF opens', async () => {

@@ -102,3 +102,16 @@ describe('other pages', () => {
     expect(screen.getByRole('heading', { name: '找不到這一頁' })).toBeTruthy();
   });
 });
+
+describe('編輯模式邊界', () => {
+  it('leaves edit mode after removing the last fund, bringing the tab bar back', async () => {
+    renderAt('/', mockApi({ codes: ['DMA112', 'DMA113'], series: [], placement: {} }));
+    fireEvent.click(await screen.findByRole('button', { name: '編輯' }));
+    expect(screen.queryByRole('navigation', { name: '頁面' })).toBeNull();
+    // 編輯時不顯示箭頭、不跳頁
+    expect(screen.getByText('貝萊德-趨勢得利').closest('a')!.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 貝萊德-趨勢得利' })));
+    expect(await screen.findByText(/還沒有訂閱任何標的/)).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
+  });
+});

@@ -22,7 +22,10 @@ export function Mine() {
     setBusy(true);
     setError(null);
     try {
-      setMe(await api.putSubs(next));
+      const updated = await api.putSubs(next);
+      setMe(updated);
+      // 刪光了就離開編輯模式，不然「完成」消失、分頁列也回不來
+      if (!updated.groups.some((g) => g.rows.length)) setEditing(false);
     } catch (e) {
       setError(`沒有存成功：${(e as Error).message}`);
     } finally {
@@ -93,7 +96,14 @@ export function Mine() {
                     <MinusCircle />
                   </button>
                 )}
-                <Link to={`/fund/${r.codes[0]}`} className="row-link">
+                {/* 編輯時不跳頁，避免要按減號卻誤觸進單檔頁 */}
+                <Link
+                  to={`/fund/${r.codes[0]}`}
+                  className="row-link"
+                  aria-disabled={editing || undefined}
+                  tabIndex={editing ? -1 : undefined}
+                  onClick={(e) => editing && e.preventDefault()}
+                >
                   <div className="row-main">
                     <span className="row-name">{r.name}</span>
                     <span className="row-sub">
@@ -105,7 +115,7 @@ export function Mine() {
                     <b>{r.nav}</b>
                     {date && r.date !== date.raw && <span className="row-sub">{r.date.slice(5)}</span>}
                   </div>
-                  <Chevron />
+                  {!editing && <Chevron />}
                 </Link>
               </div>
             ))}
