@@ -41,3 +41,46 @@ export interface Subs {
   series: string[];
   placement: Record<string, string>;
 }
+
+/** snapshots/latest.perf 的一筆（SPEC §2.1）。數字是百分比，例如 4.61 = 4.61%。 */
+export interface FundPerf {
+  asOf: string;
+  withDist: Record<string, number>;
+  withoutDist: Record<string, number>;
+  /** 當次撥回：每單位金額、基準日、基準日淨值 */
+  dist?: { amount: number; baseDate: string; baseNav: number; rate?: number };
+  sourceUrl?: string;
+}
+
+export interface NavChange {
+  prevDate: string;
+  prev: number;
+  diff: number;
+  pct: number;
+}
+
+/** GET /api/funds/:code */
+export interface FundDetail {
+  code: string;
+  /** 合併列示的同組代號 */
+  group: string[];
+  variants: { code: string; variant: string }[];
+  name: string;
+  rawName: string;
+  manager?: string;
+  currency?: string;
+  variant: string;
+  closed: boolean;
+  series: string[];
+  primarySeries: string;
+  nav: string | null;
+  date: string | null;
+  /** 第一個是主要商品 */
+  products: string[];
+  navUrl: string;
+  change: NavChange | null;
+  /** 由新到舊 */
+  history: { date: string; nav: number }[];
+  perf: FundPerf | null;
+  perfs: Record<string, FundPerf | null>;
+}

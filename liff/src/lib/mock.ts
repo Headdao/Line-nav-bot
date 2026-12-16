@@ -1,5 +1,6 @@
 import type { ApiClient } from './api';
-import type { AppConfig, Me, MyGroup, Subs } from './types';
+import { ApiError } from './api';
+import type { AppConfig, FundDetail, FundPerf, Me, MyGroup, Subs } from './types';
 
 /** 本機開發（VITE_MOCK=1）和測試用的假資料，不需要 LINE 登入。 */
 const DISCLAIMER =
@@ -25,7 +26,7 @@ export function mockGroups(subs: Subs): MyGroup[] {
       ],
     },
     { name: '價值大師', whole: false, rows: [row(['DMA128', 'DMA129'], '中信-Shiller全球多元', '9.94')] },
-    { name: '鑫動100', whole: false, rows: [row(['DMA112', 'DMA113'], '貝萊德-趨勢得利', '10.12')] },
+    { name: subs.placement.DMA112 ?? '鑫動100', whole: false, rows: [row(['DMA112', 'DMA113'], '貝萊德-趨勢得利', '10.12')] },
   ];
   return all
     .map((g) => ({
@@ -41,6 +42,10 @@ export function mockApi(initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 
   const me = (): Me => ({ ...subs, groups: mockGroups(subs) });
   return {
     config: async () => MOCK_CONFIG,
+    fund: async (code) => {
+      const f = mockFund(code);
+      return { ...f, perf: f.perfs[f.code] };
+    },
     me: async () => me(),
     putSubs: async (s) => {
       subs = s;
@@ -48,4 +53,80 @@ export function mockApi(initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 
     },
     opened: async () => {},
   };
+}
+
+const perf = (asOf: string, w: number[], wo: number[], dist?: FundPerf['dist']): FundPerf => {
+  const periods = ['一個月', '三個月', '六個月', '今年以來', '一年', '二年', '三年', '成立以來'];
+  return { asOf, withDist: Object.fromEntries(periods.map((p, i) => [p, w[i]])), withoutDist: Object.fromEntries(periods.map((p, i) => [p, wo[i]])), dist };
+};
+
+const history = (navs: number[]) => {
+  const dates = ['2026/12/12', '2026/12/11', '2026/12/10', '2026/12/09', '2026/12/08', '2026/12/05'];
+  return navs.map((nav, i) => ({ date: dates[i], nav }));
+};
+
+/** 單檔頁假資料：DMA112（兩個商品、月撥現和轉投入績效不同）、DMA118（績效還沒抓到）、其他代號 404。 */
+export function mockFund(code: string): FundDetail {
+  const c = code.toUpperCase();
+  if (c === 'DMA112' || c === 'DMA113') {
+    const h = history([10.12, 10.09, 10.14, 10.12, 10.08, 10.09]);
+    return {
+      code: c,
+      group: ['DMA112', 'DMA113'],
+      variants: [
+        { code: 'DMA112', variant: '月撥現' },
+        { code: 'DMA113', variant: '轉投入' },
+      ],
+      name: '貝萊德-趨勢得利',
+      rawName: '貝萊德投信趨勢得利投資帳戶',
+      manager: '貝萊德投信',
+      currency: '美元',
+      variant: c === 'DMA112' ? '月撥現' : '轉投入',
+      closed: false,
+      series: ['鑫動100', '好利成彰'],
+      primarySeries: '鑫動100',
+      nav: '10.12',
+      date: '2026/12/12',
+      products: ['鑫動100', '好利成彰'],
+      navUrl: `https://n.headdao.tw/${c}`,
+      change: { prevDate: '2026/12/11', prev: 10.09, diff: 0.03, pct: 0.2973 },
+      history: h,
+      perf: null,
+      perfs: {
+        DMA112: perf('2026/12/11', [0.85, 1.92, 3.1, 4.25, 4.61, 15.4, 18.72, 16.3], [0.42, 0.64, 0.58, -0.48, -1.35, 4.12, 1.03, -2.2], {
+          amount: 0.042,
+          baseDate: '2026/11/16',
+          baseNav: 10.12,
+        }),
+        DMA113: perf('2026/12/11', [0.85, 1.9, 3.08, 4.2, 4.58, 15.3, 18.6, 16.1], [0.85, 1.9, 3.08, 4.2, 4.58, 15.3, 18.6, 16.1]),
+      },
+    };
+  }
+  if (c === 'DMA118' || c === 'DMA119') {
+    return {
+      code: c,
+      group: ['DMA118', 'DMA119'],
+      variants: [
+        { code: 'DMA118', variant: '月撥現' },
+        { code: 'DMA119', variant: '轉投入' },
+      ],
+      name: '中信-豐收富利3 AB雙核心',
+      rawName: '中國信託投信豐收富利3 AB雙核心投資帳戶',
+      manager: '中國信託投信',
+      currency: '美元',
+      variant: c === 'DMA118' ? '月撥現' : '轉投入',
+      closed: false,
+      series: ['豐收富利'],
+      primarySeries: '豐收富利',
+      nav: '9.31',
+      date: '2026/12/12',
+      products: ['豐收富利'],
+      navUrl: `https://n.headdao.tw/${c}`,
+      change: null,
+      history: history([9.31]),
+      perf: null,
+      perfs: { DMA118: null, DMA119: null },
+    };
+  }
+  throw new ApiError(404, '找不到這檔標的');
 }

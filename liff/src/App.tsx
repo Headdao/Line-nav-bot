@@ -1,6 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import type { ApiClient } from './lib/api';
 import { AppProvider } from './lib/context';
+import { FundRoutes } from './pages/Fund';
 import { Help } from './pages/Help';
 import { Mine } from './pages/Mine';
 import { NotFound, Placeholder } from './pages/Placeholder';
@@ -13,7 +14,7 @@ export function Routes_() {
       <Route path="/help" element={<Help />} />
       <Route path="/search" element={<Placeholder title="搜尋訂閱" />} />
       <Route path="/focus" element={<Placeholder title="聚焦標的" />} />
-      <Route path="/fund/:code/*" element={<Placeholder title="單檔頁" tabs={false} />} />
+      <Route path="/fund/:code/*" element={<FundRoutes />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
