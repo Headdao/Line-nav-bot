@@ -9,10 +9,12 @@
  *   SCAN=1                     這次一定做全站掃描並比對官網商品清單（自動加入新商品）
  *   PERF=1                     不等速報、這次一定抓績效與撥回（手動實測；搭配 FORCE=1）
  *   PROFILES=1                 不等速報、這次一定重掃全部投資帳戶介紹 PDF（手動實測；搭配 FORCE=1）
+ *   MONTHLY=1                  不等速報、不管日期，這次一定重抓聚焦帳戶的月報（手動實測；搭配 FORCE=1）
  */
 import { lineClient } from '../line/client.js';
 import { Firestore } from '@google-cloud/firestore';
-import { fetchBasic, fetchNavs, fetchPdf, fetchPerfDist, fetchProduct, fetchProductList, parseProfilePdf, perfUrl } from '../scraper/fetch.js';
+import { fetchBasic, fetchNavs, fetchPdf, fetchPerfDist, fetchProduct, fetchProductList, parseMonthlyPdf, parseProfilePdf, perfUrl } from '../scraper/fetch.js';
+import { firestoreMonthly } from './monthly-store.js';
 import { firestoreProfiles } from './profile-store.js';
 import { firestoreStore } from './firestore-store.js';
 import { runScrapeJob } from './scrape-job.js';
@@ -20,6 +22,7 @@ import { runScrapeJob } from './scrape-job.js';
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
 const db = new Firestore({ ignoreUndefinedProperties: true });
 const profiles = firestoreProfiles(db);
+const monthly = firestoreMonthly(db);
 const result = await runScrapeJob({
   store: firestoreStore(db),
   fetchProduct,
@@ -42,5 +45,7 @@ const result = await runScrapeJob({
     setBlockedMonth: profiles.setBlockedMonth,
   },
   profilesNow: process.env.PROFILES === '1',
+  monthly: { fetchPdf, parsePdf: parseMonthlyPdf, getFocus: monthly.getFocus, getMonthly: monthly.getMonthly, saveMonthly: monthly.saveMonthly },
+  monthlyNow: process.env.MONTHLY === '1',
 });
 console.log(JSON.stringify(result));

@@ -68,6 +68,9 @@ export async function updateMonthly(
       const n = diffMonthly(nameOf(account), old?.report, report);
       if (n) notices.push(n);
     }
+    // 版面改了的徵兆：配置或績效讀不到就請比爾看一下（不猜）
+    const missing = [!report.allocation.length && '資產配置', !report.aum && '規模', report.vol1y == null && '一年波動'].filter(Boolean);
+    if (missing.length) notices.push(`⚠️ ${nameOf(account)} 月報讀不到：${missing.join('、')}（${url}），可能是版面改了。`);
   }
 
   if (Object.keys(next).length) await deps.saveMonthly(next);

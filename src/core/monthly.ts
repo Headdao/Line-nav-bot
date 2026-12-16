@@ -28,14 +28,18 @@ export interface MonthlyReport {
   allocation: { name: string; pct: number }[];
   /** 前幾大持股 */
   holdings: { name: string; pct: number }[];
-  /** 近 12 個月撥回：月份 YYYY/MM、每單位金額、可分配淨利與本金的比例 */
-  dists: { month: string; amount: string; profitPct?: number; principalPct?: number }[];
+  /** 近 12 個月撥回：月份 YYYY/MM、每單位金額、可分配淨利與本金的比例（貝萊德才有）；雙週撥現另記基準日 date */
+  dists: { month: string; date?: string; amount: string; profitPct?: number; principalPct?: number }[];
   /** 一年年化波動度（%） */
   vol1y?: number;
   /** 績效（期間 → 原文） */
   perf?: Record<string, string>;
   /** 其他月報欄位（欄位名 → 原文），供 PR 12 規則表與比對用 */
   fields?: Record<string, string>;
+  /** 月報版面（依投信） */
+  house?: string;
+  /** 資產配置是由圓餅圖的數字大小對圖例推得（貝萊德），不是表格直接寫的 */
+  allocationFromChart?: boolean;
 }
 
 /** 存在 labels/{account}.monthly 的一筆月報，含來源與檢查資訊 */

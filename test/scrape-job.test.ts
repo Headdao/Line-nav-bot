@@ -246,6 +246,29 @@ describe('scrape job', () => {
     expect(meta().pendingNotices?.at(-1)).toMatch(/帳戶基本資料.*都沒抓到/);
   });
 
+  it('reads the focus accounts\' monthly reports after the push (MONTHLY=1 ignores the 15th) and queues the diff', async () => {
+    const codes = await allCodes();
+    const { store, runs, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line } = fakeLine();
+    const saved: Record<string, unknown> = {};
+    const monthly = {
+      fetchPdf: vi.fn(async (url: string) => new TextEncoder().encode(`%PDF-${url}`)),
+      parsePdf: vi.fn(async () => ({ reportDate: '2026/11/30', aum: '1 億台幣', vol1y: 10, allocation: [{ name: '現金', pct: 100 }], holdings: [], dists: [] })),
+      getFocus: async () => ['DMA112'],
+      getMonthly: async () => ({}),
+      saveMonthly: async (m: Record<string, unknown>) => void Object.assign(saved, m),
+    };
+    const fetchNavs = async (cs: string[]) => navsFor(cs, '2026/12/11');
+    // 12/14：還不到 15 日，平常不抓
+    await runScrapeJob({ store, fetchProduct, fetchNavs, monthly, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(monthly.fetchPdf).not.toHaveBeenCalled();
+    expect(runs['2026-12-14']?.monthlyDone).toBe(true);
+    await runScrapeJob({ store, fetchProduct, fetchNavs, monthly, monthlyNow: true, force: true, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
+    expect(monthly.fetchPdf).toHaveBeenCalledTimes(1);
+    expect(Object.keys(saved)).toEqual(['DMA112']);
+    expect(meta().pendingNotices?.at(-1)).toMatch(/📊 .*月報（2026\/11）已讀入/);
+  });
+
   it('asks the admin to add next year\'s holiday table 45 days ahead', async () => {
     const codes = await allCodes();
     const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));

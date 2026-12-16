@@ -125,3 +125,100 @@ describe('monthly report job', () => {
     expect(end.notices.at(-1)).toMatch(/月報這個月還沒讀到/);
   });
 });
+
+describe('monthly report PDF parser (2026/11 fixtures, 5 layouts)', () => {
+  const parsed: Record<string, Promise<import('../src/scraper/monthly-pdf.js').ParsedMonthly | undefined>> = {};
+  const get = (code: string) =>
+    (parsed[code] ??= (async () => {
+      const { extractPdfItems } = await import('../src/scraper/profile-pdf.js');
+      const { parseMonthlyItems } = await import('../src/scraper/monthly-pdf.js');
+      return parseMonthlyItems(await extractPdfItems(new Uint8Array(readFileSync(new URL(`./fixtures/monthly/${code}-2.pdf`, import.meta.url)))));
+    })());
+
+  it('貝萊德 (趨勢得利): basics, perf table on split rows, pie allocation, distribution table', async () => {
+    const r = (await get('DMA112'))!;
+    expect(r).toMatchObject({
+      reportDate: '2026/11/30',
+      house: '貝萊德',
+      title: '法國巴黎人壽趨勢得利投資帳戶',
+      manager: '貝萊德投信',
+      fundManager: '巫文慈',
+      custodian: '華南銀行',
+      inception: '2023/6/26',
+      currency: '美元',
+      nav: '10.70',
+      aum: '97,293,750.83 美元',
+      vol1y: 15.7,
+      allocationFromChart: true,
+    });
+    expect(r.perf).toMatchObject({ '含撥回 1年': '5.6%', '不含撥回 1年': '-5.6%', '含撥回 成立以來': '37.4%', '年化波動 3個月': '19.6%' });
+    expect(r.allocation[0]).toEqual({ name: '北美股票', pct: 53.59 });
+    expect(r.allocation.reduce((a, b) => a + b.pct, 0)).toBeCloseTo(100, 0);
+    expect(r.holdings).toHaveLength(5);
+    expect(r.holdings[4]).toEqual({ name: 'iShares Core MSCI EMU UCITS ETF', pct: 7.5 });
+    expect(r.dists).toHaveLength(12);
+    expect(r.dists[0]).toEqual({ month: '2026/11', amount: '0.10240', profitPct: 0, principalPct: 100 });
+    expect(capitalDistMonths(r)).toBe(10);
+  });
+
+  it('台新 (台灣金贊): vol from 年化標準差(1年), allocation values on the next line, 投資標的 written around the label', async () => {
+    const r = (await get('DMA083'))!;
+    expect(r).toMatchObject({ house: '台新', manager: '台新投信', aum: '47,842萬台幣', nav: '19.0800', vol1y: 39.23, inception: '2021/4/9', currency: '台幣' });
+    expect(r.fields?.['投資標的']).toBe('ETF、台股基金、貨幣基金、債券基金');
+    expect(r.perf).toMatchObject({ '不含撥回 1年': '38.56%', '含撥回 1年': '46.02%' });
+    expect(r.allocation.find((a) => a.name === '台灣股票')?.pct).toBe(87.28);
+    expect(r.holdings).toHaveLength(5);
+    const fr = (await get('DMA103'))!;
+    expect(fr.allocation.find((a) => a.name === '非投資等級債券')?.pct).toBe(5.89);
+    expect(fr.allocation.find((a) => a.name === '新興市場債券')?.pct).toBe(6.54);
+    // 新帳戶：一年波動寫 0.00% 當成沒有
+    expect((await get('DMA127'))!.vol1y).toBeUndefined();
+  });
+
+  it('復華 (台灣新益): perf table, 累積型「帳戶績效」counts as both', async () => {
+    const r = (await get('DMA052'))!;
+    expect(r).toMatchObject({ house: '復華', fundManager: '陳泳如', aum: '82.38 億台幣', nav: '18.14', vol1y: 29.93 });
+    expect(r.perf).toMatchObject({ '含撥回 成立以來': '160.03%', '不含撥回 成立以來': '81.40%', '年化波動 5年': '18.27%' });
+    expect(r.allocation.map((a) => a.name)).toEqual(['台灣股票', '平衡型', '投資等級債券及複合債券', '非投資等級債券', '現金']);
+    expect(r.holdings[0]).toEqual({ name: '復華 5 至 10 年期投資等級債券指數基金 - 新臺幣', pct: 9.11 });
+    const acc = (await get('DMA053'))!;
+    expect(acc.perf?.['含撥回 1年']).toBe('30.70%');
+    expect(acc.perf?.['不含撥回 1年']).toBe('30.70%');
+  });
+
+  it('安聯 (好勢承雙): header split over three lines, current-month allocation column without subtotals, last distribution', async () => {
+    const r = (await get('DMA124'))!;
+    expect(r).toMatchObject({ house: '安聯', fundManager: '鄭宇廷', aum: '10,726 百萬台幣', inception: '2025/10/16', vol1y: 15.92 });
+    expect(r.perf).toMatchObject({ '含撥回 今年以來': '9.85%', '含撥回 成立以來': '14.72%', '不含撥回 成立以來': '3.00%' });
+    expect(r.allocation).toHaveLength(12);
+    expect(r.allocation[0]).toEqual({ name: '台灣股票', pct: 24.08 });
+    expect(r.allocation.some((a) => /合計|總計/.test(a.name))).toBe(false);
+    expect(r.dists).toEqual([{ month: '2026/11', amount: '0.044375' }]);
+  });
+
+  it('富達 (前瞻趨勢、趨勢創新): leaf allocation rows, wrapped holding names, horizontal distribution record', async () => {
+    const r = (await get('DMA101'))!;
+    expect(r).toMatchObject({ house: '富達', aum: '12.19 百萬美元', nav: '9.95', vol1y: 11.8 });
+    expect(r.fields).toMatchObject({ 風險報酬等級: 'RR3', 撥回頻率: '每月一次' });
+    expect(r.allocation.map((a) => a.name)).toEqual(['全球投資等級債券', '美國股票', '全球股票', '亞太股票', '歐洲股票', '新興市場股票', '現金及約當現金']);
+    expect(r.holdings[1]).toEqual({ name: '富達基金－歐元債券基金(A 股累計美元避險)', pct: 13.77 });
+    expect(r.dists[0]).toEqual({ month: '2026/11', amount: '0.05991' });
+    expect(r.perf).toMatchObject({ '不含撥回 3個月': '-7.10%', '含撥回 3年': '24.58%' });
+    const biweekly = (await get('DMA100'))!;
+    expect(biweekly.dists.slice(0, 2)).toEqual([
+      { month: '2026/11', date: '2026/11/16', amount: '0.02079' },
+      { month: '2026/11', date: '2026/11/02', amount: '0.02119' },
+    ]);
+  });
+
+  it('every focus head parses with the numbers the labels need', async () => {
+    for (const c of ['DMA083', 'DMA052', 'DMA124', 'DMA112', 'DMA100', 'DMA101', 'DMA071', 'DMA103']) {
+      const r = (await get(c))!;
+      expect(r.reportDate, c).toBe('2026/11/30');
+      expect(r.aum, c).toBeTruthy();
+      expect(r.vol1y, c).toBeGreaterThan(0);
+      expect(r.allocation.length, c).toBeGreaterThan(3);
+      expect(r.holdings.length, c).toBe(5);
+    }
+  });
+});

@@ -54,3 +54,8 @@ echo "  一樣：今天還沒推播過時，FORCE=1 會推播速報給你。"
 echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1,PROFILES=1"
 echo "  gcloud run jobs execute $JOB --region $REGION --wait"
 echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE,PROFILES"
+echo
+echo "手動重抓聚焦帳戶的帳戶月報（計畫 PR 11；寫 labels/{帳戶}.monthly，約 30 秒；平常每月 15 日起自動抓）："
+echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1,MONTHLY=1"
+echo "  gcloud run jobs execute $JOB --region $REGION --wait"
+echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE,MONTHLY"
