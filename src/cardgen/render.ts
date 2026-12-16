@@ -49,7 +49,10 @@ const row = (...children: Node[]) => h('div', { display: 'flex', marginBottom: 4
 export function cardTree(v: CardView): Node {
   // 內容寬 1080 − 72×2 = 936，兩欄各 468
   const rows: Node[] = [];
-  if (v.dist) rows.push(row(stat('當次撥回率', v.dist.rate, `${v.dist.label}・基準日 ${v.dist.baseDate}`, '#2997FF', 82, 936)));
+  if (v.dist) {
+    const sub = `${v.dist.label}・基準日 ${v.dist.baseDate}${v.dist.nextBaseDate ? `・下一次 ${v.dist.nextBaseDate}` : ''}`;
+    rows.push(row(stat('當次撥回率', v.dist.rate, sub, '#2997FF', 82, 936)));
+  }
   if (v.perf) {
     rows.push(
       row(

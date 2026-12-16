@@ -19,6 +19,8 @@ import {
   perfCode,
   perfsDiffer,
   periodOrder,
+  profileRows,
+  profileSummary,
   samePerfVariants,
   signed,
   subState,
@@ -122,6 +124,7 @@ export function FundRoutes() {
         <Route path="perf" element={<FundPerfPage {...props} />} />
         <Route path="nav" element={<FundNavPage {...props} />} />
         <Route path="settings" element={<FundSettingsPage {...props} />} />
+        <Route path="profile" element={<FundProfilePage {...props} />} />
         <Route path="share" element={<ShareRoute fund={fund} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
@@ -239,9 +242,10 @@ function FundMain({ fund, me, busy, save }: Props) {
             </div>
             <div className="kv">
               <span>下一次基準日</span>
-              <b>—</b>
+              <b>{fund.baseDate?.next ?? '—'}</b>
             </div>
           </div>
+          {fund.baseDate && <p className="label-sm">規則：{fund.baseDate.rule}</p>}
           <DistNote />
         </section>
       )}
@@ -285,6 +289,20 @@ function FundMain({ fund, me, busy, save }: Props) {
           <p className="body-text">從上線日起每天記錄淨值，目前還沒有資料。</p>
         )}
       </section>
+
+      {fund.profile && profileSummary(fund.profile).length > 0 && (
+        <section className="card-sec" aria-label="帳戶基本資料">
+          <CardHead title="帳戶基本資料" to={`${base}/profile`} />
+          <div className="profile-list">
+            {profileSummary(fund.profile).map((r) => (
+              <div key={r.label} className="profile-row">
+                <span>{r.label}</span>
+                <b>{r.value}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {me && (
         <section className="card-sec settings-card" aria-label={state === 'none' ? '到價提醒' : '所屬商品與提醒'}>
@@ -332,6 +350,71 @@ function FundMain({ fund, me, busy, save }: Props) {
           </Link>
         )}
       </div>
+      <Disclaimer />
+      <div className="spacer bottom-pad" />
+    </div>
+  );
+}
+
+/** 帳戶基本資料子頁（SPEC §3.10）：全部欄位照原文，引用的註列在欄位下方，註底下的表格照原表。 */
+function FundProfilePage({ fund }: Props) {
+  const back = useBack();
+  const p = fund.profile;
+  return (
+    <div className="page">
+      <SubHead title="帳戶基本資料" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
+      {p ? (
+        <section className="card-sec">
+          {profileRows(p).map((r) => (
+            <div key={r.label} className="profile-field">
+              <span className="label-sm">{r.label}</span>
+              <p className="body-text pre">{r.value}</p>
+              {r.notes.map((n) => (
+                <div key={n.num} className="profile-note">
+                  <p className="label-sm pre">
+                    註 {n.num}：{n.text}
+                  </p>
+                  {n.tables.map((t, ti) => (
+                    <div key={ti} className="note-table-wrap">
+                      <table className="table note-table">
+                        <tbody>
+                          {t.rows.map((row, ri) => (
+                            <tr key={ri}>
+                              {row.map((cell, ci) => (
+                                <td key={ci} className="pre">
+                                  {cell}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              {r.seeAlso.length > 0 && <p className="label-sm">見註 {r.seeAlso.join('、')}</p>}
+            </div>
+          ))}
+          <p className="label-sm">
+            資料來源：法巴人壽官網投資帳戶介紹
+            {p.sourceUrl && (
+              <>
+                （
+                <a href={p.sourceUrl} target="_blank" rel="noreferrer">
+                  PDF
+                </a>
+                ）
+              </>
+            )}
+            ，{p.checkedAt} 檢查
+          </p>
+        </section>
+      ) : (
+        <section className="card-sec">
+          <p className="body-text">帳戶基本資料準備中。</p>
+        </section>
+      )}
       <Disclaimer />
       <div className="spacer bottom-pad" />
     </div>

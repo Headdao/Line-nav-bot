@@ -5,6 +5,8 @@ import { parseNavPage, parseProductPage } from './parse.js';
 import { parsePerfPage } from './perf.js';
 import { parseDistPage } from './dist.js';
 import type { PerfDistPages } from '../core/perf.js';
+import { parseBasicPage, type BasicPage } from './basic.js';
+import { extractPdfItems, parseProfileItems, type ParsedProfilePdf } from './profile-pdf.js';
 
 export const BASE_URL = 'https://cardif.moneydj.com';
 const UA =
@@ -101,4 +103,41 @@ export async function fetchPerfDist(dma: string): Promise<PerfDistPages> {
     dist = undefined;
   }
   return { perf, dist };
+}
+
+// ── 帳戶基本資料與投資帳戶介紹 PDF（計畫 PR 10） ──
+
+export const basicUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp01.djhtm?a=${dma}`;
+
+export async function fetchBasic(dma: string): Promise<BasicPage | undefined> {
+  return parseBasicPage(await fetchBig5(basicUrl(dma)));
+}
+
+/** 投資帳戶介紹 PDF 只從官網這兩個網域下載 */
+const PDF_HOSTS = new Set(['life.cardif.com.tw', 'cardif.moneydj.com']);
+
+/** 下載 PDF（短網址會轉到 /documents/…pdf）；不是 PDF、超過 10 MB 都當失敗。 */
+export async function fetchPdf(url: string, retries = 2): Promise<Uint8Array> {
+  if (!PDF_HOSTS.has(new URL(url).hostname)) throw new Error(`不是官網網址：${url}`);
+  let lastErr: unknown;
+  for (let i = 0; i <= retries; i++) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/pdf' }, redirect: 'follow', signal: AbortSignal.timeout(30_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
+      if (!PDF_HOSTS.has(new URL(res.url || url).hostname)) throw new Error(`轉到官網以外的網址：${res.url}`);
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.length > 10 * 1024 * 1024) throw new Error(`PDF 太大（${buf.length} bytes）`);
+      if (String.fromCharCode(...buf.slice(0, 5)) !== '%PDF-') throw new Error(`不是 PDF：${url}`);
+      return buf;
+    } catch (e) {
+      lastErr = e;
+      await sleep(1000 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
+/** PDF → 解析結果；不是投資帳戶介紹（找不到 DMA 代號）時回 undefined */
+export async function parseProfilePdf(bytes: Uint8Array): Promise<ParsedProfilePdf | undefined> {
+  return parseProfileItems(await extractPdfItems(bytes));
 }

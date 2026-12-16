@@ -25,6 +25,10 @@ import { statsStore } from './stats-store.js';
 import { cardStore } from '../cardgen/store.js';
 import { firestoreAlertStore } from './alert-store.js';
 import { handlePostback, handleText, welcome, withAlertHits, type BotData, type OutMessage, type UserStore } from './commands.js';
+import { handleBaseDateCommand, parseBaseDateCommand } from './base-date.js';
+import { firestoreProfiles } from '../job/profile-store.js';
+import { taipeiNow } from '../core/calendar.js';
+import type { ProfileIndexEntry } from '../job/profiles.js';
 
 const secret = process.env.LINE_CHANNEL_SECRET ?? '';
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN ?? '';
@@ -34,6 +38,7 @@ const db = new Firestore({ ignoreUndefinedProperties: true });
 const stats = statsStore(db, token);
 const cards = process.env.CARDS_BUCKET ? cardStore(process.env.CARDS_BUCKET) : undefined;
 const alerts = firestoreAlertStore(db);
+const profiles = firestoreProfiles(db);
 
 // 設定快取 60 秒
 let configCache: { at: number; config: AppConfig } | undefined;
@@ -63,6 +68,7 @@ async function loadData(): Promise<ApiData> {
     perf: s.get('perf') as Record<string, unknown> | undefined,
     perfPeriods: config.perfPeriods,
     distNote: config.disclaimers.dist,
+    profileIndex: s.get('profileIndex') as Record<string, ProfileIndexEntry> | undefined,
   };
   cache = { at: Date.now(), data };
   return data;
@@ -134,9 +140,14 @@ async function handleEvent(ev: any) {
   } else if (ev.type === 'message' && ev.message?.type === 'text') {
     const msg: string = ev.message.text;
     const days = parseStatsCommand(msg);
-    // 「統計」只回覆給管理者；其他人照一般指令處理
-    if (days && adminUserId && userId === adminUserId) {
+    const baseCmd = parseBaseDateCommand(msg);
+    const isAdmin = !!adminUserId && userId === adminUserId;
+    // 「統計」「基準日 DMA118 …」只回覆給管理者；其他人照一般指令處理
+    if (days && isAdmin) {
       out = [{ type: 'text', text: (await stats.report(days, data, adminUserId)).slice(0, 5000) }];
+    } else if (baseCmd && isAdmin) {
+      out = [{ type: 'text', text: await handleBaseDateCommand(baseCmd, data, profiles, taipeiNow().date) }];
+      cache = undefined;
     } else {
       out = await handleText(msg, userId, data, users);
       cmd = classifyText(msg) ?? 'other';
@@ -176,6 +187,7 @@ createServer(async (req, res) => {
           loadData,
           getConfig,
           getHistory: async (code) => (await db.doc(`history/${code}`).get()).data() as NavHistory | undefined,
+          getProfile: profiles.getProfile,
           users,
           verify,
           ensureUser,

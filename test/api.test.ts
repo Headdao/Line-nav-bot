@@ -92,6 +92,21 @@ describe('public API', () => {
     // 紀錄最後一筆跟目前淨值日期對不上（某天沒寫進去）：不顯示漲跌
     expect(navChange({ dates: ['2026/12/08', '2026/12/09'], navs: [1, 2] }, '2026/12/10')).toBeNull();
   });
+
+  it('adds RR, the base-date rule with its next date, and the profile without internal fields', async () => {
+    const profile = { fields: { 投資類型: '組合型' }, basic: { 成立日期: '2020/01/02' }, rr: 'RR3', pdfHash: 'abc', sourceUrl: 'https://life.cardif.com.tw/x.pdf', checkedAt: '2026-12-16' };
+    const d = deps({
+      loadData: async () => ({ ...data, today: '2026-12-16', profileIndex: { DMA118: { rule: '每月第一個資產評價日', kind: { kind: 'nthTradingDayOfMonth', n: 1 }, rr: 'RR3' } } }),
+      getProfile: async (c) => (c === 'DMA118' ? profile : undefined),
+    }).d;
+    const b = JSON.parse((await call(d, 'GET', '/api/funds/DMA118')).body);
+    expect(b.rr).toBe('RR3');
+    expect(b.baseDate).toEqual({ code: 'DMA118', rule: '每月第一個資產評價日', next: '2027/01/04' });
+    expect(b.profile).toEqual({ fields: { 投資類型: '組合型' }, notes: {}, basic: { 成立日期: '2020/01/02' }, distRule: null, sourceUrl: 'https://life.cardif.com.tw/x.pdf', checkedAt: '2026-12-16' });
+    // 還沒有資料、或讀 profile 失敗：照常回應
+    const none = JSON.parse((await call(deps({ getProfile: async () => Promise.reject(new Error('x')) }).d, 'GET', '/api/funds/DMA118')).body);
+    expect(none).toMatchObject({ rr: null, baseDate: null, profile: null });
+  });
 });
 
 describe('personal API', () => {

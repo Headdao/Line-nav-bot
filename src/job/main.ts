@@ -8,15 +8,20 @@
  *   FORCE=1                    忽略交易日與時段（手動實測）
  *   SCAN=1                     這次一定做全站掃描並比對官網商品清單（自動加入新商品）
  *   PERF=1                     不等速報、這次一定抓績效與撥回（手動實測；搭配 FORCE=1）
+ *   PROFILES=1                 不等速報、這次一定重掃全部投資帳戶介紹 PDF（手動實測；搭配 FORCE=1）
  */
 import { lineClient } from '../line/client.js';
-import { fetchNavs, fetchPerfDist, fetchProduct, fetchProductList, perfUrl } from '../scraper/fetch.js';
+import { Firestore } from '@google-cloud/firestore';
+import { fetchBasic, fetchNavs, fetchPdf, fetchPerfDist, fetchProduct, fetchProductList, parseProfilePdf, perfUrl } from '../scraper/fetch.js';
+import { firestoreProfiles } from './profile-store.js';
 import { firestoreStore } from './firestore-store.js';
 import { runScrapeJob } from './scrape-job.js';
 
 const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
+const db = new Firestore({ ignoreUndefinedProperties: true });
+const profiles = firestoreProfiles(db);
 const result = await runScrapeJob({
-  store: firestoreStore(),
+  store: firestoreStore(db),
   fetchProduct,
   fetchProductList,
   fetchNavs: (codes) => fetchNavs(codes),
@@ -27,5 +32,7 @@ const result = await runScrapeJob({
   fetchPerfDist,
   perfSourceUrl: perfUrl,
   perfNow: process.env.PERF === '1',
+  profiles: { fetchBasic, fetchPdf, parsePdf: parseProfilePdf, getProfiles: profiles.getProfiles, saveProfiles: profiles.saveProfiles },
+  profilesNow: process.env.PROFILES === '1',
 });
 console.log(JSON.stringify(result));

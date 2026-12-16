@@ -1,4 +1,4 @@
-import type { AlertItem, AlertSetting, FundDetail, FundPerf, Me, Subs } from './types';
+import type { FundProfile, AlertItem, AlertSetting, FundDetail, FundPerf, Me, Subs } from './types';
 
 /** 帶正負號的數字：+0.03、-0.05、0.00 */
 export function signed(n: number, digits = 2): string {
@@ -154,7 +154,65 @@ export function withPlacement(me: Me, fund: FundDetail, product: string): Subs {
 /** 代號列：DMA112 月撥現｜DMA113 轉投入｜美元 */
 export function kicker(fund: FundDetail): string {
   const codes = fund.variants.map((v) => `${v.code} ${v.variant}`.trim());
-  return [...codes, fund.currency].filter(Boolean).join('｜');
+  return [...codes, fund.currency, fund.rr].filter(Boolean).join('｜');
+}
+
+export interface ProfileRow {
+  label: string;
+  value: string;
+  /** 這一列第一次引用的註，列在欄位下方 */
+  notes: { num: string; text: string; tables: { rows: string[][] }[] }[];
+  /** 前面已經列過的註，只寫「見註 N」 */
+  seeAlso: string[];
+}
+
+/** 帳戶頁欄位放前面的順序；其他照帳戶頁原本的順序 */
+const BASIC_FIRST = ['受委託投資管理公司', '成立日期', '經理人'];
+/** 帳戶頁和 PDF 重複的欄位，只留 PDF 的寫法 */
+const BASIC_SKIP = new Set(['委託投資種類', '委託投資範圍', '計價幣別', '管理費(%)', '保管費', '風險報酬等級', '標的類型']);
+
+/**
+ * 帳戶基本資料子頁的列（SPEC §3.10）：先列帳戶頁的投信、成立日期、經理人，再照 PDF 順序列欄位。
+ * 註列在第一個引用它的欄位下方，之後引用同一個註的欄位寫「見註 N」；沒被引用的註不列。
+ */
+export function profileRows(profile: FundProfile): ProfileRow[] {
+  const basic = Object.entries(profile.basic)
+    .filter(([k]) => !BASIC_SKIP.has(k))
+    .sort(([a], [b]) => rank(a) - rank(b));
+  const shown = new Set<string>();
+  const rows: ProfileRow[] = basic.map(([label, value]) => ({ label, value, notes: [], seeAlso: [] }));
+  for (const [label, value] of Object.entries(profile.fields)) {
+    const nums = Object.entries(profile.notes)
+      .filter(([, n]) => n.refBy.includes(label))
+      .map(([k]) => k)
+      .sort((a, b) => Number(a) - Number(b));
+    const row: ProfileRow = { label, value, notes: [], seeAlso: [] };
+    for (const n of nums) {
+      if (shown.has(n)) row.seeAlso.push(n);
+      else {
+        shown.add(n);
+        row.notes.push({ num: n, text: profile.notes[n].text, tables: profile.notes[n].tables ?? [] });
+      }
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+function rank(k: string): number {
+  const i = BASIC_FIRST.indexOf(k);
+  return i < 0 ? BASIC_FIRST.length : i;
+}
+
+/** 單檔頁摘要卡顯示的幾列：投信、成立日期、投資類型、投資區域（有幾列放幾列） */
+export function profileSummary(profile: FundProfile): { label: string; value: string }[] {
+  const pick = (k: string, from: Record<string, string>) => (from[k] ? [{ label: k, value: from[k] }] : []);
+  return [
+    ...pick('受委託投資管理公司', profile.basic),
+    ...pick('成立日期', profile.basic),
+    ...pick('投資類型', profile.fields),
+    ...pick('投資區域', profile.fields),
+  ].map((r) => ({ ...r, value: r.value.replace(/[（(]\s*註[^）)]*[）)]/g, '').trim() }));
 }
 
 /** 這檔目前的到價提醒門檻（提醒存在組頭，例如 DMA113 的頁面看 DMA112）。 */

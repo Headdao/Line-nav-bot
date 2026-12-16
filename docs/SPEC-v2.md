@@ -170,20 +170,31 @@ interface Alert {
 
 ```ts
 {
-  distRule?: string;          // 撥回基準日規則原文，例如「每月第一個交易日」
-  distRuleKind?: { kind: 'dayOfMonthRollForward'; day: number } | { kind: 'daysOfMonthRollForward'; days: number[] } | { kind: 'firstTradingDayOfMonth' } | { kind: 'unknown' }; // 解析成可計算的規則；無法辨識時為 unknown
-  fields: Record<string, string>; // 其他基本資料，key = PDF 上的欄位名原文（例如成立日、計價幣別、代操機構、撥回機制），值保留原文，含「（註 3）」這類引註
-  notes?: Record<string, {      // 欄位引用的註（比爾 2026/12/16：如有註要連同註一起抓），key = 註號，例如 '3'
+  distRule?: string;          // 撥回基準日規則原文，例如「每月第一個資產評價日」；欄位只寫「有（註 3）」時取註裡「基準日為…」那一句
+  distRuleKind?:              // 解析成可計算的規則（PR 10 實作，涵蓋 58 份 PDF 的全部寫法）
+    | { kind: 'daysOfMonthRollForward'; days: number[]; months?: number[] } // 每月第 N 日（可多個），遇非評價日順延
+    | { kind: 'nthTradingDayOfMonth'; n: number; months?: number[] }        // 每月第 N 個資產評價日（第一個、第 12 個、第十六個）
+    | { kind: 'lastTradingDayOfMonth'; months?: number[] }                 // 每月最後一個資產評價日
+    | { kind: 'none' }                                                     // 「無」：累積型
+    | { kind: 'unknown' };                                                 // 認不出來，只顯示原文
+                              // months：每季型（「每季（每年 1、4、7 及 10 月）第一個資產評價日」）
+  fields: Record<string, string>; // 投資帳戶介紹 PDF 的欄位，key = 欄位名去空白、去「（註 N）」，值保留原文（含「（註 3）」）
+  notes?: Record<string, {      // 欄位引用的註（比爾 2026/12/16：如有註要連同註一起抓），key = 註號，例如 '3'（「註三」也轉成 '3'）
     text: string;               // 註的全文，跨行接起來
-    tables?: { rows: string[][] }[]; // 註底下的表格（例如歷次每單位撥回金額與適用時點），依原表列與欄存，不改寫
+    tables?: { rows: string[][] }[]; // 註底下的表格；Firestore 不收巢狀陣列，存成 rows: { cells: string[] }[]，讀出時轉回
     refBy: string[];            // 引用這個註的欄位名
   }>;
-  pdfUrl: string;
-  pdfHash: string;            // PDF 內容雜湊，用來判斷是否需要重新解析
-  parsedAt: Timestamp;
-  manual?: boolean;           // 比爾手動補的資料，不會被自動解析覆蓋
+  basic?: Record<string, string>; // 帳戶頁 mcp01 的欄位（受委託投資管理公司、成立日期、經理人…）
+  rr?: string;                // 風險報酬等級（帳戶頁，沒有時用 PDF 的風險等級）
+  title?: string;
+  sourceUrl?: string;         // 投資帳戶介紹 PDF 網址（從帳戶頁讀）
+  pdfHash?: string;           // SHA-256，每月比對，一樣就不重新解析
+  checkedAt: string;          // 最後檢查日 YYYY-MM-DD；這個月檢查過就不再抓
+  manual?: boolean;           // 比爾手動補的規則，重掃 PDF 不覆寫
 }
 ```
+
+速報快照另存 `snapshots/latest.profileIndex: Record<code, { rule, kind, rr }>`（很小），webhook 文字查詢不必多讀；LIFF 單檔頁才讀完整的 `profiles/{code}`。
 
 ---
 
@@ -346,18 +357,22 @@ interface InsurerAdapter {
   - 有些帳戶的基準日只寫在註裡，例如「提減（撥回）基準日或頻率：有（註 3）」，註 3 才寫「基準日為每月 1 日、16 日，如遇非資產評價日時則順延至次一資產評價日」。`distRule` 要從欄位值和它引用的註一起找。
   - LIFF 顯示：帳戶基本資料卡（以及聚焦標的的標示子頁）在欄位下方用小字列出它引用的註，註的表格照原表呈現；同一個註被多個欄位引用時只列一次，放在第一個引用處，其他欄位寫「見註 N」。
   - 只抓被欄位引用的註；不被引用的通用註（例如「各投資標的之投資內容請於本公司網站…」）不顯示。
-- **下一個基準日**：不從 PDF 讀日期，由程式依規則推算，使用 v1 `src/core/calendar.ts` 的台灣假日表（非資產評價日 = 週末與台灣假日）。`distRuleKind` 至少支援：
-  - `dayOfMonthRollForward(N)`：每月第 N 日，遇非評價日順延（例如科技智選：每月 16 日）。
-  - `daysOfMonthRollForward([N1, N2])`：每月多個日期（示意頁的趨勢創新：每月 1 日、16 日）。
-  - `firstTradingDayOfMonth`：每月第一個交易日。
-  - 其他寫法先歸為 `unknown`，只顯示原文。
+- **下一個基準日**：不從 PDF 讀日期，由程式依規則推算，使用 v1 `src/core/calendar.ts` 的台灣假日表（非資產評價日 = 週末與台灣假日）。規則種類見 §2.7 `distRuleKind`。今天剛好是基準日時「下一次」就是今天。推算碰到假日表沒有的年份時照算，但 Job 在 45 天前就在比爾的速報加一行「請補 20XX 年假日表」。
 - **顯示**：
-  - LIFF 單檔頁：「撥回基準日：每月第一個交易日（下一次：2027/01/04）」，下方列出基本資料。
-  - 單檔文字查詢「DMA118」：加一行「下一次撥回基準日：2027/01/04」。
+  - LIFF 單檔頁：當次撥回卡兩欄「當次基準日／下一次基準日」，最後一行「規則：每月第一個資產評價日」；開場區代號列加 RR；另有「帳戶基本資料」摘要卡（投信、成立日期、投資類型、投資區域）和子頁 `/fund/:code/profile`（全部欄位、註在第一個引用的欄位下方、其他引用處寫「見註 N」、註的表格照原表）。
+  - 單檔文字查詢「DMA118」：績效區塊加一行「📅 下一次撥回基準日 2027/01/04（每月第一個資產評價日）」；規則認不出來時寫「📅 撥回基準日：原文」。
+  - 分享圖卡：當次撥回那一行後面加「・下一次 2027/01/04」，圖卡版本升到 v2。
   - 累積型標的沒有撥回，不顯示。
 - **失敗與備案**：
-  - 規則無法辨識（`unknown`）時，只顯示規則原文，不推算日期，並列入比爾的速報。
-  - 管理指令「基準日 DMA118 每月第一個交易日」可手動補規則，標記 `manual: true`。
+  - 規則無法辨識（`unknown`）時，只顯示規則原文，不推算日期，並列入比爾的速報（同一個原文只通知一次）。
+  - 規則跟上個月不同、PDF 改版（雜湊不同）也通知比爾。
+  - 管理指令「基準日 DMA118 每月第一個資產評價日」（只有管理者能用）可手動補規則，同組代號一起設定，標記 `manual: true`。
+- **實測結果（PR 10，2026/12/16）**：
+  - DMA001～117 的投資帳戶介紹網址是 `life.cardif.com.tw/dmaXXX`（302 到 `/documents/418719/1546575/{代號組}.pdf`），共 58 份；DMA118 以後這個短網址 404，帳戶頁 mcp01 直接連 PDF（例如 `127.pdf`）。所以一律從帳戶頁讀連結，讀不到才用短網址。
+  - 58 份都是一頁、文字型（poppler 缺中文字型對照會讀不出，pdfjs-dist 加 cMap 可以）。版面是兩欄表格加「註 N」，用每個字串的座標拆欄位，不靠純文字。
+  - 同一份 PDF 的兩個代號，值可能分欄寫（例如 DMA083 月撥現「每月第一個資產評價日」、DMA084 累積「無」）。
+  - 基準日寫法：每月第一個資產評價日（最多）、每月 16 日、每月 1 日與 16 日、第 12／16 個資產評價日、最後一個資產評價日、第 16 個日曆日、每季第一個資產評價日、無；6 份（12 個代號）只寫「有（註 3）」，規則在註 3。
+  - 帳戶頁 mcp01 有 RR、受委託投資管理公司、成立日期、經理人。
 - **開工時實測**：月報 PDF 的網址規則（是否可由代號與年月組出）、上架日期、是否每個帳戶一份（同一帳戶的各撥回方式共用）、文字可否直接取出（若是掃描圖片就要改走人工補）。
 
 ### 3.11 類全委標示（產品特色展示）
