@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Routes_ } from '../src/App';
 import { AppProvider } from '../src/lib/context';
 import { formatCodes, headlineDate } from '../src/lib/format';
-import { mockApi } from '../src/lib/mock';
+import { MOCK_HITS, mockApi } from '../src/lib/mock';
 import { mockPlatform, type Platform } from '../src/lib/platform';
 
 afterEach(cleanup);
@@ -215,7 +215,7 @@ describe('單檔頁 審查修正', () => {
     const { subState, currentProduct } = await import('../src/lib/fund');
     const { mockFund } = await import('../src/lib/mock');
     const f = mockFund('DMA118');
-    const me = { codes: ['DMA118', 'DMA119'], series: ['豐收富利'], placement: {}, groups: [] };
+    const me = { codes: ['DMA118', 'DMA119'], series: ['豐收富利'], placement: {}, groups: [], alerts: [], hits: [] };
     expect(subState(me, f)).toBe('whole');
     expect(currentProduct(me, f)).toBe('豐收富利');
     expect(subState({ ...me, series: [] }, f)).toBe('single');
@@ -282,7 +282,7 @@ describe('搜尋 helpers', () => {
     expect(codes('價值大師')).toEqual(['DMA128']);
     expect(codes('')).toEqual([]);
     const f = MOCK_FUNDS.funds.find((x) => x.code === 'DMA112')!;
-    const me = { codes: [], series: ['好利成彰'], placement: {}, groups: [] };
+    const me = { codes: [], series: ['好利成彰'], placement: {}, groups: [], alerts: [], hits: [] };
     expect(rowState(me, f, MOCK_FUNDS.series)).toBe('whole');
     expect(rowState({ ...me, series: [], codes: ['DMA113'] }, f, MOCK_FUNDS.series)).toBe('single');
     expect(toggleFund({ ...me, series: [] }, f, true).codes).toEqual(['DMA112', 'DMA113']);
@@ -387,6 +387,58 @@ describe('搜尋訂閱 審查修正', () => {
     const { heads } = await import('../src/lib/search');
     const { MOCK_FUNDS } = await import('../src/lib/mock');
     expect(heads([...MOCK_FUNDS.funds].reverse()).map((f) => f.code)).toEqual(['DMA070', 'DMA112', 'DMA114', 'DMA116', 'DMA118', 'DMA128']);
+  });
+});
+
+describe('到價提醒', () => {
+  it('pins unread alerts on 我的標的 and clears them only on 知道了', async () => {
+    const api = mockApi(undefined, { hits: MOCK_HITS });
+    const clear = vi.spyOn(api, 'clearHits');
+    renderAt('/', api);
+    const card = await screen.findByRole('region', { name: '到價提醒' });
+    expect(card.textContent).toContain('摩根-豐收富利PLUS(DMA114/115) 2026/12/12 淨值 9.48，低於你設的 9.5。');
+    expect(clear).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '知道了' })));
+    expect(clear).toHaveBeenCalledWith(['DMA114:navBelow@2026/12/12']);
+    expect(screen.queryByRole('region', { name: '到價提醒' })).toBeNull();
+  });
+
+  it('shows no alert card without hits', async () => {
+    renderAt('/');
+    await screen.findByText('豐收富利');
+    expect(screen.queryByRole('region', { name: '到價提醒' })).toBeNull();
+  });
+
+  it('fund page shows the current thresholds, also for funds not subscribed', async () => {
+    renderAt('/fund/DMA118', mockApi({ codes: [], series: [], placement: {} }, { alerts: [{ code: 'DMA118', type: 'navAbove', threshold: 10, armed: true }] }));
+    const row = await screen.findByRole('link', { name: /到價提醒/ });
+    expect(row.textContent).toContain('高於 10');
+    expect(row.getAttribute('href')).toBe('/fund/DMA118/settings');
+    expect(screen.queryByRole('button', { name: '取消訂閱' })).toBeNull();
+  });
+
+  it('saves thresholds from the settings page on the group head, and validates input', async () => {
+    const api = mockApi(undefined, { alerts: [] });
+    const put = vi.spyOn(api, 'putAlert');
+    renderAt('/fund/DMA113/settings', api);
+    const form = await screen.findByRole('form', { name: '到價提醒' });
+    expect(form.textContent).toContain('DMA112、DMA113 是同一個淨值');
+    const [above, below] = screen.getAllByRole('textbox') as HTMLInputElement[];
+    fireEvent.change(above, { target: { value: '9' } });
+    fireEvent.change(below, { target: { value: '9.5' } });
+    fireEvent.click(screen.getByRole('button', { name: '儲存提醒' }));
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '「高於」要比「低於」大');
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.change(above, { target: { value: '10.5' } });
+    fireEvent.change(below, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: '儲存提醒' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('「低於」請填大於 0 的數字');
+    fireEvent.change(below, { target: { value: '' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '儲存提醒' })));
+    expect(put).toHaveBeenCalledWith('DMA113', { above: 10.5, below: null });
+    expect(await screen.findByText('已儲存提醒。')).toBeTruthy();
+    expect(screen.getByText(/不會主動推播/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
 });
 

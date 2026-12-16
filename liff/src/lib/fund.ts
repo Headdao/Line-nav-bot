@@ -1,4 +1,4 @@
-import type { FundDetail, FundPerf, Me, Subs } from './types';
+import type { AlertItem, AlertSetting, FundDetail, FundPerf, Me, Subs } from './types';
 
 /** 帶正負號的數字：+0.03、-0.05、0.00 */
 export function signed(n: number, digits = 2): string {
@@ -152,4 +152,36 @@ export function withPlacement(me: Me, fund: FundDetail, product: string): Subs {
 export function kicker(fund: FundDetail): string {
   const codes = fund.variants.map((v) => `${v.code} ${v.variant}`.trim());
   return [...codes, fund.currency].filter(Boolean).join('｜');
+}
+
+/** 這檔目前的到價提醒門檻（提醒存在組頭，例如 DMA113 的頁面看 DMA112）。 */
+export function alertSettingOf(me: Me | null, fund: FundDetail): AlertSetting {
+  const head = fund.group[0] ?? fund.code;
+  const find = (type: AlertItem['type']) => me?.alerts.find((a) => a.code === head && a.type === type)?.threshold ?? null;
+  return { above: find('navAbove'), below: find('navBelow') };
+}
+
+/** 設定列右邊的摘要，例如「高於 10.2・低於 9.5」 */
+export function alertSummary(s: AlertSetting): string {
+  const parts = [s.above != null && `高於 ${s.above}`, s.below != null && `低於 ${s.below}`].filter(Boolean);
+  return parts.length ? parts.join('・') : '未設定';
+}
+
+/**
+ * 輸入框的文字轉門檻：空白 = 不提醒（null）；不合法時回傳錯誤訊息。
+ * 規則跟後端一致：大於 0、最多 4 位小數、高於要比低於大。
+ */
+export function parseAlertForm(aboveText: string, belowText: string): AlertSetting | string {
+  const one = (t: string, label: string): number | null | string => {
+    const v = t.trim();
+    if (!v) return null;
+    if (!/^\d+(\.\d{1,4})?$/.test(v) || Number(v) <= 0) return `「${label}」請填大於 0 的數字，最多 4 位小數`;
+    return Number(v);
+  };
+  const above = one(aboveText, '高於');
+  if (typeof above === 'string') return above;
+  const below = one(belowText, '低於');
+  if (typeof below === 'string') return below;
+  if (above != null && below != null && above <= below) return '「高於」要比「低於」大';
+  return { above, below };
 }

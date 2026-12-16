@@ -1,8 +1,9 @@
 import { FEATURED_CODES, NAME_OVERRIDES } from '../config.js';
 import { defaultShortName } from '../core/naming.js';
-import { buildSubscriptionLines, formatCodes, formatReport, seriesTags, siblings, type Catalog, type Subscription } from '../core/report.js';
+import { buildSubscriptionLines, formatCodes, formatReport, LINE_MAX_MESSAGES, seriesTags, siblings, type Catalog, type Subscription } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { publicNavUrl } from '../scraper/fetch.js';
+import { hitsMessage, type AlertHit } from '../core/alerts.js';
 
 export interface BotData {
   catalog: Catalog;
@@ -61,6 +62,24 @@ const label = (s: string) => (s.length > 20 ? s.slice(0, 19) + '…' : s);
 export function displayName(data: BotData, code: string): string {
   const f = data.catalog.funds.get(code)!;
   return NAME_OVERRIDES[code] ?? defaultShortName(f);
+}
+
+/** 名稱加合併代號，例如「摩根-豐收富利PLUS(DMA114/115)」；已下架的標的只顯示代號。 */
+export function nameWithCodes(data: BotData, code: string): string {
+  if (!data.catalog.funds.has(code)) return code;
+  return `${displayName(data, code)}(${formatCodes(siblings(data.catalog, code))})`;
+}
+
+/**
+ * 「淨值」回覆加上到價提醒（SPEC §3.6）：有命中時在速報前多一則，速報本身不動，轉貼不會帶到提醒。
+ * LINE 一次 reply 最多 5 則；速報已經用滿 5 則時（極少見），提醒併進第一則的最前面，不丟掉速報的任何一段。
+ */
+export function withAlertHits(report: OutMessage[], hits: AlertHit[], data: BotData): OutMessage[] {
+  if (!hits.length) return report;
+  const note = hitsMessage(hits, (c) => nameWithCodes(data, c));
+  if (report.length < LINE_MAX_MESSAGES) return [text(note), ...report];
+  const [first, ...rest] = report;
+  return [{ ...first, text: `${note}\n\n${first.text}`.slice(0, 5000) }, ...rest];
 }
 
 /** 某檔標的上架的商品清單與最新淨值。 */

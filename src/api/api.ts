@@ -3,7 +3,8 @@
  * 這裡是純邏輯：輸入請求、回傳狀態碼與 JSON，Firestore 和 LINE 由 deps 提供，方便測試。
  *
  * 公開（不需登入，CDN 可快取 5 分鐘）：GET /api/config、GET /api/funds、GET /api/funds/:code
- * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened
+ * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened、
+ *   GET /api/me/cards/:code、PUT /api/me/alerts/:code、DELETE /api/me/alert-hits
  */
 import type { AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
@@ -12,6 +13,8 @@ import { buildSubscriptionLines, siblings, type Subscription } from '../core/rep
 import { displayName, navLink, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
 import type { VerifiedUser } from './auth.js';
 import { cardAvailability, cardKey, cardView, type CardView } from '../cardgen/view.js';
+import { hitSentence, MAX_ALERTS, parseThreshold, setAlerts, type Alert, type AlertHit } from '../core/alerts.js';
+import { nameWithCodes } from '../webhook/commands.js';
 
 export interface ApiRequest {
   method: string;
@@ -44,6 +47,8 @@ export interface ApiDeps {
   verify(idToken: string | undefined): Promise<VerifiedUser | undefined>;
   /** 記一次 LIFF 開啟（統計） */
   recordOpen(userId: string): Promise<void>;
+  /** 到價提醒（計畫 PR 13） */
+  alerts: AlertStore;
   /** 分享圖卡（計畫 PR 9）：存放在公開讀取的 Cloud Storage；沒設定 bucket 時為 undefined */
   cards?: CardStore;
 }
@@ -54,6 +59,16 @@ export interface CardStore {
   exists(key: string): Promise<boolean>;
   save(key: string, png: Buffer): Promise<void>;
   render(view: CardView): Promise<Buffer>;
+}
+
+/** alerts/{userId}、alertHits/{userId} 的讀寫；update、clearHits 要用 transaction，避免跟每日評估互相蓋掉。 */
+export interface AlertStore {
+  get(userId: string): Promise<Alert[]>;
+  /** 讀出、套用 fn、寫回，回傳寫回的清單 */
+  update(userId: string, fn: (items: Alert[]) => Alert[]): Promise<Alert[]>;
+  getHits(userId: string): Promise<AlertHit[]>;
+  /** 只刪指定 id 的紀錄 */
+  clearHits(userId: string, ids: string[]): Promise<void>;
 }
 
 export const PUBLIC_CACHE = 'public, max-age=300';
@@ -117,7 +132,45 @@ export function myGroups(data: ApiData, sub: Subscription) {
   return groups;
 }
 
-const meBody = (data: ApiData, sub: Subscription) => ({ codes: sub.codes, series: sub.series, placement: sub.placement ?? {}, groups: myGroups(data, sub) });
+/** LIFF 用的提醒清單（每日評估用的 checkedDate 等內部欄位不送出）。 */
+const alertView = (items: Alert[]) => items.map((a) => ({ code: a.code, type: a.type, threshold: a.threshold, armed: a.armed }));
+
+/** 未讀的提醒紀錄，附一句完整句子（不含 emoji，LIFF 直接顯示）。 */
+export const hitView = (data: ApiData, hits: AlertHit[]) => hits.map((h) => ({ id: h.id, code: h.code, type: h.type, navDate: h.navDate, text: hitSentence(h, nameWithCodes(data, h.code)) }));
+
+async function meBody(deps: ApiDeps, userId: string, data: ApiData, sub: Subscription) {
+  const [alerts, hits] = await Promise.all([deps.alerts.get(userId), deps.alerts.getHits(userId)]);
+  return {
+    codes: sub.codes,
+    series: sub.series,
+    placement: sub.placement ?? {},
+    groups: myGroups(data, sub),
+    alerts: alertView(alerts),
+    hits: hitView(data, hits),
+  };
+}
+
+/** PUT /api/me/alerts/:code 的內容：{ above: number|null, below: number|null } */
+function parseAlertSetting(body: string | undefined) {
+  try {
+    const o = JSON.parse(body ?? '');
+    const above = parseThreshold(o?.above ?? null);
+    const below = parseThreshold(o?.below ?? null);
+    if (above === undefined || below === undefined) return undefined;
+    return { above, below };
+  } catch {
+    return undefined;
+  }
+}
+
+function parseIds(body: string | undefined): string[] | undefined {
+  try {
+    const ids = JSON.parse(body ?? '')?.ids;
+    return Array.isArray(ids) && ids.length <= 100 && ids.every((x) => typeof x === 'string') ? ids : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function parseSubs(body: string | undefined): Subscription | undefined {
   try {
@@ -189,7 +242,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     if (path === '/api/me' && method === 'GET') {
       await deps.ensureUser(user);
       const [sub, data] = await Promise.all([deps.users.getSubs(user.userId), deps.loadData()]);
-      return json(200, meBody(data, sub), PRIVATE_CACHE);
+      return json(200, await meBody(deps, user.userId, data, sub), PRIVATE_CACHE);
     }
     if (path === '/api/me/subs' && method === 'PUT') {
       if (Buffer.byteLength(req.body ?? '', 'utf8') > MAX_BODY) return error(413, '資料太大');
@@ -198,7 +251,36 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       const data = await deps.loadData();
       const sub = normalizeSubs(data, input);
       await deps.users.setSubs(user.userId, sub);
-      return json(200, meBody(data, sub), PRIVATE_CACHE);
+      return json(200, await meBody(deps, user.userId, data, sub), PRIVATE_CACHE);
+    }
+    const alert = /^\/api\/me\/alerts\/(DMA\d{3})$/i.exec(path);
+    if (alert && method === 'PUT') {
+      const data = await deps.loadData();
+      const raw = alert[1].toUpperCase();
+      if (!data.catalog.funds.has(raw)) return error(404, '找不到這檔標的');
+      const setting = parseAlertSetting(req.body);
+      if (!setting) return error(400, '門檻要是大於 0 的數字，最多 4 位小數');
+      if (setting.above != null && setting.below != null && setting.above <= setting.below)
+        return error(400, '「高於」要比「低於」大');
+      // 月撥現／轉投入同一個淨值，提醒一律存在組頭，同一檔不會有兩份
+      const code = siblings(data.catalog, raw)[0];
+      let tooMany = false;
+      const items = await deps.alerts.update(user.userId, (cur) => {
+        const next = setAlerts(cur, code, setting);
+        if (next.length > MAX_ALERTS && next.length > cur.length) {
+          tooMany = true;
+          return cur;
+        }
+        return next;
+      });
+      if (tooMany) return error(400, `提醒最多 ${MAX_ALERTS} 條，請先刪掉其他標的的提醒`);
+      return json(200, { alerts: alertView(items) }, PRIVATE_CACHE);
+    }
+    if (path === '/api/me/alert-hits' && method === 'DELETE') {
+      const ids = parseIds(req.body);
+      if (!ids) return error(400, '格式不對：需要 { ids: string[] }');
+      await deps.alerts.clearHits(user.userId, ids);
+      return { status: 204, headers: { 'Cache-Control': PRIVATE_CACHE }, body: '' };
     }
     const card = /^\/api\/me\/cards\/(DMA\d{3})$/i.exec(path);
     if (card && method === 'GET') {

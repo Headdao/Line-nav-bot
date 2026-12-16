@@ -5,7 +5,7 @@ import { PRODUCTS } from '../src/config.js';
 import { buildCatalog, catalogFromJSON, catalogToJSON, type Subscription } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
-import { handlePostback, handleText, welcome, type BotData, type UserStore } from '../src/webhook/commands.js';
+import { handlePostback, handleText, welcome, withAlertHits, type BotData, type UserStore } from '../src/webhook/commands.js';
 import { verifySignature } from '../src/webhook/signature.js';
 import { shortLinkCode } from '../src/webhook/short-link.js';
 
@@ -22,6 +22,32 @@ function memUsers(): UserStore & { db: Record<string, Subscription> } {
   const db: Record<string, Subscription> = {};
   return { db, getSubs: async (u) => db[u] ?? { codes: [], series: [] }, setSubs: async (u, sub) => void (db[u] = sub) };
 }
+
+describe('price alerts in the 淨值 reply', () => {
+  const hit = { id: 'h', alertId: 'DMA114:navBelow', type: 'navBelow' as const, code: 'DMA114', threshold: 9.5, nav: 9.48, navDate: '2026/12/10' };
+
+  it('adds one alert message before the untouched report only when there are hits', async () => {
+    const report = await handleText('淨值', 'U1', data, memUsers());
+    expect(withAlertHits(report, [], data)).toBe(report);
+    const out = withAlertHits(report, [hit], data);
+    expect(out).toHaveLength(report.length + 1);
+    expect(out.slice(1)).toEqual(report);
+    expect(out[0].text).toContain('(DMA114/115) 2026/12/10 淨值 9.48，低於你設的 9.5。');
+    expect(out[0].text).not.toMatch(/https?:/);
+  });
+
+  it('folds the alert into the first message when the report already uses all 5', () => {
+    const five = Array.from({ length: 5 }, (_, i) => ({ type: 'text' as const, text: `part ${i}` }));
+    const out = withAlertHits(five, [hit], data);
+    expect(out).toHaveLength(5);
+    expect(out[0].text).toMatch(/^🔔 到價提醒[\s\S]*\n\npart 0$/);
+    expect(out.slice(1)).toEqual(five.slice(1));
+  });
+
+  it('shows a delisted fund by its code', () => {
+    expect(withAlertHits([], [{ ...hit, code: 'DMA999' }], data)[0].text).toContain('DMA999 2026/12/10');
+  });
+});
 
 describe('webhook commands', () => {
   it('uses the short link domain when set', async () => {

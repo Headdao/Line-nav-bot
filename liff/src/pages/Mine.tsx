@@ -33,6 +33,22 @@ export function Mine() {
     }
   }
 
+  // 到價提醒：按「知道了」才清除（讀取本身不清除，網路重試時不會漏看）
+  async function dismissHits() {
+    if (!me?.hits.length) return;
+    const ids = me.hits.map((h) => h.id);
+    setBusy(true);
+    setError(null);
+    try {
+      await api.clearHits(ids);
+      setMe((m) => m && { ...m, hits: m.hits.filter((h) => !ids.includes(h.id)) });
+    } catch (e) {
+      setError(`沒有清除成功：${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const removeRow = (row: MyRow) =>
     me && save({ codes: me.codes.filter((c) => !row.codes.includes(c)), series: me.series, placement: me.placement });
   const removeWhole = (name: string) => me && save({ codes: me.codes, series: me.series.filter((s) => s !== name), placement: me.placement });
@@ -72,6 +88,20 @@ export function Mine() {
         <p className="notice" role="alert">
           {error}
         </p>
+      )}
+
+      {me && me.hits.length > 0 && !editing && (
+        <section className="alert-card" aria-label="到價提醒">
+          <h2>到價提醒</h2>
+          {me.hits.map((h) => (
+            <p key={h.id}>
+              <Link to={`/fund/${h.code}`}>{h.text}</Link>
+            </p>
+          ))}
+          <button type="button" className="btn btn-soft" disabled={busy} onClick={dismissHits}>
+            知道了
+          </button>
+        </section>
       )}
 
       {me && rows === 0 && (

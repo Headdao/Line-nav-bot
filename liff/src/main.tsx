@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { httpApi } from './lib/api';
 import { initLiff } from './lib/liff';
-import { mockApi } from './lib/mock';
+import { MOCK_HITS, mockApi } from './lib/mock';
 import { liffPlatform, mockPlatform } from './lib/platform';
 import './styles.css';
 
@@ -11,7 +11,7 @@ const root = createRoot(document.getElementById('root')!);
 
 initLiff().then(
   (session) => {
-    const api = session.mock ? mockApi() : httpApi(session.getIdToken);
+    const api = session.mock ? mockApi(undefined, { hits: MOCK_HITS }) : httpApi(session.getIdToken);
     root.render(
       <StrictMode>
         <App api={api} platform={session.mock ? mockPlatform() : liffPlatform} />

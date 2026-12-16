@@ -125,7 +125,7 @@ v1 已有欄位保留原名：
   series: string[];                       // 整個系列訂閱（完整列出的保單，如好利成彰）
   placement?: Record<string, string>;     // 多商品標的要列在哪個系列
   // v2 新增
-  hasAlerts?: boolean;                    // 有啟用中的提醒（提醒評估只查這些人，第 3.6 節）
+  // hasAlerts：PR 13 不需要。提醒評估直接列出 alerts 集合（刪光提醒時整份文件刪掉），不掃 users/
   paidUntil?: string;                     // 付費推播到期日 YYYY-MM-DD；沒有 = 免費版
   displayName?: string;                   // 從 LIFF profile 取得，付費對帳用
   adminNote?: string;                     // 比爾手動加的備註
@@ -225,10 +225,10 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 |---|---|---|
 | GET | `/api/funds` | 全部標的摘要（`catalog` + `funds` + 每檔預設績效） |
 | GET | `/api/funds/:code` | 單檔詳情：完整 `perf`、同組代號 |
-| GET | `/api/me` | `{ codes, series, placement, paidUntil, hits }` |
+| GET | `/api/me` | `{ codes, series, placement, groups, alerts, hits }`（`paidUntil` 等付費推播再加；`hits` 每筆附完整句子 `text`） |
 | PUT | `/api/me/subs` | body `{ codes, series, placement }`，整批取代；伺服器驗證代號與系列存在、自動補齊合併列示的同組代號，與文字指令共用同一個寫入函式 |
-| DELETE | `/api/me/alert-hits` | 前端顯示完提醒後呼叫，清除 `alertHits`（第二階段） |
-| GET/PUT | `/api/me/alerts` | 第二階段 |
+| DELETE | `/api/me/alert-hits` | body `{ ids }`；使用者按「知道了」後呼叫，只清除這些 id（顯示之後才新增的保留）（PR 13） |
+| PUT | `/api/me/alerts/:code` | body `{ above, below }`，數字或 null；一次設定一檔的高於／低於，存在同組組頭；上限 20 條（PR 13，取代原本的 GET/PUT `/api/me/alerts` 整批取代，避免兩個頁面同時改時互相蓋掉）。目前的提醒清單由 `GET /api/me` 的 `alerts` 帶回 |
 
 - 第一次呼叫 `/api/me` 時，若 `users/{id}` 不存在就建立，並寫入 `displayName`、`shortId`。
 - **LIFF 只從 Rich Menu 開啟**（第 3.12 節），聊天室的回覆一律不放 LIFF 連結。

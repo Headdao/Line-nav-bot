@@ -42,6 +42,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     },
     saveRun: async (d, s) => void (runs[d] = { ...s }),
     getUserSubs: async () => undefined,
+    evaluateAlerts: vi.fn(async (_navs: Record<string, NavPoint>) => 0),
     getAppConfig: async () => DEFAULT_APP_CONFIG,
   };
   return { store, runs, history, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
@@ -136,6 +137,23 @@ describe('scrape job', () => {
     const r = await runScrapeJob({ store, fetchProduct, fetchNavs, now: new Date('2026-12-16T12:15:00+08:00'), log: (m) => logs.push(m), scanEveryDays: 0 });
     expect(r.outcome).toBe('ran');
     expect(logs.some((l) => l.includes('淨值紀錄寫入失敗'))).toBe(true);
+  });
+
+  it('evaluates price alerts with the latest NAVs every run, and a failure does not stop the job', async () => {
+    const codes = await allCodes();
+    const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
+    const evaluate = vi.mocked(store.evaluateAlerts).mockResolvedValue(2);
+    const logs: string[] = [];
+    await runScrapeJob({ store, fetchProduct, fetchNavs, now: at('12:15'), log: (m) => logs.push(m), scanEveryDays: 0 });
+    expect(evaluate).toHaveBeenCalledTimes(1);
+    expect(evaluate.mock.calls[0][0][codes[0]]).toEqual({ date: '2026/12/11', nav: '9.99' });
+    expect(logs).toContain('到價提醒命中 2 筆');
+
+    evaluate.mockRejectedValue(new Error('boom'));
+    const r = await runScrapeJob({ store, fetchProduct, fetchNavs, now: at('12:30'), force: true, log: (m) => logs.push(m), scanEveryDays: 0 });
+    expect(r.outcome).toBe('ran');
+    expect(logs.some((l) => l.includes('到價提醒評估失敗'))).toBe(true);
   });
 
   it('sends a failure notice at 13:30 when not updated', async () => {

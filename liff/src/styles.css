@@ -207,3 +207,17 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .viewer img { max-width: 100%; max-height: 68vh; border-radius: 12px; -webkit-touch-callout: default; }
 .viewer p { margin: 0; font-size: 15px; color: var(--hero-sub); text-align: center; }
 .viewer-buttons { width: 100%; max-width: 420px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+/* 到價提醒（LIFF-DESIGN §5.3）：白卡淡陰影、橘色標題、完整句子、灰底藍字「知道了」 */
+.alert-card { margin: 20px 16px 0; padding: 20px; background: var(--card-bg); border-radius: 20px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06); display: flex; flex-direction: column; gap: 10px; }
+.alert-card h2 { margin: 0; font-size: 15px; font-weight: 700; color: #bf4800; }
+.alert-card p { margin: 0; font-size: 16px; line-height: 1.55; }
+.alert-card p a { color: var(--fg); text-decoration: none; }
+.alert-card .btn { margin-top: 4px; }
+.btn-soft { background: #e8e8ed; color: var(--accent); }
+.alert-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.alert-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.alert-field input { min-height: 48px; padding: 0 14px; border: 1px solid #d2d2d7; border-radius: 12px; background: var(--card-bg); font: inherit; font-size: 20px; font-weight: 600; color: var(--fg); font-variant-numeric: tabular-nums; }
+.alert-field input::placeholder { color: #8e8e93; font-weight: 400; }
+.form-error { margin: 0; font-size: 15px; color: var(--down); }
+.form-ok { margin: 0; font-size: 15px; color: var(--up); }

@@ -4,6 +4,7 @@ import { handleApi, PRIVATE_CACHE, type ApiData, type ApiDeps, type CardStore } 
 import { nameSize, renderCard } from '../src/cardgen/render.js';
 import { CARD_SOURCE, cardAvailability, cardKey, cardView } from '../src/cardgen/view.js';
 import { PRODUCTS } from '../src/config.js';
+import { memoryAlertStore } from '../src/webhook/alert-store.js';
 import { DEFAULT_APP_CONFIG } from '../src/core/app-config.js';
 import { buildCatalog, catalogFromJSON, catalogToJSON } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
@@ -85,6 +86,7 @@ describe('card API', () => {
       ensureUser: async () => {},
       verify: async (t) => (t === 'good' ? { userId: 'U1', exp: 9e9 } : undefined),
       recordOpen: async () => {},
+      alerts: memoryAlertStore().store,
       cards,
     };
   }

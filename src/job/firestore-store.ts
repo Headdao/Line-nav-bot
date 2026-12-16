@@ -1,6 +1,7 @@
 import { FieldValue, Firestore } from '@google-cloud/firestore';
 import { resolveAppConfig } from '../core/app-config.js';
 import { mergeHistory, type NavHistory } from '../core/history.js';
+import { evaluateAlerts, mergeHits, type Alert, type AlertHit } from '../core/alerts.js';
 import type { NavPoint } from '../core/types.js';
 import type { RunState, Store } from './scrape-job.js';
 
@@ -92,6 +93,24 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       const series = (s.get('series') as string[] | undefined) ?? [];
       const placement = (s.get('placement') as Record<string, string> | undefined) ?? {};
       return codes.length || series.length ? { codes, series, placement } : undefined;
+    },
+    async evaluateAlerts(navs) {
+      // alerts 集合每人一份，不需要掃 users/
+      const refs = await db.collection('alerts').listDocuments();
+      let total = 0;
+      for (const ref of refs) {
+        // 每人一個 transaction：跟 LIFF 同時改設定時不會蓋掉對方
+        total += await db.runTransaction(async (tx) => {
+          const hitsRef = db.doc(`alertHits/${ref.id}`);
+          const [a, h] = await Promise.all([tx.get(ref), tx.get(hitsRef)]);
+          const r = evaluateAlerts((a.get('items') as Alert[] | undefined) ?? [], navs);
+          if (!r.changed) return 0;
+          tx.set(ref, { items: r.items }, { mergeFields: ['items'] });
+          if (r.hits.length) tx.set(hitsRef, { hits: mergeHits((h.get('hits') as AlertHit[] | undefined) ?? [], r.hits) });
+          return r.hits.length;
+        });
+      }
+      return total;
     },
   };
 }

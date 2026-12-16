@@ -45,6 +45,8 @@ export interface Store {
   getAppConfig(): Promise<AppConfig>;
   /** 使用者訂閱；沒有任何訂閱時回傳 undefined */
   getUserSubs(userId: string): Promise<Subscription | undefined>;
+  /** 到價提醒（計畫 PR 13）：用最新淨值評估所有人的提醒，命中寫進 alertHits，回傳命中筆數 */
+  evaluateAlerts(navs: Record<string, NavPoint>): Promise<number>;
 }
 
 export interface JobDeps {
@@ -224,6 +226,13 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     if (written) log(`淨值紀錄更新 ${written} 檔`);
   } catch (e) {
     log(`淨值紀錄寫入失敗：${(e as Error).message}`);
+  }
+  // 到價提醒：每條提醒對同一個淨值日期只評估一次，所以每次執行都跑也不會重複；失敗不影響速報
+  try {
+    const hits = await deps.store.evaluateAlerts(latest);
+    if (hits) log(`到價提醒命中 ${hits} 筆`);
+  } catch (e) {
+    log(`到價提醒評估失敗：${(e as Error).message}`);
   }
   if (!deps.force) await deps.store.saveRun(date, run);
 
