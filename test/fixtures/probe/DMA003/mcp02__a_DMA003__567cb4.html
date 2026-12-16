@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>投資帳戶-價格表</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Cache-Control" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=big5">
+<meta HTTP-EQUIV="PRAGMA" CONTENT="NO-CACHE">
+<script src="/JustPlugin/modernizr/GetJustPlugin.djjs?a=40"></script>
+<script src="/JustPlugin/js/polyFill.js"></script>
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=10"></script>
+<script type="text/JavaScript" src="/w/js/wtfund.js"></script>
+<script type="text/javascript" src="/w/js/Applet2Canvas.djjs"></script>
+<script type="text/javascript" src="/w/js/DJWebGraph.djjs"></script>
+<script src="/JustPlugin/bs/3.3.7/js/GetJustPlugin.djjs?a=1"></script>
+<link rel="stylesheet" href="/JustPlugin/bs/3.3.7/css/GetJustPlugin.djcss?a=2">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5.1"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djcss?a=6">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/just.dataTables.extend.js"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/responsive/GetJustPlugin.djjs?a=7"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/responsive/GetJustPlugin.djcss?a=8">
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=13"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/jquery-plugin/GetJustPlugin.djcss?a=14">
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=12"></script>
+<script type="text/JavaScript" src="/w/js/jsFunction.djjs"></script>
+<link rel="stylesheet" href="/w/css/wfund.css" type="text/css">
+<script src="/JustPlugin/js/output.js"></script>
+<script src="/JustPlugin/js/common.js"></script>
+<link rel="stylesheet" href="/JustPlugin/css/common.min.css" type="text/css">
+<link rel="stylesheet" href="/JustPlugin/bs/checkbox/GetJustPlugin.djcss?a=53" type="text/css">
+</head>
+<body>
+<script type="text/javascript" src="/w/js/SU.js"></script>
+<div id="SysJustIFRAMEDIV" class="container-fluid">
+<script language=javascript src="/w/js/DJURL.js"></script>
+<script type="text/javascript" src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=16"></script>
+<script type="text/javascript" src="/JustPlugin/js/validator.js"></script>
+<div class="page-header">
+<h3>法國巴黎人壽環球穩健投資帳戶(委託聯博投信運用操作)-雙週撥現（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）（本投資標的於2023/7/1後不提供新契約連結）*<br/>
+</h3>
+</div>
+
+	<script type="text/javascript">
+		$(document).ready(function() {
+			var mlist = $('.dj-pills').find('ul')
+			,	li_h = mlist.find('li').outerHeight()
+			,	scrollerR = $('.scroller-right')
+			,	scrollerL = $('.scroller-left')
+			,	is_scrollerL_done = true
+			,	is_scrollerR_done = true
+			,	resizerTimer;
+
+			$(window)
+				.on('resize', function(e) {
+					reAdjust();
+				}).trigger('resize');
+
+			// 當螢幕寬度變化時，重新調整
+			function reAdjust() {
+				clearTimeout(resizerTimer);
+
+				if ( mlist.outerHeight() == li_h) {
+					scrollerR.fadeOut('slow');
+					scrollerL.fadeOut('slow');
+				} else {
+					scrollerR.fadeIn('slow');
+					scrollerL.fadeIn('slow');
+				}
+
+				resizerTimer = setTimeout( function() {
+					mlist.animate({
+						top: '-' + mlist.find('.active').position().top  + "px"
+					}, 'slow', function() {
+						scrollerR_status();
+						scrollerL_status();
+					});
+				}, 250);
+			}
+
+			// 控制左側按鈕是否顯示
+			function scrollerL_status(fn) {
+				if ( mlist.position().top == 0 )
+					scrollerL.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerL.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 控制右側按鈕是否顯示
+			function scrollerR_status(fn) {
+				if ( mlist.position().top * -1 == mlist.outerHeight() - li_h )
+					scrollerR.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerR.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 左側按鈕點擊事件
+			scrollerL.on('click', function() {
+				if ( !is_scrollerL_done || scrollerL.hasClass('disable') ) return;
+
+				is_scrollerL_done = false;
+				mlist.animate({
+					top: "+=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerR_status()
+					scrollerL_status( function() {
+						is_scrollerL_done = true;
+					});
+				});
+			});
+
+			// 右側按鈕點擊事件
+			scrollerR.on('click', function() {
+				if ( !is_scrollerR_done || scrollerR.hasClass('disable') ) return;
+
+				is_scrollerR_done = false;
+
+				mlist.animate({
+					top: "-=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerL_status();
+					scrollerR_status( function() {
+						is_scrollerR_done = true;
+					});
+
+				});
+			});
+		});
+	</script>
+<div class="dj-pills">
+<div class="scroller scroller-left"><i class="glyphicon glyphicon-chevron-up"></i></div>
+<div class="scroller scroller-right"><i class="glyphicon glyphicon-chevron-down"></i></div>
+<div class="pills-wrapper">
+<ul class="nav nav-pills list" >
+<li class=""><a href="/w/mcp/mcp01.djhtm?a=DMA003 ">基本資料</a></li>
+<li class="active"><a href="/w/mcp/mcp02.djhtm?a=DMA003 ">淨值</a></li>
+<li class=""><a href="/w/mcp/mcp03.djhtm?a=DMA003 ">績效</a></li>
+<li class=""><a href="/w/mcp/mcp04.djhtm?a=DMA003 ">資產撥回公告</a></li>
+</ul>
+</div>
+</div>
+
+	<!-- 時間選項 -->
+	<div class="tLayer1 top0"><h4><span class="glyphicon glyphicon-calendar"></span>請選擇時間區間</h4><line/></div>
+
+	<form class="form row" role="form" name="frmSel" onsubmit="return false;">
+		<INPUT type="hidden" name="Compare" value="">
+		<INPUT type="hidden" name="sFocusYear" value="1">
+
+		<div class="col-xs-12 col-sm-12 col-md-12 col-lg-12">
+			<div class="form-group form-inline form-group-inline" role="form">
+				<div class="form-group radio radio-info" >
+					<input type="radio" name="radioMonth" id="radioMonth1" onClick="radioSelYear_onclick(true)" value="1"  checked ><label for="radioMonth1"></label>
+				</div>
+				<div class="form-group" >
+					<select class="form-control" name="selYEAR" onchange="javascript:SelYear_onChange(true,this.selectedIndex);">
+						<option value="">請選擇</option>
+					</select>
+				</div>
+			</div>
+			<div class="form-group form-inline form-group-inline">
+				<div class="form-group radio radio-info">
+					<input type="radio" name="radioMonth" id="radioMonth2" onClick="radioSelYear_onclick(false)" value="2"  ><label for="radioMonth2"></label>
+				</div>
+				<div class="form-group" >
+					<input type="text" id="datepickerB" class="form-control valid_date" size="10">
+				</div>
+				<div class="form-group" >
+					<label> ~ </label>
+				</div>
+				<div class="form-group" >
+					<input type="text" id="datepickerE" class="form-control valid_date" size="10">
+				</div>
+			</div>
+		</div>
+	</form>
+
+	<script language="JavaScript" src="/w/js/month.js"></script>
+	<SCRIPT LANGUAGE=javascript>
+		$(function() {
+			var bDate = $.datepicker.formatDate( "yy/mm/dd", $.datepicker.parseDate('yy-mm-dd', '2025-12-15') )
+			,	eDate = $.datepicker.formatDate( "yy/mm/dd", $.datepicker.parseDate('yy-mm-dd', '2026-12-15') )
+			,	defaultOpt = {
+					changeMonth: true,
+					changeYear: true,
+					showOtherMonths: true,
+					selectOtherMonths: true,
+					dateFormat: 'yy/mm/dd'
+				};
+
+			$('#datepickerB').val(bDate);
+			$('#datepickerE').val(eDate);
+
+			$('#datepickerE, #datepickerB')
+				.datepicker(defaultOpt)
+				.on('change', function() {
+					if ( typeof(radioSelYear_onclick) == 'function') radioSelYear_onclick(false);
+					$('input[name="radioMonth"][value="2"]').attr('checked',true);
+				});
+		});
+
+		function CheckSubmit (){
+			var sEDate = $('#datepickerE').val().replace(/\//g, '-');
+			var sBDate = $('#datepickerB').val().replace(/\//g, '-');
+			if(checkBEdate(sBDate,sEDate)){
+				return sBDate + '_' + sEDate;
+			}else
+				return 'false';
+		}
+
+		function checkBEdate(sBDate,sEDate){
+			$('.valid_date').trigger('blur');
+
+			if ( $('.inValid').length > 0 )
+				return;
+
+			var aymd1 = sBDate.split('-');
+			var aymd2 = sEDate.split('-');
+			if (aymd1.length < 3 || aymd2.length < 3 ) {
+				alert ('日期選擇錯誤!!');
+				return false;
+			}
+			var nbdate = parseInt(aymd1[0])*10000+parseInt(aymd1[1])*100+parseInt(aymd1[2]);
+			var nedate = parseInt(aymd2[0])*10000+parseInt(aymd2[1])*100+parseInt(aymd2[2]);
+			if (nbdate > nedate) {
+				alert('您所輸入的起始日期大於結束日期');
+				return false;
+			}
+			return true;
+		}
+	</SCRIPT>
+
+
+
+	<div class="row">
+		<div class="col-xs-12 col-sm-12 col-md-12 col-lg-12" style="text-align: center;">
+			<a name="BB1" type="submit" class="btn btn-primary" onclick="javascript:jumpgo();">開始查詢</a>
+		</div>
+	</div>
+<hr/> <div id="SysJustWebGraphDIV"></div>
+<div class="tLayer1"><h4><span class="glyphicon glyphicon-list-alt"></span>價格</h4><line/></div>
+<div class="row">
+<div class="col-xs-12 col-sm-6 col-md-6 col-lg-6">
+<table class="table table-striped table-hover table-bordered just-tb-h simple-dt-responsive">
+<thead><tr><th>日期</th>
+<th>淨值<br>(申購價)</th>
+<th>淨值<br>(贖回價)</th>
+<th>漲跌幅(%)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="text-center">2026/12/14</td>
+<td class="text-right">6.65</td>
+<td class="text-right">6.65</td>
+<td class="text-right neg-number">-0.45</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/11</td>
+<td class="text-right">6.68</td>
+<td class="text-right">6.68</td>
+<td class="text-right">0.00</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/10</td>
+<td class="text-right">6.68</td>
+<td class="text-right">6.68</td>
+<td class="text-right neg-number">-1.04</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/09</td>
+<td class="text-right">6.75</td>
+<td class="text-right">6.75</td>
+<td class="text-right">0.15</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/08</td>
+<td class="text-right">6.74</td>
+<td class="text-right">6.74</td>
+<td class="text-right">0.30</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/07</td>
+<td class="text-right">6.72</td>
+<td class="text-right">6.72</td>
+<td class="text-right neg-number">-0.30</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/04</td>
+<td class="text-right">6.74</td>
+<td class="text-right">6.74</td>
+<td class="text-right neg-number">-0.44</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/03</td>
+<td class="text-right">6.77</td>
+<td class="text-right">6.77</td>
+<td class="text-right">0.00</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/02</td>
+<td class="text-right">6.77</td>
+<td class="text-right">6.77</td>
+<td class="text-right neg-number">-0.29</td>
+</tr>
+<tr>
+<td class="text-center">2026/12/01</td>
+<td class="text-right">6.79</td>
+<td class="text-right">6.79</td>
+<td class="text-right">0.15</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/30</td>
+<td class="text-right">6.78</td>
+<td class="text-right">6.78</td>
+<td class="text-right">0.30</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/27</td>
+<td class="text-right">6.76</td>
+<td class="text-right">6.76</td>
+<td class="text-right">0.75</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/25</td>
+<td class="text-right">6.71</td>
+<td class="text-right">6.71</td>
+<td class="text-right">0.00</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/24</td>
+<td class="text-right">6.71</td>
+<td class="text-right">6.71</td>
+<td class="text-right neg-number">-0.30</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/23</td>
+<td class="text-right">6.73</td>
+<td class="text-right">6.73</td>
+<td class="text-right">1.82</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="col-xs-12 col-sm-6 col-md-6 col-lg-6">
+<table class="table table-striped table-hover table-bordered just-tb-h simple-dt-responsive">
+<thead><tr><th>日期</th>
+<th>淨值<br>(申購價)</th>
+<th>淨值<br>(贖回價)</th>
+<th>漲跌幅(%)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="text-center">2026/11/20</td>
+<td class="text-right">6.61</td>
+<td class="text-right">6.61</td>
+<td class="text-right neg-number">-1.34</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/19</td>
+<td class="text-right">6.70</td>
+<td class="text-right">6.70</td>
+<td class="text-right neg-number">-0.74</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/18</td>
+<td class="text-right">6.75</td>
+<td class="text-right">6.75</td>
+<td class="text-right">0.00</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/17</td>
+<td class="text-right">6.75</td>
+<td class="text-right">6.75</td>
+<td class="text-right neg-number">-0.88</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/16</td>
+<td class="text-right">6.81</td>
+<td class="text-right">6.81</td>
+<td class="text-right neg-number">-0.87</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/13</td>
+<td class="text-right">6.87</td>
+<td class="text-right">6.87</td>
+<td class="text-right neg-number">-0.29</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/12</td>
+<td class="text-right">6.89</td>
+<td class="text-right">6.89</td>
+<td class="text-right">0.15</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/10</td>
+<td class="text-right">6.88</td>
+<td class="text-right">6.88</td>
+<td class="text-right neg-number">-0.43</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/09</td>
+<td class="text-right">6.91</td>
+<td class="text-right">6.91</td>
+<td class="text-right">1.02</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/06</td>
+<td class="text-right">6.84</td>
+<td class="text-right">6.84</td>
+<td class="text-right">0.00</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/05</td>
+<td class="text-right">6.84</td>
+<td class="text-right">6.84</td>
+<td class="text-right neg-number">-1.44</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/04</td>
+<td class="text-right">6.94</td>
+<td class="text-right">6.94</td>
+<td class="text-right">0.87</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/03</td>
+<td class="text-right">6.88</td>
+<td class="text-right">6.88</td>
+<td class="text-right neg-number">-0.29</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/02</td>
+<td class="text-right">6.90</td>
+<td class="text-right">6.90</td>
+<td class="text-right">0.00</td>
+</tr>
+<tr>
+<td class="text-center">2026/10/30</td>
+<td class="text-right">6.90</td>
+<td class="text-right">6.90</td>
+<td class="text-right neg-number">-0.72</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</table>
+<script language="JavaScript"><!--
+function radioSelYear_onclick(a) {
+	if (a) {
+		$('#datepickerB, #datepickerE').prop('disabled', true);
+		document.frmSel.elements['selYEAR'].disabled = false;
+	}else{							
+		$('#datepickerB, #datepickerE').prop('disabled', false);
+		document.frmSel.elements['selYEAR'].disabled = true;
+	}
+}
+function SelYear_onChange(a,b) {
+	if (a) {
+		if (b > 0) {
+			$('#datepickerB, #datepickerE').prop('disabled', true);
+			document.frmSel.elements['selYEAR'].disabled = false;
+			document.frmSel.elements['radioMonth'][0].checked = true;
+		}else{
+			$('#datepickerB, #datepickerE').prop('disabled', false);
+			document.frmSel.elements['selYEAR'].disabled = false;    
+			document.frmSel.elements['radioMonth'][0].checked = false;    
+		}
+	}else{
+		$('#datepickerB, #datepickerE').prop('disabled', false);
+		document.frmSel.elements['selYEAR'].disabled = true;
+		document.frmSel.elements['radioMonth'][0].checked = false;
+		document.frmSel.elements['radioMonth'][1].checked = true;
+	}
+}
+function jumpgo(){
+	var bcdurl = ''; 
+	var mLink='';
+	if (document.frmSel.elements['radioMonth'][0].checked && document.frmSel.elements['selYEAR'].selectedIndex > 0) {
+		mLink = '_' + document.frmSel.elements['selYEAR'].options[document.frmSel.elements['selYEAR'].selectedIndex].value + '_0_0';
+	}else if (document.frmSel.elements['radioMonth'][1].checked) {
+		var sTempDate= CheckSubmit() ;
+		if (sTempDate != 'false')	
+			mLink = '_0_' + sTempDate;	
+		else return;
+	}
+	if (mLink == '') {
+		alert('請選擇要比較的區間');
+		document.frmSel.elements['BB1'].disabled =  false;
+		return;
+	}
+	bcdurl = '/w/mcp/mcp02_DMA003' + mLink + '.djhtm';
+	self.location = oldURL2newURL(bcdurl) ; 
+} 
+// --></script>
+<div class="well MsgText">
+<table class="table">
+<thead><tr><th class="text-nowrap" colspan="2">附註：</th></tr></thead>
+<tbody>
+<tr>
+<td class="text-nowrap">註1:</td>
+<td><b>投資標的如有收益分配時，其若為現金收益者為指投資標的名稱中有標明「配息」之投資標的；反之，即非為採取現金收益分配之投資標的；投資標的實際之收益分配方式，應依保險契約條款或商品說明書約定為準。</b></td>
+</tr>
+<tr>
+<td class="text-nowrap">註2:</td>
+<td>
+投資帳戶之投資管理公司係以誠信原則及專業經營方式管理本帳戶 ，惟風險無法因分散投資而完全消除， 投資管理公司及法國巴黎人壽對本帳戶不保證最低收益率；本投資帳戶之投資風險包括：
+<br>1. 國內外政治、法規變動之風險。
+<br>2. 國內外經濟、產業循環風險之風險。
+<br>3. 投資地區證券交易市場流動性不足之風險。
+<br>4. 投資地區外匯管制及匯率變動之風險。
+<br>5. 其他投資風險。 本投資帳戶稅法相關資訊，請參照所得稅法、所得基本稅額條例、財政部台財稅第09800542850號函令，請依財政部頒布之法規為準。
+</td>
+</tr>
+<tr>
+<td class="text-nowrap">註3:</td>
+<td>投資帳戶資產撥回比率並不代表報酬率，且過去資產撥回比率不代表未來資產撥回比率；投資帳戶淨值可能因市場因素而上下波動。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註4:</td>
+<td>投資帳戶名稱後有標示＊者，係指該投資帳戶於資產撥回前未先扣除應負擔之行政管理相關費用。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註5:</td>
+<td>投資帳戶之資產撥回機制可能由該帳戶之收益或本金中支付。任何涉及該帳戶本金支出的部分，可能導致原始投資金額減損。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註6:</td>
+<td>上述若提及之經濟走勢預測不必然代表投資帳戶之績效，投資帳戶投資風險請詳閱保險商品說明。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註7:</td>
+<td>投資帳戶之委託投資資產如投資於該全權委託投資事業經理之基金時，該部分委託資產全權委託投資事業不得另收取委託報酬。</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<script language="javascript" src="/w/js/SD.js"></script>
+</body></html>
+
+
+<SCRIPT LANGUAGE=javascript>
+<!--
+
+	function GenSelect(selector, dt, dt_type) {
+		var	htmlStr;
+
+		switch(dt_type) {
+			case 1:
+				htmlStr = $.map( dt, function(ele, i) {
+					return "<option value=" + ele.V1 + ">" + ele.V2 + "</option>";
+				});
+				break;
+			default:
+				htmlStr = $.map( dt, function(ele, i) {
+					return "<option value=" + ele.V1 + ">" + ele.V2 + "</option>";
+				});
+		}
+
+		$(selector).html( htmlStr.join('') );
+	}
+
+	function InitSelect(selector, dt, dt_type, selected, onChange) {
+		var sel = $(selector);
+
+		if ( !sel.length ) return;
+
+		GenSelect(selector, dt, dt_type);
+		sel.val(selected);
+		if ( typeof(onChange) === 'function' )
+			sel.on('change', onChange);
+	}
+	
+	var sfund_year =[{"V1":"0","V2":"請選擇"}, {"V1":"1","V2":"一年"},{"V1":"2","V2":"二年"},{"V1":"3","V2":"三年"},{"V1":"7","V2":"五年"},{"V1":"4","V2":"一個月"},{"V1":"5","V2":"三個月"},{"V1":"6","V2":"六個月"}];
+	InitSelect('select[name="selYEAR"]', sfund_year, 1, '1');
+
+
+	var $DJWebGraph1;
+	var sRenderTo = 'SysJustWebGraphDIV';
+	$(document).ready(function () {
+		if (!!$DJWebGraph) {
+			$DJWebGraph1 = new $DJWebGraph();
+			$DJWebGraph1.CallBack = GetBcdData;
+			$DJWebGraph1.CreateGraphObject({
+				'CanvasClass': 'canvas', //表示為複合式圖形
+				'ID': 'PRICET', //單一Line 價格走勢圖使用
+				'Width': '100%',
+				'Height': get_suitable_height('400'),
+				'RenderTo': sRenderTo,
+				'Type': ["Mountain"],
+				'Caption': '法國巴黎人壽環球穩健投資帳戶(委託聯博投信運用操作)-雙週撥現（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）（本投資標的於2023/7/1後不提供新契約連結）* 價格走勢圖',
+				'Unit': ["元"],
+				'GDN1':["C4EBFD"],
+				'GDN2':["0EB5F0"],
+				'LineColor':["ffffff"],
+				'BgColor': 'ffffff',
+				'BCDUrl': '/w/bcd/custBCDNavList.djbcd?a=DMA003&b=1&c=2025-12-15&d=2026-12-15'
+			})
+		}
+
+	});
+
+	function GetBcdData(data) {
+		if (!!data.length) {
+			var arrData = data.split(' ');
+			var X = arrData[0];
+
+			var ArrY = [[arrData[1]]];
+
+			$DJWebGraph1.SetGraphBcd({ 'X': X, 'Y': ArrY });
+		}
+	}
+	
+
+	
+//-->
+</SCRIPT>
+

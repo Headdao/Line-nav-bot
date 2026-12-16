@@ -1,0 +1,2239 @@
+{
+  "results": [
+    {
+      "code": "DMA003",
+      "pages": [
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp02.djhtm?a=DMA003",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 20543,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp02__a_DMA003__567cb4.html",
+          "summary": {
+            "title": "投資帳戶-價格表",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/23",
+                  "to": "2026/12/14",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/10/30",
+                  "to": "2026/11/20",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 2,
+              "撥回": 9,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1610
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA003",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 9727,
+          "charset": "utf-8",
+          "charsetSource": "meta",
+          "file": "main__sUrl_W_MCP_MCP02_DJHTM_A_DMA003__176cd0.html",
+          "summary": {
+            "title": "法國巴黎人壽 | 投資型商品",
+            "tables": [],
+            "keywords": {
+              "報酬": 1
+            },
+            "dynamicHints": [
+              "$.ajax",
+              "djjson"
+            ],
+            "textLength": 357
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp01.djhtm?a=DMA003",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 7799,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp01__a_DMA003__c8bb6c.html",
+          "summary": {
+            "title": "投資帳戶-基本資料",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA003"
+                  ]
+                ],
+                "rows": 9,
+                "dateRange": {
+                  "from": "2013/07/05",
+                  "to": "2013/07/05",
+                  "count": 1
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 3,
+              "撥回": 12,
+              "配息": 1,
+              "月報": 1,
+              "投資帳戶介紹": 1,
+              "說明書": 2,
+              "RR": 1
+            },
+            "dynamicHints": [],
+            "textLength": 1032
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp03.djhtm?a=DMA003",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8750,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp03__a_DMA003__82a096.html",
+          "summary": {
+            "title": "投資帳戶-績效",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "帳戶績效",
+                    "今年以來(%)",
+                    "近一個月(%)",
+                    "近三個月(%)",
+                    "近六個月(%)",
+                    "近一年(%)",
+                    "近二年(%)",
+                    "近三年(%)",
+                    "近五年(%)",
+                    "成立以來(%)"
+                  ]
+                ],
+                "rows": 3
+              },
+              {
+                "header": [
+                  [
+                    "註：",
+                    "帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。"
+                  ]
+                ],
+                "rows": 1
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 9,
+              "報酬": 3,
+              "撥回": 14,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1083
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp04.djhtm?a=DMA003",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 95068,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp04__a_DMA003__d8bec4.html",
+          "summary": {
+            "title": "投資帳戶-資產撥回公告",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA003"
+                  ]
+                ],
+                "rows": 4
+              },
+              {
+                "header": [
+                  [
+                    "資產撥回基準日",
+                    "資產撥回日",
+                    "資產撥回實際分配日",
+                    "資產撥回日淨值",
+                    "每單位資產撥回金額(美元)",
+                    "年化資產撥回率"
+                  ]
+                ],
+                "rows": 317,
+                "dateRange": {
+                  "from": "2013/10/01",
+                  "to": "2026/11/30",
+                  "count": 791
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 3
+              }
+            ],
+            "keywords": {
+              "績效": 1,
+              "撥回": 22,
+              "基準日": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 17172
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp05.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp06.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp07.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp08.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp09.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp10.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp11.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp12.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp13.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp14.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp15.djhtm?a=DMA003",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        }
+      ],
+      "pdfUrls": [
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA003-2.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA003-3.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA003-4.pdf"
+      ],
+      "dataUrls": [
+        "https://cardif.moneydj.com/w/json/KVDataJson.djjson"
+      ],
+      "truncated": false
+    },
+    {
+      "code": "DMA004",
+      "pages": [
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp02.djhtm?a=DMA004",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 20539,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp02__a_DMA004__a8cb6e.html",
+          "summary": {
+            "title": "投資帳戶-價格表",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/23",
+                  "to": "2026/12/14",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/10/30",
+                  "to": "2026/11/20",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 2,
+              "撥回": 9,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1609
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA004",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 9727,
+          "charset": "utf-8",
+          "charsetSource": "meta",
+          "file": "main__sUrl_W_MCP_MCP02_DJHTM_A_DMA004__e6c423.html",
+          "summary": {
+            "title": "法國巴黎人壽 | 投資型商品",
+            "tables": [],
+            "keywords": {
+              "報酬": 1
+            },
+            "dynamicHints": [
+              "$.ajax",
+              "djjson"
+            ],
+            "textLength": 357
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp01.djhtm?a=DMA004",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 7795,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp01__a_DMA004__33c412.html",
+          "summary": {
+            "title": "投資帳戶-基本資料",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA004"
+                  ]
+                ],
+                "rows": 9,
+                "dateRange": {
+                  "from": "2013/07/05",
+                  "to": "2013/07/05",
+                  "count": 1
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 3,
+              "撥回": 12,
+              "配息": 1,
+              "月報": 1,
+              "投資帳戶介紹": 1,
+              "說明書": 2,
+              "RR": 1
+            },
+            "dynamicHints": [],
+            "textLength": 1030
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp03.djhtm?a=DMA004",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8747,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp03__a_DMA004__00fc06.html",
+          "summary": {
+            "title": "投資帳戶-績效",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "帳戶績效",
+                    "今年以來(%)",
+                    "近一個月(%)",
+                    "近三個月(%)",
+                    "近六個月(%)",
+                    "近一年(%)",
+                    "近二年(%)",
+                    "近三年(%)",
+                    "近五年(%)",
+                    "成立以來(%)"
+                  ]
+                ],
+                "rows": 3
+              },
+              {
+                "header": [
+                  [
+                    "註：",
+                    "帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。"
+                  ]
+                ],
+                "rows": 1
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 9,
+              "報酬": 3,
+              "撥回": 14,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1081
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp04.djhtm?a=DMA004",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 138988,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp04__a_DMA004__6cb08f.html",
+          "summary": {
+            "title": "投資帳戶-資產撥回公告",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA004"
+                  ]
+                ],
+                "rows": 4
+              },
+              {
+                "header": [
+                  [
+                    "資產撥回基準日",
+                    "資產撥回日",
+                    "資產撥回實際分配日",
+                    "資產撥回日淨值",
+                    "每單位資產撥回金額(美元)",
+                    "年化資產撥回率",
+                    "再投資日",
+                    "再投資日淨值",
+                    "每單位資產撥回再投資之新增單位數"
+                  ]
+                ],
+                "rows": 318,
+                "dateRange": {
+                  "from": "2013/10/01",
+                  "to": "2026/12/08",
+                  "count": 1017
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 4
+              }
+            ],
+            "keywords": {
+              "績效": 1,
+              "撥回": 27,
+              "基準日": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 25002
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp05.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp06.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp07.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp08.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp09.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp10.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp11.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp12.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp13.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp14.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp15.djhtm?a=DMA004",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        }
+      ],
+      "pdfUrls": [
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA004-2.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA004-3.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA004-4.pdf"
+      ],
+      "dataUrls": [
+        "https://cardif.moneydj.com/w/json/KVDataJson.djjson"
+      ],
+      "truncated": false
+    },
+    {
+      "code": "DMA083",
+      "pages": [
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp02.djhtm?a=DMA083",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 20539,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp02__a_DMA083__973bb0.html",
+          "summary": {
+            "title": "投資帳戶-價格表",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/25",
+                  "to": "2026/12/15",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/04",
+                  "to": "2026/11/24",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 2,
+              "撥回": 9,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1648
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA083",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 9727,
+          "charset": "utf-8",
+          "charsetSource": "meta",
+          "file": "main__sUrl_W_MCP_MCP02_DJHTM_A_DMA083__36798a.html",
+          "summary": {
+            "title": "法國巴黎人壽 | 投資型商品",
+            "tables": [],
+            "keywords": {
+              "報酬": 1
+            },
+            "dynamicHints": [
+              "$.ajax",
+              "djjson"
+            ],
+            "textLength": 357
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp01.djhtm?a=DMA083",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 7762,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp01__a_DMA083__8c4b66.html",
+          "summary": {
+            "title": "投資帳戶-基本資料",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA083"
+                  ]
+                ],
+                "rows": 9,
+                "dateRange": {
+                  "from": "2021/04/09",
+                  "to": "2021/04/09",
+                  "count": 1
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 3,
+              "撥回": 12,
+              "配息": 1,
+              "月報": 1,
+              "投資帳戶介紹": 1,
+              "說明書": 2,
+              "RR": 1
+            },
+            "dynamicHints": [],
+            "textLength": 1005
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp03.djhtm?a=DMA083",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8720,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp03__a_DMA083__0f1317.html",
+          "summary": {
+            "title": "投資帳戶-績效",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "帳戶績效",
+                    "今年以來(%)",
+                    "近一個月(%)",
+                    "近三個月(%)",
+                    "近六個月(%)",
+                    "近一年(%)",
+                    "近二年(%)",
+                    "近三年(%)",
+                    "近五年(%)",
+                    "成立以來(%)"
+                  ]
+                ],
+                "rows": 3
+              },
+              {
+                "header": [
+                  [
+                    "註：",
+                    "帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。"
+                  ]
+                ],
+                "rows": 1
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 9,
+              "報酬": 3,
+              "撥回": 14,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1068
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp04.djhtm?a=DMA083",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 24711,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp04__a_DMA083__a5704e.html",
+          "summary": {
+            "title": "投資帳戶-資產撥回公告",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA083"
+                  ]
+                ],
+                "rows": 4
+              },
+              {
+                "header": [
+                  [
+                    "資產撥回基準日",
+                    "資產撥回日",
+                    "資產撥回實際分配日",
+                    "資產撥回基準日淨值",
+                    "每單位資產撥回金額(新台幣)",
+                    "年化資產撥回率"
+                  ]
+                ],
+                "rows": 65,
+                "dateRange": {
+                  "from": "2021/06/01",
+                  "to": "2026/11/16",
+                  "count": 192
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 3
+              }
+            ],
+            "keywords": {
+              "績效": 1,
+              "撥回": 22,
+              "基準日": 3
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 3793
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp05.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp06.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp07.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp08.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp09.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp10.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp11.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp12.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp13.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp14.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp15.djhtm?a=DMA083",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        }
+      ],
+      "pdfUrls": [
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-2.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-3.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-4.pdf"
+      ],
+      "dataUrls": [
+        "https://cardif.moneydj.com/w/json/KVDataJson.djjson"
+      ],
+      "truncated": false
+    },
+    {
+      "code": "DMA084",
+      "pages": [
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp02.djhtm?a=DMA084",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 20405,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp02__a_DMA084__2346ac.html",
+          "summary": {
+            "title": "投資帳戶-價格表",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/25",
+                  "to": "2026/12/15",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/04",
+                  "to": "2026/11/24",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 2,
+              "撥回": 6,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1614
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA084",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 9727,
+          "charset": "utf-8",
+          "charsetSource": "meta",
+          "file": "main__sUrl_W_MCP_MCP02_DJHTM_A_DMA084__c55e08.html",
+          "summary": {
+            "title": "法國巴黎人壽 | 投資型商品",
+            "tables": [],
+            "keywords": {
+              "報酬": 1
+            },
+            "dynamicHints": [
+              "$.ajax",
+              "djjson"
+            ],
+            "textLength": 357
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp01.djhtm?a=DMA084",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 7628,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp01__a_DMA084__271853.html",
+          "summary": {
+            "title": "投資帳戶-基本資料",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA084"
+                  ]
+                ],
+                "rows": 9,
+                "dateRange": {
+                  "from": "2021/04/14",
+                  "to": "2021/04/14",
+                  "count": 1
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 3,
+              "撥回": 6,
+              "配息": 1,
+              "月報": 1,
+              "投資帳戶介紹": 1,
+              "說明書": 2,
+              "RR": 1
+            },
+            "dynamicHints": [],
+            "textLength": 937
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp03.djhtm?a=DMA084",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8658,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp03__a_DMA084__f38280.html",
+          "summary": {
+            "title": "投資帳戶-績效",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "帳戶績效",
+                    "今年以來(%)",
+                    "近一個月(%)",
+                    "近三個月(%)",
+                    "近六個月(%)",
+                    "近一年(%)",
+                    "近二年(%)",
+                    "近三年(%)",
+                    "近五年(%)",
+                    "成立以來(%)"
+                  ]
+                ],
+                "rows": 3
+              },
+              {
+                "header": [
+                  [
+                    "註：",
+                    "帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。"
+                  ]
+                ],
+                "rows": 1
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 9,
+              "報酬": 3,
+              "撥回": 11,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1039
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp04.djhtm?a=DMA084",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 6185,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp04__a_DMA084__c19abd.html",
+          "summary": {
+            "title": "投資帳戶-資產撥回公告",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA084"
+                  ]
+                ],
+                "rows": 4
+              },
+              {
+                "header": [
+                  [
+                    "資產撥回基準日",
+                    "資產撥回日",
+                    "資產撥回實際分配日",
+                    "資產撥回日淨值",
+                    "每單位資產撥回金額(新台幣)",
+                    "年化資產撥回率"
+                  ]
+                ],
+                "rows": 1
+              }
+            ],
+            "keywords": {
+              "績效": 1,
+              "撥回": 9,
+              "基準日": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 170
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp05.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp06.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp07.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp08.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp09.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp10.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp11.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp12.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp13.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp14.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp15.djhtm?a=DMA084",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        }
+      ],
+      "pdfUrls": [
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA084-2.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA084-3.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA084-4.pdf"
+      ],
+      "dataUrls": [
+        "https://cardif.moneydj.com/w/json/KVDataJson.djjson"
+      ],
+      "truncated": false
+    },
+    {
+      "code": "DMA127",
+      "pages": [
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp02.djhtm?a=DMA127",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 20793,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp02__a_DMA127__1e72ef.html",
+          "summary": {
+            "title": "投資帳戶-價格表",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 17,
+                "dateRange": {
+                  "from": "2026/11/24",
+                  "to": "2026/12/15",
+                  "count": 16
+                }
+              },
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 17,
+                "dateRange": {
+                  "from": "2026/11/03",
+                  "to": "2026/11/23",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 2,
+              "撥回": 9,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1613
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA127",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 9727,
+          "charset": "utf-8",
+          "charsetSource": "meta",
+          "file": "main__sUrl_W_MCP_MCP02_DJHTM_A_DMA127__f697a6.html",
+          "summary": {
+            "title": "法國巴黎人壽 | 投資型商品",
+            "tables": [],
+            "keywords": {
+              "報酬": 1
+            },
+            "dynamicHints": [
+              "$.ajax",
+              "djjson"
+            ],
+            "textLength": 357
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp01.djhtm?a=DMA127",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 7795,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp01__a_DMA127__91ef33.html",
+          "summary": {
+            "title": "投資帳戶-基本資料",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA127"
+                  ]
+                ],
+                "rows": 9,
+                "dateRange": {
+                  "from": "2026/08/24",
+                  "to": "2026/08/24",
+                  "count": 1
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 3,
+              "撥回": 12,
+              "配息": 1,
+              "月報": 1,
+              "投資帳戶介紹": 1,
+              "說明書": 2,
+              "RR": 1
+            },
+            "dynamicHints": [],
+            "textLength": 1009
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp03.djhtm?a=DMA127",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8684,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp03__a_DMA127__d49591.html",
+          "summary": {
+            "title": "投資帳戶-績效",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "帳戶績效",
+                    "今年以來(%)",
+                    "近一個月(%)",
+                    "近三個月(%)",
+                    "近六個月(%)",
+                    "近一年(%)",
+                    "近二年(%)",
+                    "近三年(%)",
+                    "近五年(%)",
+                    "成立以來(%)"
+                  ]
+                ],
+                "rows": 3
+              },
+              {
+                "header": [
+                  [
+                    "註：",
+                    "帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。"
+                  ]
+                ],
+                "rows": 1
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 9,
+              "報酬": 3,
+              "撥回": 14,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1020
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp04.djhtm?a=DMA127",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 7671,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp04__a_DMA127__2fc9bc.html",
+          "summary": {
+            "title": "投資帳戶-資產撥回公告",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA127"
+                  ]
+                ],
+                "rows": 4
+              },
+              {
+                "header": [
+                  [
+                    "資產撥回基準日",
+                    "資產撥回日",
+                    "資產撥回實際分配日",
+                    "資產撥回基準日淨值",
+                    "每單位資產撥回金額(新台幣)",
+                    "年化資產撥回率"
+                  ]
+                ],
+                "rows": 4,
+                "dateRange": {
+                  "from": "2026/09/01",
+                  "to": "2026/11/16",
+                  "count": 9
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 3
+              }
+            ],
+            "keywords": {
+              "績效": 1,
+              "撥回": 22,
+              "基準日": 3
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 539
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp05.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp06.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp07.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp08.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp09.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp10.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp11.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp12.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp13.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp14.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp15.djhtm?a=DMA127",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        }
+      ],
+      "pdfUrls": [
+        "https://life.cardif.com.tw/documents/418719/1546575/127.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA127-2.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA127-3.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA127-4.pdf"
+      ],
+      "dataUrls": [
+        "https://cardif.moneydj.com/w/json/KVDataJson.djjson"
+      ],
+      "truncated": false
+    },
+    {
+      "code": "DMA112",
+      "pages": [
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp02.djhtm?a=DMA112",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 20555,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp02__a_DMA112__7749f9.html",
+          "summary": {
+            "title": "投資帳戶-價格表",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/11/23",
+                  "to": "2026/12/14",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "日期",
+                    "淨值(申購價)",
+                    "淨值(贖回價)",
+                    "漲跌幅(%)"
+                  ]
+                ],
+                "rows": 16,
+                "dateRange": {
+                  "from": "2026/10/30",
+                  "to": "2026/11/20",
+                  "count": 15
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 2,
+              "撥回": 9,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1648
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/main.asp?sUrl=$W$MCP$MCP02]DJHTM{A}DMA112",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 9727,
+          "charset": "utf-8",
+          "charsetSource": "meta",
+          "file": "main__sUrl_W_MCP_MCP02_DJHTM_A_DMA112__aa579a.html",
+          "summary": {
+            "title": "法國巴黎人壽 | 投資型商品",
+            "tables": [],
+            "keywords": {
+              "報酬": 1
+            },
+            "dynamicHints": [
+              "$.ajax",
+              "djjson"
+            ],
+            "textLength": 357
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp01.djhtm?a=DMA112",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8065,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp01__a_DMA112__00d6ef.html",
+          "summary": {
+            "title": "投資帳戶-基本資料",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA112"
+                  ]
+                ],
+                "rows": 9,
+                "dateRange": {
+                  "from": "2023/06/26",
+                  "to": "2023/06/26",
+                  "count": 1
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 2,
+              "報酬": 3,
+              "撥回": 12,
+              "配息": 1,
+              "月報": 1,
+              "投資帳戶介紹": 1,
+              "說明書": 2,
+              "RR": 1
+            },
+            "dynamicHints": [],
+            "textLength": 1193
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp03.djhtm?a=DMA112",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 8701,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp03__a_DMA112__49d6db.html",
+          "summary": {
+            "title": "投資帳戶-績效",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "帳戶績效",
+                    "今年以來(%)",
+                    "近一個月(%)",
+                    "近三個月(%)",
+                    "近六個月(%)",
+                    "近一年(%)",
+                    "近二年(%)",
+                    "近三年(%)",
+                    "近五年(%)",
+                    "成立以來(%)"
+                  ]
+                ],
+                "rows": 3
+              },
+              {
+                "header": [
+                  [
+                    "註：",
+                    "帳戶績效以原幣別報酬計算，僅供參考之用；所有帳戶績效，均為過去績效，不代表未來之績效表現，亦不保證帳戶之最低投資收益。(1).含資產撥回投資績效＝（期末單位淨值－期初單位淨值＋期間累計每單位撥回金額）∕期初單位淨值。(2).不含資產撥回投資績效＝（期末單位淨值－期初單位淨值）∕期初單位淨值。"
+                  ]
+                ],
+                "rows": 1
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 8
+              }
+            ],
+            "keywords": {
+              "績效": 9,
+              "報酬": 3,
+              "撥回": 14,
+              "配息": 1,
+              "說明書": 1
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 1049
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp04.djhtm?a=DMA112",
+          "status": 200,
+          "depth": 0,
+          "type": "text/html;Charset=big5",
+          "bytes": 17470,
+          "charset": "big5",
+          "charsetSource": "header",
+          "file": "mcp04__a_DMA112__11f6ba.html",
+          "summary": {
+            "title": "投資帳戶-資產撥回公告",
+            "tables": [
+              {
+                "header": [
+                  [
+                    "標的代碼",
+                    "DMA112"
+                  ]
+                ],
+                "rows": 4
+              },
+              {
+                "header": [
+                  [
+                    "資產撥回基準日",
+                    "資產撥回日",
+                    "資產撥回實際分配日",
+                    "資產撥回基準日淨值",
+                    "每單位資產撥回金額(美元)",
+                    "年化資產撥回率"
+                  ]
+                ],
+                "rows": 39,
+                "dateRange": {
+                  "from": "2023/10/02",
+                  "to": "2026/11/16",
+                  "count": 114
+                }
+              },
+              {
+                "header": [
+                  [
+                    "附註："
+                  ]
+                ],
+                "rows": 3
+              }
+            ],
+            "keywords": {
+              "績效": 1,
+              "撥回": 22,
+              "基準日": 3
+            },
+            "dynamicHints": [
+              "dataTable"
+            ],
+            "textLength": 2433
+          }
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp05.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp06.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp07.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp08.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp09.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp10.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp11.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp12.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp13.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp14.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        },
+        {
+          "url": "https://cardif.moneydj.com/w/mcp/mcp15.djhtm?a=DMA112",
+          "status": 404,
+          "depth": 0,
+          "type": "text/html",
+          "bytes": 1229
+        }
+      ],
+      "pdfUrls": [
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-2.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-3.pdf",
+        "https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-4.pdf"
+      ],
+      "dataUrls": [
+        "https://cardif.moneydj.com/w/json/KVDataJson.djjson"
+      ],
+      "truncated": false
+    }
+  ],
+  "pdfs": [
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA003-2.pdf",
+      "text": "資產配置狀況(最新投資月報)",
+      "foundIn": [
+        "DMA003"
+      ],
+      "file": "_pdf/DMA003-2__020499.pdf",
+      "bytes": 1179404
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA003-3.pdf",
+      "text": "投資帳戶投資說明書",
+      "foundIn": [
+        "DMA003"
+      ],
+      "file": "_pdf/DMA003-3__6b4535.pdf",
+      "bytes": 423004
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA003-4.pdf",
+      "text": "財務報告書",
+      "foundIn": [
+        "DMA003"
+      ],
+      "file": "_pdf/DMA003-4__5c799c.pdf",
+      "bytes": 107348
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA004-2.pdf",
+      "text": "資產配置狀況(最新投資月報)",
+      "foundIn": [
+        "DMA004"
+      ],
+      "file": "_pdf/DMA004-2__a91064.pdf",
+      "bytes": 1179422
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA004-3.pdf",
+      "text": "投資帳戶投資說明書",
+      "foundIn": [
+        "DMA004"
+      ],
+      "file": "_pdf/DMA004-3__81cbdc.pdf",
+      "bytes": 423004
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA004-4.pdf",
+      "text": "財務報告書",
+      "foundIn": [
+        "DMA004"
+      ],
+      "file": "_pdf/DMA004-4__053c17.pdf",
+      "bytes": 107348
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-2.pdf",
+      "text": "資產配置狀況(最新投資月報)",
+      "foundIn": [
+        "DMA083"
+      ],
+      "file": "_pdf/DMA083-2__d5ce76.pdf",
+      "bytes": 486983
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-3.pdf",
+      "text": "投資帳戶投資說明書",
+      "foundIn": [
+        "DMA083"
+      ],
+      "file": "_pdf/DMA083-3__8ef371.pdf",
+      "bytes": 1293391
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-4.pdf",
+      "text": "財務報告書",
+      "foundIn": [
+        "DMA083"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA084-2.pdf",
+      "text": "資產配置狀況(最新投資月報)",
+      "foundIn": [
+        "DMA084"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA084-3.pdf",
+      "text": "投資帳戶投資說明書",
+      "foundIn": [
+        "DMA084"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA084-4.pdf",
+      "text": "財務報告書",
+      "foundIn": [
+        "DMA084"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://life.cardif.com.tw/documents/418719/1546575/127.pdf",
+      "text": "投資帳戶介紹",
+      "foundIn": [
+        "DMA127"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA127-2.pdf",
+      "text": "資產配置狀況(最新投資月報)",
+      "foundIn": [
+        "DMA127"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA127-3.pdf",
+      "text": "投資帳戶投資說明書",
+      "foundIn": [
+        "DMA127"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA127-4.pdf",
+      "text": "財務報告書",
+      "foundIn": [
+        "DMA127"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-2.pdf",
+      "text": "資產配置狀況(最新投資月報)",
+      "foundIn": [
+        "DMA112"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-3.pdf",
+      "text": "投資帳戶投資說明書",
+      "foundIn": [
+        "DMA112"
+      ],
+      "error": "超過 8 份上限，未下載"
+    },
+    {
+      "url": "https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-4.pdf",
+      "text": "財務報告書",
+      "foundIn": [
+        "DMA112"
+      ],
+      "error": "超過 8 份上限，未下載"
+    }
+  ]
+}
