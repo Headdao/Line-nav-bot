@@ -42,3 +42,8 @@ echo "部署完成。手動實測（忽略時段、只抓不推）："
 echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1"
 echo "  gcloud run jobs execute $JOB --region $REGION --wait"
 echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE"
+echo
+echo "手動實測績效與撥回（計畫 PR 3b；不推播，只寫 snapshots/latest.perf）："
+echo "  gcloud run jobs update $JOB --region $REGION --update-env-vars FORCE=1,PERF=1"
+echo "  gcloud run jobs execute $JOB --region $REGION --wait"
+echo "  gcloud run jobs update $JOB --region $REGION --remove-env-vars FORCE,PERF"
