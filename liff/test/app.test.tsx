@@ -437,6 +437,42 @@ describe('分享圖卡', () => {
     expect(screen.getAllByText('還沒有資料')).toHaveLength(2);
   });
 
+  it('locks send/save while a toggled card is rendering, and hides the old image when it fails', async () => {
+    const api = mockApi();
+    const real = api.card.bind(api);
+    let release!: (fail: boolean) => void;
+    vi.spyOn(api, 'card').mockImplementation(async (code, o) => {
+      if (o.dist) return real(code, o);
+      const fail = await new Promise<boolean>((r) => (release = r));
+      if (fail) throw new Error('圖卡產生失敗');
+      return real(code, o);
+    });
+    renderShare('/fund/DMA112/share', api, mockPlatform());
+    const send = (await screen.findByRole('button', { name: '傳給 LINE 好友' })) as HTMLButtonElement;
+    const save = screen.getByRole('button', { name: '儲存圖片' }) as HTMLButtonElement;
+    await waitFor(() => expect(send.disabled).toBe(false));
+    fireEvent.click(screen.getByRole('switch', { name: /顯示當次撥回/ }));
+    await waitFor(() => expect(send.disabled).toBe(true));
+    expect(save.disabled).toBe(true);
+    await act(async () => release(true));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /分享圖卡/ })).toBeNull();
+    expect(send.disabled).toBe(true);
+    expect(save.disabled).toBe(true);
+  });
+
+  it('closes the save viewer with Escape or a tap on the backdrop', async () => {
+    renderShare('/fund/DMA112/share', mockApi(), mockPlatform());
+    const save = await screen.findByRole('button', { name: '儲存圖片' });
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(save);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(save);
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('save shows the full image with a long-press hint and an external-browser option', async () => {
     const platform = mockPlatform();
     const open = vi.spyOn(platform, 'openExternal').mockImplementation(() => {});

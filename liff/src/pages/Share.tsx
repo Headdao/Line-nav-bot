@@ -13,7 +13,8 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
   const [opts, setOpts] = useState({ dist: true, perf: true });
   const [card, setCard] = useState<CardResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<{ text: string; ok: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const req = useRef(0);
@@ -21,17 +22,30 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
   useEffect(() => {
     const id = ++req.current;
     setError(null);
-    api.card(fund.code, opts).then(
-      (c) => id === req.current && setCard(c),
-      (e: Error) => id === req.current && setError(e.message),
-    );
+    setLoading(true);
+    api
+      .card(fund.code, opts)
+      .then(
+        (c) => id === req.current && setCard(c),
+        (e: Error) => id === req.current && setError(e.message),
+      )
+      .finally(() => id === req.current && setLoading(false));
   }, [api, fund.code, opts]);
 
   const disclaimer = config?.disclaimers.share ?? '';
   const canShare = platform.canShare();
+  // 產圖中或失敗時不能送出／儲存，避免送出切換前的舊圖
+  const ready = !!card && !loading && !error;
+
+  useEffect(() => {
+    if (!saving) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSaving(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [saving]);
 
   async function send() {
-    if (!card || !disclaimer) return;
+    if (!ready || !card || !disclaimer) return;
     setSending(true);
     setStatus(null);
     try {
@@ -39,9 +53,9 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
         { type: 'image', originalContentUrl: card.url, previewImageUrl: card.url },
         { type: 'text', text: disclaimer },
       ]);
-      setStatus(r === 'sent' ? '已傳送圖卡和警語。' : null);
+      setStatus(r === 'sent' ? { text: '已傳送圖卡和警語。', ok: true } : null);
     } catch (e) {
-      setStatus(`沒有傳送成功：${(e as Error).message}`);
+      setStatus({ text: `沒有傳送成功：${(e as Error).message}`, ok: false });
     } finally {
       setSending(false);
     }
@@ -50,9 +64,9 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(disclaimer);
-      setStatus('已複製警語，轉傳圖片時請一起貼上。');
+      setStatus({ text: '已複製警語，轉傳圖片時請一起貼上。', ok: true });
     } catch {
-      setStatus('這個瀏覽器不能自動複製，請長按警語文字選取複製。');
+      setStatus({ text: '這個瀏覽器不能自動複製，請長按警語文字選取複製。', ok: false });
     }
   }
 
@@ -77,9 +91,11 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
     <div className="page">
       <SubHead title="分享圖卡" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
 
-      <figure className="card-preview" aria-label="分享圖卡預覽（實際輸出 1080×1350）" aria-busy={!card && !error}>
-        {card && <img src={card.url} alt={`${fund.name} 分享圖卡`} width={1080} height={1350} />}
-        {!card && !error && <span className="card-preview-msg">產生圖卡中…</span>}
+      <figure className="card-preview" aria-label="分享圖卡預覽（實際輸出 1080×1350）" aria-busy={loading}>
+        {card && !error && (
+          <img className={loading ? 'stale' : undefined} src={card.url} alt={`${fund.name} 分享圖卡`} width={1080} height={1350} />
+        )}
+        {!card && loading && <span className="card-preview-msg">產生圖卡中…</span>}
         {error && (
           <span className="card-preview-msg" role="alert">
             {error}
@@ -98,16 +114,16 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
       </section>
 
       {status && (
-        <p className="status" role="status">
-          {status}
+        <p className={`status${status.ok ? '' : ' bad'}`} role="status">
+          {status.text}
         </p>
       )}
 
       <div className="buttons two">
-        <button type="button" className="btn btn-primary" disabled={!card || !canShare || sending || !disclaimer} onClick={send}>
+        <button type="button" className="btn btn-primary" disabled={!ready || !canShare || sending || !disclaimer} onClick={send}>
           {canShare ? '傳給 LINE 好友' : '請更新 LINE 後再分享'}
         </button>
-        <button type="button" className="btn btn-gray" disabled={!card} onClick={() => setSaving(true)}>
+        <button type="button" className="btn btn-gray" disabled={!ready} onClick={() => setSaving(true)}>
           儲存圖片
         </button>
       </div>
@@ -117,7 +133,7 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
       <div className="spacer bottom-pad" />
 
       {saving && card && (
-        <div className="viewer" role="dialog" aria-modal="true" aria-label="儲存圖片">
+        <div className="viewer" role="dialog" aria-modal="true" aria-label="儲存圖片" onClick={(e) => e.target === e.currentTarget && setSaving(false)}>
           <img src={card.url} alt={`${fund.name} 分享圖卡`} />
           <p>長按圖片即可儲存。轉傳時記得附上警語。</p>
           <div className="viewer-buttons">

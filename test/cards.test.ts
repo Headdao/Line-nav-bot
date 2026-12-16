@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { handleApi, PRIVATE_CACHE, type ApiData, type ApiDeps, type CardStore } from '../src/api/api.js';
-import { renderCard } from '../src/cardgen/render.js';
+import { nameSize, renderCard } from '../src/cardgen/render.js';
 import { CARD_SOURCE, cardAvailability, cardKey, cardView } from '../src/cardgen/view.js';
 import { PRODUCTS } from '../src/config.js';
 import { DEFAULT_APP_CONFIG } from '../src/core/app-config.js';
@@ -40,6 +40,24 @@ describe('card view', () => {
     expect(cardAvailability({ ...data, perf: {} }, 'DMA118')).toEqual({ dist: false, perf: false });
     expect(cardView({ ...data, navs: {} }, 'DMA118', { dist: true, perf: true })).toBeUndefined();
   });
+
+  it('availability and view pick the same one-year perf (own perf without 一年 falls back to the sibling)', () => {
+    const young = { ...data, perf: { DMA118: { asOf: '2026/12/09', withDist: { 六個月: 2 }, withoutDist: { 六個月: 1 } }, DMA119: perf.DMA119 } };
+    expect(cardAvailability(young, 'DMA118').perf).toBe(true);
+    expect(cardView(young, 'DMA118', { dist: true, perf: true })!.perf?.withDist).toBe('+5.00%');
+    const half = { ...data, perf: { DMA118: { withDist: { 一年: 3 }, withoutDist: {} } } };
+    expect(cardAvailability(half, 'DMA118').perf).toBe(false);
+    expect(cardView(half, 'DMA118', { dist: true, perf: true })!.perf).toBeUndefined();
+  });
+
+  it('shrinks long account names so the card keeps its footer', async () => {
+    expect(nameSize('中信-豐收富利3 AB雙核心')).toBe(84);
+    expect(nameSize('一'.repeat(25))).toBe(68);
+    expect(nameSize('一'.repeat(40))).toBe(56);
+    const v = { ...cardView(data, 'DMA118', { dist: true, perf: true })!, name: '一二三四五六七八九十'.repeat(4) };
+    const png = await renderCard(v);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1350]);
+  }, 20_000);
 
   it('cache key changes with switches and data dates, not otherwise', () => {
     const k = (d: ApiData, o = { dist: true, perf: true }) => cardKey(cardView(d, 'DMA118', o)!);

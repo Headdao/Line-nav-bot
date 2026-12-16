@@ -47,6 +47,11 @@ const pct = (n: number) => {
 
 const perfOf = (data: ApiData, code: string) => (data.perf?.[code] ?? undefined) as PerfLike | undefined;
 
+/** 依 order 找第一筆含撥回、不含撥回「一年」都有值的績效；cardAvailability 和 cardView 共用，兩邊結果一定一致。 */
+export function findOneYearPerf(data: ApiData, order: string[]): PerfLike | undefined {
+  return order.map((c) => perfOf(data, c)).find((p) => p?.withDist?.['一年'] != null && p?.withoutDist?.['一年'] != null);
+}
+
 /** 這檔（或同組）有沒有可放上圖卡的撥回／一年報酬；分享頁用來決定開關能不能開。 */
 export function cardAvailability(data: ApiData, code: string): CardOptions {
   const group = siblings(data.catalog, code);
@@ -55,8 +60,7 @@ export function cardAvailability(data: ApiData, code: string): CardOptions {
     const d = perfOf(data, c)?.dist;
     return !!d?.baseDate && (d.baseNav ?? 0) > 0 && typeof d.amount === 'number';
   });
-  const p = perfOf(data, code) ?? order.map((c) => perfOf(data, c)).find(Boolean);
-  const perf = p?.withDist?.['一年'] != null && p?.withoutDist?.['一年'] != null;
+  const perf = !!findOneYearPerf(data, order);
   return { dist, perf };
 }
 
@@ -81,10 +85,8 @@ export function cardView(data: ApiData, code: string, opts: CardOptions): CardVi
     }
   }
   if (opts.perf) {
-    const p = perfOf(data, code)?.withDist?.['一年'] != null ? perfOf(data, code) : order.map((c) => perfOf(data, c)).find((x) => x?.withDist?.['一年'] != null);
-    const w = p?.withDist?.['一年'];
-    const wo = p?.withoutDist?.['一年'];
-    if (w != null && wo != null) view.perf = { withDist: pct(w), withoutDist: pct(wo), asOf: p?.asOf ?? '' };
+    const p = findOneYearPerf(data, order);
+    if (p) view.perf = { withDist: pct(p.withDist!['一年']!), withoutDist: pct(p.withoutDist!['一年']!), asOf: p.asOf ?? '' };
   }
   return view;
 }

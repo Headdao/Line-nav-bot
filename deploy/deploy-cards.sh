@@ -19,8 +19,11 @@ echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":30}}]}' > "$LIFECY
 gcloud storage buckets update "gs://$BUCKET" --lifecycle-file "$LIFECYCLE"
 rm -f "$LIFECYCLE"
 
-# 公開讀取（只有讀取物件，不能列出清單）
-gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member allUsers --role roles/storage.objectViewer
+# 公開讀取：legacyObjectReader 只有 storage.objects.get，不含 list，外人不能列出檔名，只能用雜湊網址讀取。
+# （objectViewer 含 storage.objects.list，會讓任何人列出全部圖卡，所以不用。）
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member allUsers --role roles/storage.legacyObjectReader
+# 舊版若已加過 objectViewer，移除它（沒有時忽略錯誤）
+gcloud storage buckets remove-iam-policy-binding "gs://$BUCKET" --member allUsers --role roles/storage.objectViewer >/dev/null 2>&1 || true
 
 # Cloud Run 預設用 Compute Engine 預設服務帳號；有自訂服務帳號時用 RUN_SA 指定
 NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')

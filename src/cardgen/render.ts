@@ -41,6 +41,9 @@ function stat(label: string, value: string, sub: string | undefined, color: stri
   );
 }
 
+/** 帳戶名字級：936px 寬，84px 一行約 11 字。長名稱縮字，避免折太多行把底部擠出 1350px。 */
+export const nameSize = (name: string) => (name.length <= 18 ? 84 : name.length <= 30 ? 68 : 56);
+
 const row = (...children: Node[]) => h('div', { display: 'flex', marginBottom: 44 }, ...children);
 
 export function cardTree(v: CardView): Node {
@@ -63,7 +66,7 @@ export function cardTree(v: CardView): Node {
       'div',
       { display: 'flex', flexDirection: 'column', padding: '84px 72px 0' },
       h('div', { fontSize: 34, fontWeight: 700, color: SUB }, v.kicker),
-      h('div', { fontSize: 84, fontWeight: 700, lineHeight: 1.15, letterSpacing: -1, marginTop: 10 }, v.name),
+      h('div', { fontSize: nameSize(v.name), fontWeight: 700, lineHeight: 1.15, letterSpacing: -1, marginTop: 10 }, v.name),
     ),
     h(
       'div',

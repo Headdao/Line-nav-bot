@@ -20,7 +20,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 out = os.path.join(root, 'assets', 'fonts')
 
 chars = set(chr(c) for c in range(0x20, 0x7F))
-chars |= set('，。、：；？！「」『』（）《》〈〉【】…—－／｜・％＋＝～　＄＃＆＊')
+chars |= set('，。、：；？！「」『』（）《》〈〉【】…—－／｜・％＋＝～\u3000＄＃＆＊')
 chars |= set(chr(c) for c in range(0xFF01, 0xFF5F))  # 全形英數符號
 for hi in range(0xA4, 0xC7):
     for lo in list(range(0x40, 0x7F)) + list(range(0xA1, 0xFF)):
@@ -32,7 +32,7 @@ for hi in range(0xA4, 0xC7):
             pass
 for f in glob.glob(os.path.join(root, 'test', 'fixtures', '*.html')):
     text = open(f, encoding='utf-8', errors='ignore').read()
-    chars |= set(re.findall(r'[㐀-鿿豈-﫿]', text))
+    chars |= set(re.findall('[\u3400-\u9fff\uf900-\ufaff]', text))
 
 for w in ('Regular', 'Bold'):
     opts = subset.Options()
