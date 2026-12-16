@@ -2,10 +2,19 @@
  * LINE webhook（Cloud Run service）。輕量：不含爬蟲，只讀 Firestore。
  *
  * 環境變數：LINE_CHANNEL_SECRET、LINE_CHANNEL_ACCESS_TOKEN（Secret Manager）、ADMIN_USER_ID、PORT、
- *   LINK_BASE_URL（短網址網域，例如 https://n.example.com；GET /DMA100 會轉到官網淨值頁）
+ *   LINK_BASE_URL（短網址網域，例如 https://n.example.com；GET /DMA100 會轉到官網淨值頁）、
+ *   LINE_LOGIN_CHANNEL_ID（LIFF 所在的 LINE Login Channel ID，驗證 ID token 用；未設定時 /api/me* 一律 401）
+ *
+ * 路由：/api/** 給 LIFF（src/api，ID token 驗證）；POST 其他路徑是 LINE webhook（簽章驗證）；GET 其他路徑是短網址。
  */
 import { createServer } from 'node:http';
 import { Firestore } from '@google-cloud/firestore';
+import { handleApi, MAX_BODY, PRIVATE_CACHE, type ApiData } from '../api/api.js';
+import { idTokenVerifier, type VerifiedUser } from '../api/auth.js';
+import { makeShortId, userPatch } from '../api/users.js';
+import { readBody } from '../api/body.js';
+import { resolveAppConfig, type AppConfig } from '../core/app-config.js';
+import type { NavHistory } from '../core/history.js';
 import { catalogFromJSON } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { classifyPostback, classifyText, parseStatsCommand, type Command } from '../core/stats.js';
@@ -22,19 +31,38 @@ const linkBase = process.env.LINK_BASE_URL || undefined;
 const db = new Firestore({ ignoreUndefinedProperties: true });
 const stats = statsStore(db, token);
 
+// 設定快取 60 秒
+let configCache: { at: number; config: AppConfig } | undefined;
+async function getConfig(): Promise<AppConfig> {
+  if (configCache && Date.now() - configCache.at < 60_000) return configCache.config;
+  try {
+    const config = resolveAppConfig((await db.doc('config/app').get()).data());
+    configCache = { at: Date.now(), config };
+    return config;
+  } catch (e) {
+    // 暫時讀不到：有舊的就繼續用舊的，沒有才用預設值；都不寫進快取，下一個請求會再試
+    console.warn('讀取 config/app 失敗', e);
+    return configCache?.config ?? resolveAppConfig(undefined);
+  }
+}
+
 // 快照快取 60 秒，避免每則訊息都讀 Firestore
-let cache: { at: number; data: BotData } | undefined;
-async function loadData(): Promise<BotData> {
+let cache: { at: number; data: ApiData } | undefined;
+async function loadData(): Promise<ApiData> {
   if (cache && Date.now() - cache.at < 60_000) return cache.data;
-  const s = await db.doc('snapshots/latest').get();
-  const data: BotData = {
+  const [s, config] = await Promise.all([db.doc('snapshots/latest').get(), getConfig()]);
+  const data: ApiData = {
     catalog: catalogFromJSON(s.get('catalog')),
     navs: (s.get('funds') as Record<string, NavPoint> | undefined) ?? {},
     linkBase,
+    footer: config.disclaimers.report,
+    perf: s.get('perf') as Record<string, unknown> | undefined,
   };
   cache = { at: Date.now(), data };
   return data;
 }
+
+const verify = idTokenVerifier(process.env.LINE_LOGIN_CHANNEL_ID);
 
 const users: UserStore = {
   async getSubs(userId) {
@@ -46,9 +74,34 @@ const users: UserStore = {
     };
   },
   async setSubs(userId, sub) {
-    await db.doc(`users/${userId}`).set({ ...sub, updatedAt: new Date().toISOString() }, { merge: true });
+    // 這四欄整欄取代（取消的 placement 會真的刪掉），displayName、shortId 等其他欄位保留
+    await db
+      .doc(`users/${userId}`)
+      .set(
+        { codes: sub.codes, series: sub.series, placement: sub.placement ?? {}, updatedAt: new Date().toISOString() },
+        { mergeFields: ['codes', 'series', 'placement', 'updatedAt'] },
+      );
   },
 };
+
+/** 第一次由 LIFF 進來時補 displayName、shortId（6 碼、全站唯一）、createdAt；已有的欄位不覆寫。 */
+async function ensureUser(u: VerifiedUser) {
+  const ref = db.doc(`users/${u.userId}`);
+  const s = await ref.get();
+  const patch = userPatch({ exists: s.exists, displayName: s.get('displayName'), shortId: s.get('shortId') }, u, new Date().toISOString());
+  if (!patch) return;
+  const fields: Record<string, string> = { ...patch.fields };
+  if (patch.needsShortId) {
+    for (let i = 0; i < 5; i++) {
+      const id = makeShortId();
+      if ((await db.collection('users').where('shortId', '==', id).limit(1).get()).empty) {
+        fields.shortId = id;
+        break;
+      }
+    }
+  }
+  if (Object.keys(fields).length) await ref.set(fields, { merge: true });
+}
 
 async function reply(replyToken: string, messages: OutMessage[]) {
   if (!messages.length) return;
@@ -91,6 +144,34 @@ async function handleEvent(ev: any) {
 }
 
 createServer(async (req, res) => {
+  const path = (req.url ?? '/').split('?')[0];
+  if (path === '/api' || path.startsWith('/api/')) {
+    try {
+      const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+      const body = hasBody ? await readBody(req, MAX_BODY) : undefined;
+      if (hasBody && body === undefined) {
+        res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': PRIVATE_CACHE }).end('{"error":"資料太大"}');
+        return;
+      }
+      const r = await handleApi(
+        { method: req.method ?? 'GET', path, authorization: req.headers.authorization, body },
+        {
+          loadData,
+          getConfig,
+          getHistory: async (code) => (await db.doc(`history/${code}`).get()).data() as NavHistory | undefined,
+          users,
+          verify,
+          ensureUser,
+          recordOpen: (userId) => stats.record(userId, 'liff'),
+        },
+      );
+      res.writeHead(r.status, r.headers).end(r.body);
+    } catch (e) {
+      console.error(e);
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' }).end('{"error":"伺服器錯誤"}');
+    }
+    return;
+  }
   if (req.method !== 'POST') {
     // 短網址：GET /DMA100 → 302 到官網淨值頁
     const code = shortLinkCode(req.url ?? '');

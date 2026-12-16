@@ -15,6 +15,7 @@ export const COMMANDS = {
   query: '查代號',
   place: '放在',
   help: '說明',
+  liff: 'LIFF 開啟',
   other: '其他',
 } as const;
 export type Command = keyof typeof COMMANDS;
@@ -126,7 +127,7 @@ export function formatStats(s: StatsInput): string {
     ...(['nav', 'sub', 'product', 'link', 'mine'] as Command[]).map(
       (c) => `${COMMANDS[c]}：${totals[c] ?? 0} 次／${people[c]?.size ?? 0} 人`,
     ),
-    ...(['unsub', 'query', 'place', 'help', 'other'] as Command[])
+    ...(['unsub', 'query', 'place', 'help', 'liff', 'other'] as Command[])
       .filter((c) => totals[c])
       .map((c) => `${COMMANDS[c]}：${totals[c]} 次／${people[c]?.size ?? 0} 人`),
     '',

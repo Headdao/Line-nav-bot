@@ -9,6 +9,8 @@ export interface BotData {
   navs: Record<string, NavPoint>;
   /** 短網址網域，例如 https://n.example.com；有設定時回覆用 {linkBase}/DMA100，否則用官網長網址 */
   linkBase?: string;
+  /** 速報頁尾（config/app.disclaimers.report）；未設定時用預設 */
+  footer?: string;
 }
 
 /** 某檔標的的官網淨值頁連結（有短網址網域時用短網址）。 */
@@ -80,7 +82,8 @@ const fundItem = (data: BotData, code: string) =>
   `${displayName(data, code)}(${formatCodes(siblings(data.catalog, code))})${seriesTags(data.catalog, code)}`;
 
 function report(data: BotData, sub: Subscription): OutMessage[] {
-  return formatReport(buildSubscriptionLines(data.catalog, data.navs, sub, opts), opts).map((t) => text(t));
+  const o = { ...opts, footer: data.footer };
+  return formatReport(buildSubscriptionLines(data.catalog, data.navs, sub, o), o).map((t) => text(t));
 }
 
 const completeSeries = (data: BotData, name: string) =>
@@ -127,7 +130,7 @@ async function subscribe(data: BotData, users: UserStore, userId: string, codes:
 }
 
 /** 標的上架的商品名稱；主要商品排第一。 */
-function productNames(data: BotData, code: string): string[] {
+export function productNames(data: BotData, code: string): string[] {
   const f = data.catalog.funds.get(code)!;
   const all = data.catalog.series.filter((s) => s.codes.includes(code)).map((s) => s.name);
   const names = all.length ? all : f.allSeries;
@@ -275,6 +278,26 @@ export async function handlePostback(postback: string, userId: string, data: Bot
   if (action === 'unsub' && code) return unsubscribe(data, users, userId, [code]);
   if (action === 'unseries' && code) return setSeries(users, userId, code, false);
   return [];
+}
+
+/**
+ * 整理一份完整的訂閱（LIFF 整批送來時用）：
+ * - 代號：只留目前清單上的，補齊合併列示的同組代號，排序去重
+ * - 整個商品：只留可整個訂閱的商品
+ * - 放在哪個商品：只留有訂閱的組、而且這組真的上架在那個商品；鍵統一用組內第一個代號
+ */
+export function normalizeSubs(data: BotData, sub: Subscription): Subscription {
+  const codes = [...new Set(sub.codes.map((c) => c.toUpperCase()).filter((c) => data.catalog.funds.has(c)).flatMap((c) => siblings(data.catalog, c)))].sort();
+  const complete = new Set(data.catalog.series.filter((s) => s.complete).map((s) => s.name));
+  const series = [...new Set(sub.series.filter((s) => complete.has(s)))];
+  const placement: Record<string, string> = {};
+  for (const [k, v] of Object.entries(sub.placement ?? {})) {
+    const code = k.toUpperCase();
+    if (!codes.includes(code)) continue;
+    const head = siblings(data.catalog, code)[0];
+    if (productNames(data, head).includes(v)) placement[head] = v;
+  }
+  return { codes, series, placement };
 }
 
 export function welcome(data: BotData): OutMessage[] {
