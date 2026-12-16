@@ -7,7 +7,8 @@
  */
 import type { AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
-import { siblings, type Subscription } from '../core/report.js';
+import { NAME_OVERRIDES } from '../config.js';
+import { buildSubscriptionLines, siblings, type Subscription } from '../core/report.js';
 import { displayName, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
 import type { VerifiedUser } from './auth.js';
 
@@ -86,6 +87,25 @@ export function navChange(h: NavHistory | undefined, date: string | undefined) {
   return { prevDate: h.dates.at(-2)!, prev, diff: +(cur - prev).toFixed(6), pct: +(((cur - prev) / prev) * 100).toFixed(4) };
 }
 
+/**
+ * 「我的標的」的分組：跟「淨值」文字速報同一套邏輯（buildSubscriptionLines），所以 LIFF 和聊天室看到的一致。
+ * 每組是一個商品；whole = 整個商品訂閱。每列帶 removable：
+ * buildSubscriptionLines 裡整個商品的組只由 sub.series 產生（單檔訂閱被涵蓋時不另列），所以 whole 組的列都不能單獨移除
+ * （要取消整個商品）；其他組都由 sub.codes 產生，都可以移除。
+ */
+export function myGroups(data: ApiData, sub: Subscription) {
+  const lines = buildSubscriptionLines(data.catalog, data.navs, sub, { nameOverrides: NAME_OVERRIDES });
+  const groups: { name: string; whole: boolean; rows: { codes: string[]; name: string; nav: string; date: string; closed: boolean; removable: boolean }[] }[] = [];
+  for (const l of lines) {
+    let g = groups.find((x) => x.name === l.seriesName);
+    if (!g) groups.push((g = { name: l.seriesName, whole: sub.series.includes(l.seriesName), rows: [] }));
+    g.rows.push({ codes: l.codes, name: l.name, nav: l.nav, date: l.date, closed: l.closed, removable: !g.whole });
+  }
+  return groups;
+}
+
+const meBody = (data: ApiData, sub: Subscription) => ({ codes: sub.codes, series: sub.series, placement: sub.placement ?? {}, groups: myGroups(data, sub) });
+
 function parseSubs(body: string | undefined): Subscription | undefined {
   try {
     const o = JSON.parse(body ?? '');
@@ -149,8 +169,8 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
 
     if (path === '/api/me' && method === 'GET') {
       await deps.ensureUser(user);
-      const sub = await deps.users.getSubs(user.userId);
-      return json(200, { codes: sub.codes, series: sub.series, placement: sub.placement ?? {} }, PRIVATE_CACHE);
+      const [sub, data] = await Promise.all([deps.users.getSubs(user.userId), deps.loadData()]);
+      return json(200, meBody(data, sub), PRIVATE_CACHE);
     }
     if (path === '/api/me/subs' && method === 'PUT') {
       if (Buffer.byteLength(req.body ?? '', 'utf8') > MAX_BODY) return error(413, '資料太大');
@@ -159,7 +179,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       const data = await deps.loadData();
       const sub = normalizeSubs(data, input);
       await deps.users.setSubs(user.userId, sub);
-      return json(200, { codes: sub.codes, series: sub.series, placement: sub.placement ?? {} }, PRIVATE_CACHE);
+      return json(200, meBody(data, sub), PRIVATE_CACHE);
     }
     if (path === '/api/me/opened' && method === 'POST') {
       await deps.recordOpen(user.userId);
