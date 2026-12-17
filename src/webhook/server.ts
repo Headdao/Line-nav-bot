@@ -76,7 +76,6 @@ async function loadData(): Promise<ApiData> {
     footer: config.disclaimers.report,
     perf: s.get('perf') as Record<string, unknown> | undefined,
     perfPeriods: config.perfPeriods,
-    distNote: config.disclaimers.dist,
     profileIndex: s.get('profileIndex') as Record<string, ProfileIndexEntry> | undefined,
     focusIndex: s.get('focusIndex') as ApiData['focusIndex'],
   };

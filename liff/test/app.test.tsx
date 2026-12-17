@@ -650,3 +650,12 @@ describe('聚焦標的', () => {
     expect(screen.queryByRole('region', { name: '類全委標示' })).toBeNull();
   });
 });
+
+describe('警語只放最下方', () => {
+  it('fund page shows the disclaimer once, in the footer, not again under the distribution card', async () => {
+    const { container } = renderAt('/fund/DMA112');
+    await screen.findByText('0.415%');
+    expect(container.textContent!.split('撥回機制來源可能為本金').length).toBe(2);
+    expect(container.querySelector('.disclaimer')!.textContent).toContain('撥回機制來源可能為本金');
+  });
+});
