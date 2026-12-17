@@ -45,7 +45,9 @@ export interface BackfillRow {
   last?: string;
   /** 這次新增的日期數（官網更正同一天的值不算） */
   added: number;
-  dists: number;
+  /** 撥回次數；撥回公告頁讀不到（例如官網該頁 HTTP 500）時 null，淨值照樣寫入 */
+  dists: number | null;
+  distError?: string;
 }
 
 export interface BackfillResult {
@@ -84,27 +86,36 @@ export async function backfillCodes(deps: BackfillDeps, codes: string[], opts: B
   for (const code of codes) {
     try {
       const points = await attempt('淨值表', () => deps.fetchNavRange(code, opts.to), (v) => v.length === 0);
-      const page = await attempt('撥回公告', () => deps.fetchDistPage(code), (v) => v === undefined);
+      // 撥回公告頁壞掉（DMA097 官網該頁固定 HTTP 500，2026/12/17）不擋淨值回補：淨值照寫、照樣記為已回補。
+      // 走勢與每日核對會借同組淨值相同代號的撥回（pickDists）；每日排程讀到撥回公告時會寫進 dists/{code}。
+      let page: DistPage | undefined;
+      let distError: string | undefined;
+      try {
+        page = await attempt('撥回公告', () => deps.fetchDistPage(code), (v) => v === undefined);
+      } catch (e) {
+        distError = (e as Error).message;
+      }
       const before = histories[code];
       // 由舊到新併入；同日以這次讀到的為準
       const merged = mergeHistoryAll(before, [...points].sort((a, b) => a.date.localeCompare(b.date)));
       const h = merged ?? before ?? { dates: [], navs: [] };
-      const d = distHistoryFromPage(page!);
+      const d = page ? distHistoryFromPage(page) : undefined;
       const row: BackfillRow = {
         code,
         count: h.dates.length,
         first: h.dates[0],
         last: h.dates.at(-1),
         added: h.dates.length - (before?.dates.length ?? 0),
-        dists: d.baseDates.length,
+        dists: d ? d.baseDates.length : null,
+        ...(distError ? { distError } : {}),
       };
       if (write) {
         if (merged) await deps.saveHistoryDocs({ [code]: merged });
-        if (!sameDistHistory(dists[code], d)) await deps.saveDists({ [code]: d });
+        if (d && !sameDistHistory(dists[code], d)) await deps.saveDists({ [code]: d });
         await deps.onDone?.(code);
       }
       out.done.push(row);
-      log(`${code}：淨值 ${row.count} 筆（${row.first ?? '—'} ～ ${row.last ?? '—'}，新增 ${row.added}），撥回 ${row.dists} 次`);
+      log(`${code}：淨值 ${row.count} 筆（${row.first ?? '—'} ～ ${row.last ?? '—'}，新增 ${row.added}），${row.dists === null ? `撥回公告讀不到（${distError}），淨值照寫` : `撥回 ${row.dists} 次`}`);
     } catch (e) {
       out.failed.push({ code, reason: (e as Error).message });
       log(`${code} 回補失敗：${(e as Error).message}`);

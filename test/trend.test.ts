@@ -147,10 +147,22 @@ describe('backfill', () => {
   });
 
   it('gives up after the retries and lists the code as failed', async () => {
-    const r = await backfillCodes(deps({ fetchDistPage: async () => undefined }), ['DMA112', 'DMA113'], { to: '2026/12/17', write: true });
+    const r = await backfillCodes(deps({ fetchNavRange: async () => [] }), ['DMA112', 'DMA113'], { to: '2026/12/17', write: true });
     expect(r.done).toEqual([]);
     expect(r.failed.map((f) => f.code)).toEqual(['DMA112', 'DMA113']);
-    expect(r.failed[0].reason).toMatch(/撥回公告是空的/);
+    expect(r.failed[0].reason).toMatch(/淨值表是空的/);
+  });
+
+  it('still writes the NAVs when only the distribution page is broken (DMA097 returns HTTP 500)', async () => {
+    const onDone = vi.fn(async (_c: string) => {});
+    const fetchDistPage = async () => Promise.reject(new Error('HTTP 500'));
+    const d = deps({ fetchDistPage, onDone });
+    const r = await backfillCodes(d, ['DMA097'], { to: '2026/12/17', write: true });
+    expect(r.failed).toEqual([]);
+    expect(r.done[0]).toMatchObject({ code: 'DMA097', dists: null, distError: '撥回公告：HTTP 500' });
+    expect(Object.keys(d.saved.history as object)).toEqual(['DMA097']);
+    expect(d.saved.dists).toBeUndefined();
+    expect(onDone).toHaveBeenCalledWith('DMA097');
   });
 
   it('records each code as soon as it is written, so an interrupted run can resume', async () => {
