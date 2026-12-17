@@ -124,7 +124,7 @@ export function aumRows(classes: StoredMonthly['classes']): { codes: string[]; a
 /** 規模換成億／萬（原幣別），讀不懂就照原文 */
 export function aumLabel(aum: string | undefined): string | undefined {
   if (!aum) return undefined;
-  const cur = /(美元|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum)?.[1]?.replace(/^新(台|臺)幣$/, '台幣');
+  const cur = /(美元|美金|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum)?.[1]?.replace(/^新(台|臺)幣$/, '台幣').replace(/^美金$/, '美元');
   const m = /([\d,.]+)\s*(億|百萬|萬|千)?/.exec(aum);
   if (!m || !cur) return aum;
   const n = Number(m[1].replace(/,/g, '')) * (m[2] === '億' ? 1e8 : m[2] === '百萬' ? 1e6 : m[2] === '萬' ? 1e4 : m[2] === '千' ? 1e3 : 1);

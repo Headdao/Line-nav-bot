@@ -485,7 +485,8 @@ function holdingsNumeric(lines: Line[], re: RegExp, area: Area): { name: string;
     .filter((r) => r.toks.length);
   const stopAt = area.stop ? rows.findIndex((r) => area.stop!.test(compact(r.toks.map((t) => t.str).join('')))) : -1;
   if (stopAt >= 0) rows.splice(stopAt);
-  const isNum = (s: string) => /^\d+(\.\d+)?%?$/.test(s);
+  // 比重一定有小數點，避免把年份（如 2030）當成比重
+  const isNum = (s: string) => /^\d+\.\d+%?$/.test(s);
   const hasVal = (r: (typeof rows)[number]) => {
     const last = r.toks.at(-1)!;
     return isNum(last.str) && last.x >= area.xMin + 120;
@@ -577,7 +578,7 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
 
   const aum = field(lines, /^(帳戶規模|帳戶月底規模|最新帳戶規模)$/);
   const navRaw = field(lines, /^(帳戶淨值|最新淨值|每單位資產淨值|最新單位淨值|報價貨幣與帳戶淨值)$/);
-  const currencyRaw = field(lines, /^(計價幣別|計價貨幣)$/) ?? /(美元|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum ?? navRaw ?? '')?.[1];
+  const currencyRaw = field(lines, /^(計價幣別|計價貨幣)$/) ?? /(美元|美金|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum ?? navRaw ?? '')?.[1];
   const perf = perfTable(lines);
   const volField = field(lines, /^年化標準差[（(]?1年[)）]?$/);
   const vol1yRaw = (perf.vol?.['1年'] != null ? num(perf.vol['1年']) : undefined) ?? (volField && PCT.test(volField.replace(/\s/g, '')) ? num(volField) : undefined);
@@ -624,7 +625,7 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
   const custodian = field(lines, /^(保管銀行|保管機構)$/);
   if (custodian) out.custodian = custodian;
   const inception = field(lines, /^(成立日期|成立日|帳戶進場日|帳戶成立日)$/);
-  if (inception) out.inception = inception.replace(/\s+/g, '').replace(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, '$1/$2/$3').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1/$2/$3');
+  if (inception) out.inception = inception.replace(/\s+/g, '').replace(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, '$1/$2/$3').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');
   if (currencyRaw) out.currency = currencyRaw.replace(/^新(台|臺)幣$/, '台幣').replace(/^美金$/, '美元');
   if (navRaw) out.nav = /\d[\d.,]*/.exec(navRaw)?.[0];
   if (aum) out.aum = aum.replace(/\s+/g, ' ');
