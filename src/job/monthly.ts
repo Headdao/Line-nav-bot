@@ -13,8 +13,8 @@ export interface MonthlyDeps {
   getFocus(): Promise<string[]>;
   getMonthly(accounts: string[]): Promise<Record<string, StoredMonthly>>;
   saveMonthly(items: Record<string, StoredMonthly>): Promise<void>;
-  /** 存 PDF 原檔備查（reports/{account}/{yyyy-mm}.pdf）；未提供時不存 */
-  archivePdf?(account: string, month: string, bytes: Uint8Array): Promise<void>;
+  /** 存 PDF 原檔備查（reports/{yyyy-mm}/{代號}.pdf，同內容不重存）；未提供時不存 */
+  archivePdf?(code: string, month: string, bytes: Uint8Array, sha256: string): Promise<void>;
   /** 速報快照的 focusIndex（每個代號 → 帳戶、一年波動、辣度），單檔文字查詢用；未提供時不寫 */
   saveFocusIndex?(index: Record<string, FocusIndexEntry>): Promise<void>;
   /** 聚焦清單每月增補（計畫 PR 12）；三個都提供時才做 */
@@ -116,6 +116,11 @@ export async function updateMonthly(
   const failed: string[] = [];
   const notices: string[] = [];
   const next: Record<string, StoredMonthly> = {};
+  // 月份用月報的資料日期（2026/11/30 → 2026-11）；存檔失敗不影響標示
+  const archive = async (code: string, reportDate: string, b: Uint8Array, sha256: string) => {
+    if (!deps.archivePdf) return;
+    await deps.archivePdf(code, reportDate.slice(0, 7).replace('/', '-'), b, sha256).catch((e) => log(`${code} 月報存檔失敗：${(e as Error).message}`));
+  };
 
   for (const account of due) {
     // 同帳戶的全部撥回方式（含累積、N 類型），代表代號排第一：先抓它，沒有月報再試其他代號
@@ -146,6 +151,7 @@ export async function updateMonthly(
       log(`${account} 月報資料日期 ${report.reportDate} 比手上的 ${old.report.reportDate} 舊，略過`);
       continue;
     }
+    await archive(/DMA\d{3}/.exec(url)?.[0] ?? account, report.reportDate, bytes, hash);
     // 同帳戶其他代號的月報也讀：各級別規模不同，標示的淨重要逐代號列（比爾 2026/12/17）
     const classes: MonthlyClass[] = [];
     for (const c of codes) {
@@ -155,8 +161,9 @@ export async function updateMonthly(
         continue;
       }
       const b = await deps.fetchPdf(u).catch((e) => (log(`${c} 月報下載失敗：${(e as Error).message}`), undefined));
-      // 跟代表代號同一份檔（例如月撥現／轉投入共用）就不再解析
-      const same = b && createHash('sha256').update(b).digest('hex') === hash;
+      // 跟代表代號同一份檔（例如月撥現／轉投入共用）就不再解析，也不另外存檔
+      const h = b && createHash('sha256').update(b).digest('hex');
+      const same = h === hash;
       const r = same ? report : b && (await deps.parsePdf(b).catch((e) => (log(`${c} 月報解析錯誤：${(e as Error).message}`), undefined)));
       if (!r?.reportDate) {
         log(`${c} 月報讀不到，淨重不列這個代號`);
@@ -164,10 +171,10 @@ export async function updateMonthly(
       }
       if (r.reportDate !== report.reportDate) log(`${c} 月報資料日期 ${r.reportDate} 跟 ${url.match(/DMA\d{3}/)?.[0]} 的 ${report.reportDate} 不同，明天再讀一次`);
       classes.push({ code: c, ...(r.aum ? { aum: r.aum } : {}), reportDate: r.reportDate, pdfUrl: u });
+      if (!same && b && h) await archive(c, r.reportDate, b, h);
     }
     next[account] = { account, codes, report, pdfUrl: url, pdfHash: hash, parsedAt: date, classes };
     updated.push(account);
-    if (deps.archivePdf) await deps.archivePdf(account, report.reportDate.slice(0, 7).replace('/', '-'), bytes).catch((e) => log(`${account} 月報備份失敗：${(e as Error).message}`));
     if (!old || old.report.reportDate !== report.reportDate) {
       const n = diffMonthly(nameOf(account), old?.report, report);
       if (n) notices.push(n);

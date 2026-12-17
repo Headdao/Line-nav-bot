@@ -22,9 +22,20 @@ for ROLE in roles/run.builder roles/datastore.user roles/logging.logWriter roles
     --condition=None >/dev/null
 done
 
+# 月報 PDF 存檔用的私有 bucket（比爾 2026/12/17）：不公開；90 天後轉 Coldline、365 天後轉 Archive 以壓低儲存費
+REPORTS_BUCKET=${REPORTS_BUCKET:-line-nav-bot-reports}
+if ! gcloud storage buckets describe "gs://$REPORTS_BUCKET" >/dev/null 2>&1; then
+  gcloud storage buckets create "gs://$REPORTS_BUCKET" --location "$REGION" --uniform-bucket-level-access --public-access-prevention
+fi
+LIFECYCLE=$(mktemp)
+echo '{"rule":[{"action":{"type":"SetStorageClass","storageClass":"COLDLINE"},"condition":{"age":90,"matchesStorageClass":["STANDARD"]}},{"action":{"type":"SetStorageClass","storageClass":"ARCHIVE"},"condition":{"age":365,"matchesStorageClass":["COLDLINE"]}}]}' > "$LIFECYCLE"
+gcloud storage buckets update "gs://$REPORTS_BUCKET" --lifecycle-file "$LIFECYCLE" >/dev/null
+rm -f "$LIFECYCLE"
+gcloud storage buckets add-iam-policy-binding "gs://$REPORTS_BUCKET" --member "serviceAccount:$SA" --role roles/storage.objectAdmin >/dev/null
+
 # 建置並部署 Job（計畫 PR 10 起每月要解析約 60 份投資帳戶介紹 PDF，記憶體從 512Mi 調到 1Gi）
 gcloud run jobs deploy "$JOB" --source . --region "$REGION" \
-  --memory 1Gi --task-timeout 600 --max-retries 0
+  --memory 1Gi --task-timeout 600 --max-retries 0 --update-env-vars "REPORTS_BUCKET=$REPORTS_BUCKET"
 
 # 交易日 12:00–13:45 每 15 分鐘觸發（程式只在 12:15–13:30 實際執行）
 gcloud run jobs add-iam-policy-binding "$JOB" --region "$REGION" \
