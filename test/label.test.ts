@@ -43,6 +43,7 @@ describe('label rules', () => {
     expect([6.9, 7, 9.99, 10, 17.9, 18, undefined].map(spiceOf)).toEqual(['不辣', '小辣', '小辣', '中辣', '中辣', '大辣', undefined]);
     expect(aumLabel('97,293,750.83 美元')).toBe('9,729 萬美元');
     expect(aumLabel('498,048,628.25 美元')).toBe('4.98 億美元');
+    expect(aumLabel('97,293,750.83 美金')).toBe('9,729 萬美元');
     expect(aumLabel('82.38 億台幣')).toBe('82.4 億台幣');
     expect(aumLabel('10,726 百萬台幣')).toBe('107 億台幣');
     expect(aumLabel('47,842萬台幣')).toBe('4.78 億台幣');

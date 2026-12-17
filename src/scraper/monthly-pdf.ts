@@ -1,7 +1,8 @@
 /**
  * 帳戶月報 PDF 解析（計畫 PR 11）。
  *
- * 月報由各投信自己排版，沒有共同格式。2026/11 實測聚焦 8 檔有 5 種版面：貝萊德、台新、復華、安聯、富達。
+ * 月報由各投信自己排版，沒有共同格式。2026/11 實測聚焦 8 檔有 5 種版面：貝萊德、台新、復華、安聯、富達；
+ * 2026/12/17 加中國信託、施羅德（比爾）。中國信託的資產配置是圖片，讀不到文字，標 allocationInImage。
  * - 共同的部分（標題、投信、資料日期、帳戶基本資料、績效表）用「欄位名 + 右邊的值」與「表頭對欄」的通用做法。
  * - 資產配置、前五大、撥回紀錄的位置各家不同，依投信各寫一段。
  * 認不出的投信只取共同部分；配置讀不到時排程會通知比爾，不猜。
@@ -126,7 +127,7 @@ function field(lines: Line[], re: RegExp, maxFirst?: number, ok: (v: string) => 
 // ── 共同欄位 ──
 
 const DATE_RES: RegExp[] = [
-  /資料(?:截至|日期|截止日期)[:：]?(\d{4})[年/](\d{1,2})[月/](\d{1,2})/,
+  /資料(?:截至|日期|截止日期)[:：]?(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})/,
   /投資帳戶月報(\d{4})\/(\d{1,2})\/(\d{1,2})/,
   /投資經理人報告[／/](\d{4})年(\d{1,2})月(\d{1,2})日/,
 ];
@@ -139,8 +140,8 @@ function reportDate(flat: string): string | undefined {
   return undefined;
 }
 
-export type House = '貝萊德' | '台新' | '復華' | '安聯' | '富達';
-const HOUSES: House[] = ['貝萊德', '台新', '復華', '安聯', '富達'];
+export type House = '貝萊德' | '台新' | '復華' | '安聯' | '富達' | '中國信託' | '施羅德';
+const HOUSES: House[] = ['貝萊德', '台新', '復華', '安聯', '富達', '中國信託', '施羅德'];
 
 // ── 績效表：找有期間欄名的表頭，值依 x 對到最近的欄 ──
 
@@ -202,47 +203,61 @@ function rowKind(label: string): PerfKind | undefined {
   const s = compact(label);
   // 「不含撥回」要先於「含撥回」判斷
   if (/年化波動|年化標準差/.test(s)) return 'vol';
-  if (/不含撥回|撥回後績效|淨值變化|扣除資產撥回/.test(s)) return 'exDist';
-  if (/含撥回|撥回前績效|總回報|加回資產撥回/.test(s)) return 'withDist';
+  if (/不含撥回|撥回後績效|淨值變化|扣除資產撥回|不含資產撥回|不含提解/.test(s)) return 'exDist';
+  if (/含撥回|撥回前績效|總回報|加回資產撥回|含資產撥回|提解計入/.test(s)) return 'withDist';
   if (/^報酬率/.test(s)) return 'exDist';
   // 累積型只有一列（復華「帳戶績效」）：沒有撥回，含與不含相同
   if (/^帳戶績效$/.test(s)) return 'total';
   return undefined;
 }
 
-/** 績效表：{ withDist, exDist, vol } 各期間的數字（%） */
+/**
+ * 績效表：{ withDist, exDist, vol } 各期間的數字（%）。
+ * 一份月報可能有好幾張表（施羅德：成立至今～6個月一張、1～5年一張）：每張都讀，同一列同一期間先讀到的為準。
+ */
 function perfTable(lines: Line[]): Partial<Record<PerfKind, Record<string, string>>> {
   const out: Partial<Record<PerfKind, Record<string, string>>> = {};
-  const hi = lines.findIndex((_, i) => perfHeader(lines, i));
-  if (hi < 0) return out;
-  const header = perfHeader(lines, hi)!;
+  for (let hi = 0; hi < lines.length; hi++) {
+    const header = perfHeader(lines, hi);
+    if (!header) continue;
+    readPerfRows(lines, hi, header, out);
+  }
+  return out;
+}
+
+function readPerfRows(lines: Line[], hi: number, header: { name: string; x: number }[], out: Partial<Record<PerfKind, Record<string, string>>>) {
   const minX = Math.min(...header.map((h) => h.x)) - 25;
   const colW = (Math.max(...header.map((h) => h.x)) - Math.min(...header.map((h) => h.x))) / Math.max(1, header.length - 1);
+  const done = new Set<PerfKind>();
   for (const l of lines.slice(hi + 1, hi + 16)) {
-    if (l.y < lines[hi].y - 70) break;
+    // 中國信託的年化波動列離表頭約 75 點
+    if (l.y < lines[hi].y - 90) break;
+    // 下一張表的表頭：這張到此為止
+    if (perfHeader(lines, lines.indexOf(l))) break;
     const vals = l.toks.filter((t) => t.x >= minX && (NUM.test(t.str) || /^(--|-|N\/A)$/.test(t.str)));
     if (vals.length < 3) continue;
-    // 列名：同一行值左邊的字，沒有就找上下 8 以內、在表左邊的字
+    // 列名：同一行值左邊的字，沒有就找上下 8 以內、在表左邊的字；列名分兩行（中國信託「不含」「資產撥回」）時接起來
     let label = l.toks.filter((t) => t.r <= vals[0].x && t.x > vals[0].x - 130).map((t) => t.str).join('');
     if (!rowKind(label)) {
-      const near = lines
+      const pieces = lines
         .filter((o) => o !== l && Math.abs(o.y - l.y) <= 8)
-        .map((o) => o.toks.filter((t) => t.r <= minX + 5 && t.x < vals[0].x).map((t) => t.str).join(''))
-        .filter((s) => rowKind(s));
-      label = near.sort((a, b) => a.length - b.length)[0] ?? label;
+        .sort((a, b) => b.y - a.y)
+        .map((o) => o.toks.filter((t) => t.r <= minX + 5 && t.x < vals[0].x && t.x > minX - 130).map((t) => t.str).join(''))
+        .filter(Boolean);
+      label = pieces.filter((p) => rowKind(p)).sort((a, b) => a.length - b.length)[0] ?? (rowKind(pieces.join('')) ? pieces.join('') : label);
     }
     const kind = rowKind(label);
-    if (!kind || out[kind]) continue;
-    const row: Record<string, string> = {};
+    if (!kind || done.has(kind)) continue;
+    done.add(kind);
+    const row = (out[kind] ??= {});
     for (const v of vals) {
       if (!NUM.test(v.str)) continue;
       const cx = (v.x + v.r) / 2;
       const col = header.reduce((a, b) => (Math.abs(b.x - cx) < Math.abs(a.x - cx) ? b : a));
       if (Math.abs(col.x - cx) <= colW * 0.6 && row[col.name] == null) row[col.name] = v.str.replace('−', '-').replace(/%$/, '');
     }
-    if (Object.keys(row).length) out[kind] = row;
+    if (!Object.keys(row).length) delete out[kind];
   }
-  return out;
 }
 
 // ── 區塊：某個標題下方、某個 x 範圍內的「名稱 + 百分比」 ──
@@ -310,6 +325,8 @@ function holdingsWithWrap(lines: Line[], re: RegExp, area: Area): { name: string
 interface HouseParts {
   allocation: { name: string; pct: number }[];
   allocationFromChart?: boolean;
+  /** 配置只有圖片、沒有文字（中國信託）：讀不到不算版面改了 */
+  allocationInImage?: boolean;
   holdings: { name: string; pct: number }[];
   dists: MonthlyReport['dists'];
 }
@@ -455,12 +472,91 @@ function fidelity(lines: Line[]): HouseParts {
   return { allocation, holdings, dists };
 }
 
+/**
+ * 名稱＋不帶 % 的比重（比重在最右邊），x 範圍內；表頭（標的名稱／基金名稱）略過。
+ * 名稱折成好幾行、比重夾在中間（中國信託「…美國優質因數交易所交」「9.43」「易基金」）：沒有比重的行接到 20 點內最近的那一筆。
+ */
+function holdingsNumeric(lines: Line[], re: RegExp, area: Area): { name: string; pct: number }[] {
+  const start = lines.find((l) => l.toks.some((t) => re.test(compact(t.str)) && t.x >= area.xMin - 5 && t.x < area.xMax));
+  if (!start) return [];
+  const rows = lines
+    .filter((x) => x.y < start.y && x.y > start.y - (area.height ?? 150))
+    .map((l) => ({ y: l.y, toks: l.toks.filter((t) => t.x >= area.xMin - 5 && t.x < area.xMax) }))
+    .filter((r) => r.toks.length);
+  const stopAt = area.stop ? rows.findIndex((r) => area.stop!.test(compact(r.toks.map((t) => t.str).join('')))) : -1;
+  if (stopAt >= 0) rows.splice(stopAt);
+  // 比重一定有小數點，避免把年份（如 2030）當成比重
+  const isNum = (s: string) => /^\d+\.\d+%?$/.test(s);
+  const hasVal = (r: (typeof rows)[number]) => {
+    const last = r.toks.at(-1)!;
+    return isNum(last.str) && last.x >= area.xMin + 120;
+  };
+  const vals = rows.filter(hasVal).map((r) => ({ r, parts: [{ y: r.y, s: r.toks.slice(0, -1).map((t) => t.str).join(' ') }] }));
+  // 沒有比重的行（表頭除外）接到最近（20 點內）的那一筆
+  for (const o of rows.filter((r) => !hasVal(r) && !/^(標的名稱|基金名稱)/.test(compact(r.toks.map((t) => t.str).join(''))))) {
+    const near = vals.reduce<(typeof vals)[number] | undefined>((a, v) => (Math.abs(v.r.y - o.y) <= 20 && (!a || Math.abs(v.r.y - o.y) < Math.abs(a.r.y - o.y)) ? v : a), undefined);
+    near?.parts.push({ y: o.y, s: o.toks.map((t) => t.str).join(' ') });
+  }
+  const out: { name: string; pct: number }[] = [];
+  for (const v of vals) {
+    const name = v.parts
+      .sort((a, b) => b.y - a.y)
+      .map((p) => p.s)
+      .join(' ')
+      .replace(/\s*-\s*/g, '-')
+      .replace(/\s*([()（）])\s*/g, '$1')
+      .replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!name || /^(標的名稱|基金名稱)/.test(compact(name))) continue;
+    out.push({ name, pct: num(v.r.toks.at(-1)!.str) });
+  }
+  return out;
+}
+
+/** 中國信託：前五大持股（比重不帶 %）；投組配置是圖片，讀不到（allocationInImage） */
+function ctbc(lines: Line[]): HouseParts {
+  return {
+    allocation: [],
+    allocationInImage: true,
+    holdings: holdingsNumeric(lines, /^前五大持股$/, { xMin: 20, xMax: 240, height: 190, stop: /獨立經營管理/ }),
+    dists: [],
+  };
+}
+
+/** 施羅德：「資產配置 (%)」圖例兩欄（名稱 x≈316／392，數字在名稱右邊）；前五大主要持有子基金（比重不帶 %） */
+function schroders(lines: Line[]): HouseParts {
+  const head = lines.find((l) => l.toks.some((t) => t.str === '資產配置') && l.toks.some((t) => t.str === '區域配置'));
+  const allocation: { name: string; pct: number }[] = [];
+  if (head) {
+    const regionX = head.toks.find((t) => t.str === '區域配置')!.x;
+    const nameX = head.toks.find((t) => t.str === '資產配置')!.x;
+    for (const l of lines.filter((x) => x.y < head.y && x.y > head.y - 60)) {
+      const toks = l.toks.filter((t) => t.x >= nameX - 10 && t.x < regionX - 5).sort((a, b) => a.x - b.x);
+      const names = toks.filter((t) => !/^[\d.]+%?$/.test(t.str));
+      for (const n of names) {
+        // 名稱右邊、下一個名稱之前最近的數字
+        const next = names.find((m) => m.x > n.x);
+        const v = toks.find((t) => /^[\d.]+%?$/.test(t.str) && t.x > n.x && (!next || t.x < next.x));
+        if (v) allocation.push({ name: n.str, pct: num(v.str) });
+      }
+    }
+  }
+  return {
+    allocation,
+    holdings: holdingsNumeric(lines, /^前五大主要持有子基金$/, { xMin: 30, xMax: 300, height: 140 }),
+    dists: [],
+  };
+}
+
 const HOUSE_PARTS: Record<House, (lines: Line[]) => HouseParts> = {
   貝萊德: blackrock,
   台新: taishin,
   復華: fuhwa,
   安聯: allianz,
   富達: fidelity,
+  中國信託: ctbc,
+  施羅德: schroders,
 };
 
 export interface ParsedMonthly extends MonthlyReport {
@@ -474,11 +570,15 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
   const date = reportDate(flat);
   if (!date) return undefined;
   const titleM = /法國巴黎人壽(.+?投資帳戶)[（(]?委託(.+?投信)運用操作/.exec(flat);
-  const house = HOUSES.find((h) => titleM?.[2].startsWith(h)) ?? HOUSES.find((h) => flat.includes(`${h}投信獨立經營管理`) || flat.startsWith(`${h}投資月報`));
+  const house =
+    HOUSES.find((h) => titleM?.[2].startsWith(h)) ??
+    HOUSES.find((h) => flat.includes(`${h}投信獨立經營管理`) || flat.startsWith(`${h}投資月報`) || flat.includes(`委託${h}投信`));
+  // 標題寫法不同（施羅德「法國巴黎人壽委託施羅德投信投資帳戶-創新升級」）：投信名從「委託○○投信」取
+  const managerName = titleM?.[2] ?? /委託(.{2,8}?投信)/.exec(flat)?.[1];
 
-  const aum = field(lines, /^(帳戶規模|帳戶月底規模)$/);
+  const aum = field(lines, /^(帳戶規模|帳戶月底規模|最新帳戶規模)$/);
   const navRaw = field(lines, /^(帳戶淨值|最新淨值|每單位資產淨值|最新單位淨值|報價貨幣與帳戶淨值)$/);
-  const currencyRaw = field(lines, /^(計價幣別|計價貨幣)$/) ?? /(美元|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum ?? navRaw ?? '')?.[1];
+  const currencyRaw = field(lines, /^(計價幣別|計價貨幣)$/) ?? /(美元|美金|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum ?? navRaw ?? '')?.[1];
   const perf = perfTable(lines);
   const volField = field(lines, /^年化標準差[（(]?1年[)）]?$/);
   const vol1yRaw = (perf.vol?.['1年'] != null ? num(perf.vol['1年']) : undefined) ?? (volField && PCT.test(volField.replace(/\s/g, '')) ? num(volField) : undefined);
@@ -486,7 +586,7 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
   const vol1y = vol1yRaw ? vol1yRaw : undefined;
 
   const fields: Record<string, string> = {};
-  const fee = field(lines, /^(經理費|帳戶管理費|帳戶管理費率)$/);
+  const fee = field(lines, /^(經理費|帳戶管理費|帳戶管理費率|經理\(管理\)費)$/, undefined, (v) => /^\D{0,4}\d/.test(v));
   if (fee) fields['管理費'] = fee;
   const scope = field(lines, /^(投資標的|投資範圍|可投資標的範圍)$/, undefined, (v) => !/^[\d.\s]+$/.test(v));
   if (scope) fields['投資標的'] = scope;
@@ -518,22 +618,21 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
     dists: parts.dists,
   };
   if (house) out.house = house;
-  if (titleM) {
-    out.title = `法國巴黎人壽${titleM[1]}`;
-    out.manager = titleM[2];
-  }
-  const fm = field(lines, /^(投資經理人|帳戶經理人|姓名)$/);
+  if (titleM) out.title = `法國巴黎人壽${titleM[1]}`;
+  if (managerName) out.manager = managerName;
+  const fm = field(lines, /^(投資經理人|帳戶經理人|姓名|投資帳戶經理人學經歷)$/);
   if (fm) out.fundManager = fm;
   const custodian = field(lines, /^(保管銀行|保管機構)$/);
   if (custodian) out.custodian = custodian;
   const inception = field(lines, /^(成立日期|成立日|帳戶進場日|帳戶成立日)$/);
-  if (inception) out.inception = inception.replace(/\s+/g, '').replace(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, '$1/$2/$3');
-  if (currencyRaw) out.currency = currencyRaw.replace(/^新(台|臺)幣$/, '台幣');
+  if (inception) out.inception = inception.replace(/\s+/g, '').replace(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/, '$1/$2/$3').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$1/$2/$3');
+  if (currencyRaw) out.currency = currencyRaw.replace(/^新(台|臺)幣$/, '台幣').replace(/^美金$/, '美元');
   if (navRaw) out.nav = /\d[\d.,]*/.exec(navRaw)?.[0];
   if (aum) out.aum = aum.replace(/\s+/g, ' ');
   if (vol1y != null) out.vol1y = vol1y;
   if (Object.keys(perfOut).length) out.perf = perfOut;
   if (Object.keys(fields).length) out.fields = fields;
   if (parts.allocationFromChart) out.allocationFromChart = true;
+  if (parts.allocationInImage) out.allocationInImage = true;
   return out;
 }
