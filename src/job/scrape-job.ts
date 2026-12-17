@@ -10,7 +10,7 @@ import { buildPerf, needsHistory, type FundPerf, type PerfDistPages, type PerfRe
 import type { NavHistory } from '../core/history.js';
 import { holidayYears } from '../core/calendar.js';
 import { updateProfiles, type ProfileDeps } from './profiles.js';
-import { updateMonthly, type MonthlyDeps } from './monthly.js';
+import { reviewFocus, updateMonthly, type MonthlyDeps } from './monthly.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -309,10 +309,17 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   // 聚焦帳戶的月報（計畫 PR 11）：一樣放在速報之後；每月 15 日以後每天檢查，讀到上個月的就不再抓
   if (deps.monthly && !run.monthlyDone && (run.pushed || run.status === 'done' || deps.monthlyNow)) {
     try {
-      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf: (c) => { const f = catalog.funds.get(c); return f ? defaultShortName(f) : c; } });
+      const nameOf = (c: string) => {
+        const f = catalog.funds.get(c);
+        return f ? defaultShortName(f) : c;
+      };
+      // 先補聚焦清單（每月一次），補進的帳戶這次就一起抓月報
+      const focus = await reviewFocus(deps.monthly, catalog, date, { nameOf });
+      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf });
       run.monthlyDone = true;
       if (!deps.force) await deps.store.saveRun(date, run);
-      if (r.notices.length) await deps.store.addNotices(r.notices);
+      const notices = [...focus.notices, ...r.notices];
+      if (notices.length) await deps.store.addNotices(notices);
     } catch (e) {
       log(`帳戶月報更新失敗：${(e as Error).message}`);
     }

@@ -77,6 +77,20 @@ export function monthlyDue(prev: StoredMonthly | undefined, date: string): boole
 
 const pp = (n: number) => `${n.toFixed(1)}%`;
 
+/** 辣度門檻（一年波動度 %）：7 以下不辣、7–10 小辣、10–18 中辣、18 以上大辣（SPEC §3.11.2） */
+export const SPICE_LEVELS = [
+  { max: 7, spice: '不辣' },
+  { max: 10, spice: '小辣' },
+  { max: 18, spice: '中辣' },
+  { max: Infinity, spice: '大辣' },
+] as const;
+export type Spice = (typeof SPICE_LEVELS)[number]['spice'];
+
+export function spiceOf(vol: number | undefined): Spice | undefined {
+  if (vol == null) return undefined;
+  return SPICE_LEVELS.find((l) => vol < l.max)!.spice;
+}
+
 /**
  * 新舊月報的差異，給比爾的速報用（SPEC §3.11.3）。只列有意義的變化：
  * 規模、波動度、資產配置變動 ≥ 5 個百分點、近 12 個月撥回含本金月數、新出現或消失的配置類別。
@@ -87,6 +101,8 @@ export function diffMonthly(name: string, prev: MonthlyReport | undefined, next:
   const parts: string[] = [];
   if (prev.aum !== next.aum && next.aum) parts.push(`規模 ${prev.aum ?? '—'} → ${next.aum}`);
   if (next.vol1y != null && (prev.vol1y == null || pp(prev.vol1y) !== pp(next.vol1y))) parts.push(`一年波動 ${prev.vol1y != null ? pp(prev.vol1y) : '—'} → ${pp(next.vol1y)}`);
+  const [s0, s1] = [spiceOf(prev.vol1y), spiceOf(next.vol1y)];
+  if (s1 && s0 !== s1) parts.push(`辣度 ${s0 ?? '—'} → ${s1}`);
   const before = new Map(prev.allocation.map((a) => [a.name, a.pct]));
   const after = new Map(next.allocation.map((a) => [a.name, a.pct]));
   for (const [k, v] of after) {
@@ -119,6 +135,29 @@ export function volExpected(r: MonthlyReport): boolean {
   const [y, mo, d] = r.reportDate.split('/').map(Number);
   const start = Date.UTC(+m[1], +m[2] - 1, +m[3]);
   return Date.UTC(y - 1, mo - 1, d) >= start;
+}
+
+/** 一個帳戶的代表代號：同帳戶代號裡依序第一個撥現級別（不是累積、轉投入、N 類型），沒有就第一個 */
+export function accountRep(catalog: Catalog, code: string): string {
+  const codes = accountCodes(catalog, code).sort();
+  return codes.find((c) => !/^(累積|轉投入)$|N$/.test(catalog.funds.get(c)?.variant ?? '')) ?? codes[0] ?? code;
+}
+
+/**
+ * 訂閱人數排行（SPEC §3.11 聚焦清單增補規則 2）：單檔訂閱加上整個商品訂閱都算，同一人同一帳戶只算一次。
+ * 回傳帳戶代表代號與人數，人數多的在前（同數依代號），沒人訂的不列。
+ */
+export function subscriberRanking(catalog: Catalog, subs: { codes: string[]; series: string[] }[]): { code: string; count: number }[] {
+  const count = new Map<string, number>();
+  const repOf = new Map<string, string>();
+  const rep = (c: string) => repOf.get(c) ?? (repOf.set(c, accountRep(catalog, c)), repOf.get(c)!);
+  for (const s of subs) {
+    const codes = new Set(s.codes);
+    for (const name of s.series) for (const c of catalog.series.find((x) => x.name === name)?.codes ?? []) codes.add(c);
+    const accounts = new Set([...codes].filter((c) => catalog.funds.has(c)).map(rep));
+    for (const a of accounts) count.set(a, (count.get(a) ?? 0) + 1);
+  }
+  return [...count.entries()].map(([code, n]) => ({ code, count: n })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
 }
 
 /** 近 12 個月撥回有動用本金的月數 */

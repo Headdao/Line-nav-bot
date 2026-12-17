@@ -235,3 +235,45 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .note-table-wrap { overflow-x: auto; }
 .note-table { font-size: 13px; }
 .note-table td { text-align: left; vertical-align: top; padding: 6px 8px; border: 1px solid var(--line); }
+
+/* 聚焦標的（計畫 PR 12、LIFF-DESIGN §5.6–§5.8） */
+.filters { margin: 20px 16px 0; display: flex; flex-direction: column; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card-bg); color: var(--fg); font-size: 15px; font-weight: 500; cursor: pointer; }
+.chip[aria-pressed='true'] { background: var(--fg); border-color: var(--fg); color: #fff; font-weight: 600; }
+.result-line { margin: 16px 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; color: var(--sub); }
+.link-btn.inline { margin: 0; padding: 0 4px; align-self: auto; }
+.focus-list { display: flex; flex-direction: column; gap: 16px; margin: 16px 16px 0; }
+.focus-card { padding: 18px 20px 8px; display: flex; flex-direction: column; gap: 12px; }
+.focus-head { display: flex; align-items: center; gap: 8px; color: var(--fg); text-decoration: none; min-height: 44px; }
+.focus-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.focus-title h2 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.3px; }
+.focus-row { display: flex; align-items: center; gap: 12px; }
+.focus-key { flex: none; width: 52px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.spice { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spice-cells { display: inline-flex; gap: 4px; }
+.spice-cells i { width: 22px; height: 8px; border-radius: 4px; background: var(--sep); }
+.spice b { font-size: 16px; font-weight: 700; }
+.spice-vol { font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.badges li { min-height: 36px; display: flex; align-items: center; justify-content: center; padding: 4px 2px; border-radius: 10px; border: 1px solid var(--line); background: var(--card-bg); color: #8e8e93; font-size: 13px; text-align: center; line-height: 1.25; }
+.badges li.on { background: var(--fg); border-color: var(--fg); color: #fff; font-weight: 600; }
+.allergen { margin: 0; font-size: 15px; line-height: 1.55; }
+.allergen b { display: block; font-size: 13px; color: var(--down); }
+.legend { padding: 8px 20px; }
+.legend summary, .formal summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer; }
+.legend-list { margin: 4px 0 0; }
+.legend-list dt { font-size: 15px; font-weight: 700; margin-top: 10px; }
+.legend-list dd { margin: 2px 0 0; font-size: 15px; line-height: 1.55; color: #3a3a3c; }
+.sec-title { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.3px; }
+
+/* 食品成分標籤 §5.6：唯一有黑框的區塊 */
+.food-label { margin: 20px 16px 0; padding: 18px 18px 16px; background: var(--card-bg); border: 2px solid var(--fg); border-radius: 20px; display: flex; flex-direction: column; gap: 10px; }
+.food-label h2 { margin: 0; padding-bottom: 8px; border-bottom: 8px solid var(--fg); font-size: 26px; font-weight: 900; letter-spacing: -0.3px; }
+.food-label dl { margin: 0; }
+.food-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--fg); }
+.food-row dt { font-size: 15px; font-weight: 800; }
+.food-row dd { margin: 0; font-size: 15px; line-height: 1.55; }
+.allergen-row dt { color: var(--down); }
+.formal { border-bottom: 1px solid var(--fg); padding-bottom: 8px; }
+.formal .profile-list { margin-top: 4px; }

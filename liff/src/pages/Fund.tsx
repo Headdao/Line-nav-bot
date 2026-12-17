@@ -31,6 +31,8 @@ import {
   withPlacement,
 } from '../lib/fund';
 import type { AlertItem, FundDetail, FundPerf, Me, Subs } from '../lib/types';
+import { BADGES } from '../lib/focus';
+import { BadgeGrid, FoodLabel, Legend, SpiceBar } from './Focus';
 import { NotFound } from './Placeholder';
 import type { BackState } from './Search';
 import { SharePage } from './Share';
@@ -125,6 +127,7 @@ export function FundRoutes() {
         <Route path="nav" element={<FundNavPage {...props} />} />
         <Route path="settings" element={<FundSettingsPage {...props} />} />
         <Route path="profile" element={<FundProfilePage {...props} />} />
+        <Route path="label" element={<FundLabelPage {...props} />} />
         <Route path="share" element={<ShareRoute fund={fund} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
@@ -271,6 +274,21 @@ function FundMain({ fund, me, busy, save }: Props) {
         )}
       </section>
 
+      {fund.label && (
+        <section className="card-sec" aria-label="類全委標示">
+          <CardHead title="類全委標示" to={`${base}/label`} />
+          <div className="focus-row">
+            <span className="focus-key">辣度</span>
+            <SpiceBar spice={fund.label.spice} vol={fund.label.vol1y} />
+          </div>
+          <p className="allergen">
+            <b>過敏原</b>
+            {fund.label.risks || '—'}
+          </p>
+          <span className="label-sm">標示日期 {fund.label.reportDate} 月報</span>
+        </section>
+      )}
+
       <section className="card-sec" aria-label="淨值紀錄">
         <CardHead title="淨值紀錄" to={fund.history.length ? `${base}/nav` : undefined} />
         {recent.length ? (
@@ -290,7 +308,8 @@ function FundMain({ fund, me, busy, save }: Props) {
         )}
       </section>
 
-      {fund.profile && profileSummary(fund.profile).length > 0 && (
+      {/* 聚焦帳戶的基本資料收在標示最下方（LIFF-DESIGN §5.6）；其他帳戶直接顯示成一般卡片 */}
+      {!fund.label && fund.profile && profileSummary(fund.profile).length > 0 && (
         <section className="card-sec" aria-label="帳戶基本資料">
           <CardHead title="帳戶基本資料" to={`${base}/profile`} />
           <div className="profile-list">
@@ -413,6 +432,62 @@ function FundProfilePage({ fund }: Props) {
       ) : (
         <section className="card-sec">
           <p className="body-text">帳戶基本資料準備中。</p>
+        </section>
+      )}
+      <Disclaimer />
+      <div className="spacer bottom-pad" />
+    </div>
+  );
+}
+
+/** 類全委標示子頁（LIFF-DESIGN §5.6）：特色徽章、完整食品標籤，帳戶基本資料（正式版）收合在最下方。 */
+function FundLabelPage({ fund }: Props) {
+  const back = useBack();
+  const l = fund.label;
+  return (
+    <div className="page">
+      <SubHead title="類全委標示" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
+      {l ? (
+        <>
+          <section className="card-sec" aria-label="特色徽章">
+            <h2 className="sec-title">特色</h2>
+            <BadgeGrid all={BADGES} on={l.badges} />
+          </section>
+          <FoodLabel
+            label={l}
+            profile={
+              <details className="formal">
+                <summary>帳戶基本資料（正式版）</summary>
+                <p className="label-sm">內容同上方標示，這裡是官方用語原文。</p>
+                {fund.profile && profileSummary(fund.profile).length > 0 ? (
+                  <div className="profile-list">
+                    {profileSummary(fund.profile).map((r) => (
+                      <div key={r.label} className="profile-row">
+                        <span>{r.label}</span>
+                        <b>{r.value}</b>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="body-text">帳戶基本資料準備中。</p>
+                )}
+                {fund.profile && (
+                  <Link to={`/fund/${fund.code}/profile`} state={back} className="more">
+                    全部欄位與註
+                    <Icon name="chevron" size={14} width={2.5} />
+                  </Link>
+                )}
+              </details>
+            }
+          />
+          <Legend />
+        </>
+      ) : (
+        <section className="card-sec">
+          <p className="body-text">這檔不在聚焦標的清單，沒有類全委標示。</p>
+          <Link to={`/fund/${fund.code}/profile`} state={back}>
+            看帳戶基本資料
+          </Link>
         </section>
       )}
       <Disclaimer />

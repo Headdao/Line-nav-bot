@@ -118,6 +118,8 @@ export interface FundDetail {
   baseDate?: { code: string; rule: string; next?: string } | null;
   /** 帳戶基本資料（投資帳戶介紹 PDF + 帳戶頁）；還沒抓過時 null */
   profile?: FundProfile | null;
+  /** 聚焦標的的類全委標示；不是聚焦帳戶時 null（帳戶基本資料改成一般卡片） */
+  label?: FundLabel | null;
 }
 
 /** 投資帳戶介紹 PDF 引用的註（SPEC §2.7） */
@@ -175,4 +177,45 @@ export interface CardResult {
   available: { dist: boolean; perf: boolean };
   width: number;
   height: number;
+}
+
+/** 辣度（一年波動：不辣 7% 以下、小辣 7–10%、中辣 10–18%、大辣 18% 以上） */
+export type Spice = '不辣' | '小辣' | '中辣' | '大辣';
+
+/** 類全委標示（計畫 PR 12、SPEC §3.11）；與後端 src/core/label.ts 的 FundLabel 對應 */
+export interface FundLabel {
+  account: string;
+  codes: string[];
+  name: string;
+  manager?: string;
+  currency?: string;
+  rr?: string;
+  /** 淨重：規模（原幣別，億／萬） */
+  aum?: string;
+  reportDate: string;
+  vol1y?: number;
+  spice?: Spice;
+  /** 成份表一行 */
+  allocation: string;
+  /** 配置由圓餅圖推得 */
+  allocationEstimated: boolean;
+  method: string;
+  control: { kind: '恆溫' | '溫控' | '常溫'; note: string };
+  distribution: string[];
+  risks: string;
+  badges: string[];
+  capitalDistMonths?: number;
+  pdfUrl: string;
+  overridden: string[];
+}
+
+/** GET /api/focus */
+export interface FocusData {
+  /** 最新一份月報的日期；還沒有標示時 null */
+  reportDate: string | null;
+  labels: FundLabel[];
+  /** 固定 8 個徽章，依顯示順序 */
+  badges: string[];
+  /** 每一級的一年波動上限（%）；最後一級 null */
+  spiceLevels: { spice: Spice; max: number | null }[];
 }

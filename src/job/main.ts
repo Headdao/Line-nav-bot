@@ -45,7 +45,17 @@ const result = await runScrapeJob({
     setBlockedMonth: profiles.setBlockedMonth,
   },
   profilesNow: process.env.PROFILES === '1',
-  monthly: { fetchPdf, parsePdf: parseMonthlyPdf, getFocus: monthly.getFocus, getMonthly: monthly.getMonthly, saveMonthly: monthly.saveMonthly },
+  monthly: {
+    fetchPdf,
+    parsePdf: parseMonthlyPdf,
+    getFocus: monthly.getFocus,
+    getMonthly: monthly.getMonthly,
+    saveMonthly: monthly.saveMonthly,
+    saveFocusIndex: monthly.saveFocusIndex,
+    getFocusMeta: monthly.getFocusMeta,
+    saveFocus: monthly.saveFocus,
+    getAllSubs: monthly.getAllSubs,
+  },
   monthlyNow: process.env.MONTHLY === '1',
 });
 console.log(JSON.stringify(result));

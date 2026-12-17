@@ -1,6 +1,6 @@
 import type { ApiClient } from './api';
 import { ApiError } from './api';
-import type { AlertHitView, AlertItem, AppConfig, FundDetail, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
+import type { AlertHitView, AlertItem, AppConfig, FocusData, FundDetail, FundLabel, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
 
 /** 本機開發（VITE_MOCK=1）和測試用的假資料，不需要 LINE 登入。 */
 const DISCLAIMER =
@@ -43,7 +43,7 @@ export const MOCK_HITS: AlertHitView[] = [
 
 export function mockApi(
   initial: Subs = { codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {} },
-  init: { alerts?: AlertItem[]; hits?: AlertHitView[] } = {},
+  init: { alerts?: AlertItem[]; hits?: AlertHitView[]; focus?: FocusData } = {},
 ): ApiClient {
   let subs = initial;
   let alerts: AlertItem[] = init.alerts ?? [{ code: 'DMA114', type: 'navBelow', threshold: 9.5, armed: false }];
@@ -56,6 +56,7 @@ export function mockApi(
       const f = mockFund(code);
       return { ...f, perf: f.perfs[f.code] };
     },
+    focus: async () => init.focus ?? MOCK_FOCUS,
     me: async () => me(),
     putSubs: async (s) => {
       subs = s;
@@ -137,6 +138,7 @@ export function mockFund(code: string): FundDetail {
         DMA113: perf('2026/12/11', [0.85, 1.9, 3.08, 4.2, 4.58, 15.3, 18.6, 16.1], [0.85, 1.9, 3.08, 4.2, 4.58, 15.3, 18.6, 16.1]),
       },
       rr: 'RR3',
+      label: MOCK_LABELS[0],
       baseDate: { code: 'DMA112', rule: '每月第一個資產評價日', next: '2027/01/04' },
       profile: {
         basic: { 受委託投資管理公司: '貝萊德證券投資信託股份有限公司', 成立日期: '2023/06/26', 經理人: '巫文慈' },
@@ -234,3 +236,62 @@ function mockCardUrl(code: string, o: { dist: boolean; perf: boolean }) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="#000"/>${text}<text x="72" y="1290" font-size="33" fill="#A1A1A6">資料來源：法巴人壽官網・僅供參考</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
+
+/** 聚焦標的假資料：趨勢得利（美元、ETF、中辣）與台灣金贊（台股、大辣） */
+export const MOCK_LABELS: FundLabel[] = [
+  {
+    account: 'DMA112',
+    codes: ['DMA112', 'DMA113'],
+    name: '貝萊德趨勢得利',
+    manager: '貝萊德投信',
+    currency: '美元',
+    rr: 'RR3',
+    aum: '1.52 億美元',
+    reportDate: '2026/11/28',
+    vol1y: 11.2,
+    spice: '中辣',
+    allocation: '股票 62%（美國 41%）、債券 31%、現金 7%',
+    allocationEstimated: true,
+    method: 'ETF 組合：前五大有 5 檔 ETF',
+    control: { kind: '恆溫', note: '目標年化波動率10%' },
+    distribution: ['DMA112（月撥現）：每月第一個資產評價日撥回；8 ≦ NAV < 10.5：5.0%；10.5 ≦ NAV：5.5%', 'DMA113 為轉投入型'],
+    risks: '撥回可能含本金（近 12 個月有 4 個月）',
+    badges: ['全球股票', '股債平衡', 'ETF 組合', '風控機制', '美元計價'],
+    capitalDistMonths: 4,
+    pdfUrl: 'https://cardif.moneydj.com/SaveFile/McpDoc/DMA112-2.pdf',
+    overridden: [],
+  },
+  {
+    account: 'DMA083',
+    codes: ['DMA083', 'DMA084', 'DMA127'],
+    name: '台新台灣金贊',
+    manager: '台新投信',
+    currency: '台幣',
+    rr: 'RR4',
+    aum: '86.4 億台幣',
+    reportDate: '2026/11/28',
+    vol1y: 33.4,
+    spice: '大辣',
+    allocation: '股票 96%（台灣 96%）、現金 4%',
+    allocationEstimated: false,
+    method: '基金組合：前五大有 5 檔基金',
+    control: { kind: '溫控', note: '依台股壓力指數調整持股' },
+    distribution: ['每月 1 日撥回；年率 7%', 'DMA084 為轉投入型'],
+    risks: '台股集中（96%）、高波動（一年 33.4%）',
+    badges: ['台股', '基金組合', '風控機制', '加碼撥回'],
+    pdfUrl: 'https://cardif.moneydj.com/SaveFile/McpDoc/DMA083-2.pdf',
+    overridden: [],
+  },
+];
+
+export const MOCK_FOCUS: FocusData = {
+  reportDate: '2026/11/28',
+  labels: MOCK_LABELS,
+  badges: ['台股', '全球股票', '股債平衡', 'ETF 組合', '基金組合', '風控機制', '加碼撥回', '美元計價'],
+  spiceLevels: [
+    { spice: '不辣', max: 7 },
+    { spice: '小辣', max: 10 },
+    { spice: '中辣', max: 18 },
+    { spice: '大辣', max: null },
+  ],
+};

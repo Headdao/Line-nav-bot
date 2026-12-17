@@ -1,10 +1,12 @@
-import type { AlertItem, AlertSetting, AppConfig, CardResult, FundDetail, FundList, Me, Subs } from './types';
+import type { AlertItem, AlertSetting, AppConfig, CardResult, FocusData, FundDetail, FundList, Me, Subs } from './types';
 
 /** LIFF 頁面用到的後端呼叫；測試和本機開發可以換成假的。 */
 export interface ApiClient {
   config(): Promise<AppConfig>;
   funds(): Promise<FundList>;
   fund(code: string): Promise<FundDetail>;
+  /** 聚焦標的的類全委標示 */
+  focus(): Promise<FocusData>;
   me(): Promise<Me>;
   putSubs(subs: Subs): Promise<Me>;
   opened(): Promise<void>;
@@ -47,6 +49,7 @@ export function httpApi(getIdToken: () => string | null): ApiClient {
     config: () => call('GET', '/api/config'),
     funds: () => call('GET', '/api/funds'),
     fund: (code) => call('GET', `/api/funds/${encodeURIComponent(code)}`),
+    focus: () => call('GET', '/api/focus'),
     me: () => call('GET', '/api/me', undefined, true),
     putSubs: (subs) => call('PUT', '/api/me/subs', subs, true),
     opened: () => call('POST', '/api/me/opened', undefined, true),
