@@ -36,6 +36,8 @@ import { BadgeGrid, FoodLabel, Legend, SpiceBar } from './Focus';
 import { NotFound } from './Placeholder';
 import type { BackState } from './Search';
 import { SharePage } from './Share';
+import { TrendCard } from './Trend';
+import { allNavRows, availableRanges, trendData } from '../lib/trend';
 
 interface Props {
   fund: FundDetail;
@@ -170,6 +172,8 @@ function FundMain({ fund, me, busy, save }: Props) {
   const multi = fund.products.length > 1;
   const base = `/fund/${fund.code}`;
   const back = useBack();
+  const trend = trendData(fund);
+  const ranges = availableRanges(trend);
 
   return (
     <div className="page">
@@ -252,26 +256,31 @@ function FundMain({ fund, me, busy, save }: Props) {
         </section>
       )}
 
-      <section className="card-sec" aria-label="績效">
-        <CardHead title="績效" to={perf ? `${base}/perf${pc !== fund.code ? `?v=${pc}` : ''}` : undefined} />
-        {perf && setPc && <Switcher fund={fund} value={pc} onChange={setPc} inline />}
-        {perf ? (
-          <>
-            <div className="perf-grid">
-              {summaryPeriods(perf).flatMap((p) => [
-                <PerfCell key={`${p}w`} label={`${p}・含撥回`} value={perf.withDist[p]} strong />,
-                <PerfCell key={`${p}o`} label={`${p}・不含撥回`} value={perf.withoutDist[p]} />,
-              ])}
-            </div>
-            <span className="label-sm">
-              {fund.group.length > 1 ? `${pc} ${fund.variants.find((v) => v.code === pc)?.variant ?? ''}・` : ''}
-              資料日期 {perf.asOf}，共 {periodOrder(perf, []).length} 個期間
-            </span>
-          </>
-        ) : (
-          <p className="body-text">績效資料準備中，會照抄官網的含撥回與不含撥回報酬。</p>
-        )}
-      </section>
+      {/* 回補過成立以來淨值的代號：走勢卡取代績效摘要卡，完整績效表在「顯示全部」（LIFF-DESIGN §5.15） */}
+      {ranges.length > 0 ? (
+        <TrendCard key={fund.code} fund={fund} data={trend!} ranges={ranges} head={<CardHead title="績效走勢" to={`${base}/perf`} />} />
+      ) : (
+        <section className="card-sec" aria-label="績效">
+          <CardHead title="績效" to={perf ? `${base}/perf${pc !== fund.code ? `?v=${pc}` : ''}` : undefined} />
+          {perf && setPc && <Switcher fund={fund} value={pc} onChange={setPc} inline />}
+          {perf ? (
+            <>
+              <div className="perf-grid">
+                {summaryPeriods(perf).flatMap((p) => [
+                  <PerfCell key={`${p}w`} label={`${p}・含撥回`} value={perf.withDist[p]} strong />,
+                  <PerfCell key={`${p}o`} label={`${p}・不含撥回`} value={perf.withoutDist[p]} />,
+                ])}
+              </div>
+              <span className="label-sm">
+                {fund.group.length > 1 ? `${pc} ${fund.variants.find((v) => v.code === pc)?.variant ?? ''}・` : ''}
+                資料日期 {perf.asOf}，共 {periodOrder(perf, []).length} 個期間
+              </span>
+            </>
+          ) : (
+            <p className="body-text">績效資料準備中，會照抄官網的含撥回與不含撥回報酬。</p>
+          )}
+        </section>
+      )}
 
       {fund.label && (
         <section className="card-sec" aria-label="類全委標示">
@@ -573,10 +582,15 @@ function FundPerfPage({ fund }: Props) {
   );
 }
 
+/** 淨值紀錄一頁幾列（LIFF-DESIGN §5.15：成立以來可能 2,000 多筆，分頁顯示） */
+export const NAV_PAGE_SIZE = 60;
+
 function FundNavPage({ fund }: Props) {
   const back = useBack();
-  const rows = navRows(fund.history);
+  const rows = allNavRows(fund);
+  const [shownCount, setShownCount] = useState(NAV_PAGE_SIZE);
   const digits = navDigits(fund.nav);
+  const fromInception = availableRanges(trendData(fund)).length > 0;
   return (
     <div className="page">
       <SubHead title="淨值紀錄" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
@@ -595,7 +609,7 @@ function FundNavPage({ fund }: Props) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.slice(0, shownCount).map((r) => (
                 <tr key={r.date}>
                   <th scope="row">{r.date}</th>
                   <td className="strong">{navText(r.nav, fund.nav)}</td>
@@ -607,7 +621,12 @@ function FundNavPage({ fund }: Props) {
         ) : (
           <p className="body-text">目前還沒有資料。</p>
         )}
-        <p className="label-sm">從上線日起每天記錄 {fund.code} 的淨值。</p>
+        {rows.length > shownCount && (
+          <button type="button" className="btn btn-gray" onClick={() => setShownCount((n) => n + NAV_PAGE_SIZE)}>
+            顯示更多（還有 {rows.length - shownCount} 筆）
+          </button>
+        )}
+        <p className="label-sm">{fromInception ? `從成立日起的每日淨值（${fund.code}）。` : `從上線日起每天記錄 ${fund.code} 的淨值。`}</p>
       </section>
       <Disclaimer />
       <div className="spacer bottom-pad" />

@@ -10,6 +10,11 @@ import { mockPlatform, type Platform } from '../src/lib/platform';
 
 afterEach(cleanup);
 
+/** 沒有回補過的代號（後端沒有 trend 或只有上線後幾天）：單檔頁維持績效摘要卡 */
+function noTrend(api = mockApi()): ReturnType<typeof mockApi> {
+  return { ...api, fund: async (c) => ({ ...(await api.fund(c)), trend: undefined }) };
+}
+
 function renderAt(path: string, api = mockApi()) {
   return render(
     <AppProvider api={api}>
@@ -144,7 +149,7 @@ describe('單檔頁', () => {
   });
 
   it('shows NAV, distribution, perf summary, recent NAVs, settings and the official link', async () => {
-    renderAt('/fund/DMA112');
+    renderAt('/fund/DMA112', noTrend());
     expect(await screen.findByRole('heading', { name: '貝萊德-趨勢得利' })).toBeTruthy();
     expect(screen.getByText('DMA112 月撥現｜DMA113 轉投入｜美元｜RR3')).toBeTruthy();
     expect(screen.getByText('2027/01/04')).toBeTruthy(); // 下一次基準日
@@ -211,12 +216,28 @@ describe('單檔頁', () => {
     expect(screen.getByRole('link', { name: /貝萊德-趨勢得利/ }).getAttribute('href')).toBe('/fund/DMA112');
   });
 
-  it('NAV page lists every day, newest first', async () => {
-    renderAt('/fund/DMA112/nav');
+  it('NAV page lists the recent days, newest first, when there is no full history', async () => {
+    renderAt('/fund/DMA112/nav', noTrend());
     expect(await screen.findByText('共 6 筆')).toBeTruthy();
     const dates = [...document.querySelectorAll('.table tbody th')].map((x) => x.textContent);
     expect(dates[0]).toBe('2026/12/12');
     expect(dates.at(-1)).toBe('2026/12/05');
+    expect(screen.queryByRole('button', { name: /顯示更多/ })).toBeNull();
+    expect(screen.getByText('從上線日起每天記錄 DMA112 的淨值。')).toBeTruthy();
+  });
+
+  it('NAV page shows every day since inception, 60 rows at a time', async () => {
+    const { mockFund } = await import('../src/lib/mock');
+    const total = mockFund('DMA112').trend!.dates.length;
+    renderAt('/fund/DMA112/nav');
+    expect(await screen.findByText(`共 ${total} 筆`)).toBeTruthy();
+    const dates = () => [...document.querySelectorAll('.table tbody th')].map((x) => x.textContent);
+    expect(dates()).toHaveLength(60);
+    expect(dates()[0]).toBe('2026/12/12');
+    expect(document.querySelector('.table tbody td.strong')!.textContent).toBe('10.12');
+    fireEvent.click(screen.getByRole('button', { name: `顯示更多（還有 ${total - 60} 筆）` }));
+    expect(dates()).toHaveLength(120);
+    expect(screen.getByText('從成立日起的每日淨值（DMA112）。')).toBeTruthy();
   });
 
   it('settings page picks which product block the fund goes under', async () => {
@@ -274,7 +295,7 @@ describe('單檔頁 審查修正', () => {
   });
 
   it('main page perf card has the 撥回方式 switcher too', async () => {
-    renderAt('/fund/DMA112');
+    renderAt('/fund/DMA112', noTrend());
     const sw = await screen.findByRole('radio', { name: '轉投入' });
     fireEvent.click(sw);
     expect((await screen.findAllByText('+4.58%')).length).toBe(2); // 轉投入一年含／不含撥回
@@ -377,7 +398,7 @@ describe('搜尋訂閱', () => {
 describe('搜尋訂閱 審查修正', () => {
   it('switching 撥回方式 keeps the way back to search', async () => {
     render(
-      <AppProvider api={mockApi()}>
+      <AppProvider api={noTrend()}>
         <MemoryRouter initialEntries={[{ pathname: '/fund/DMA112', state: { from: '/search?q=趨勢', label: '搜尋訂閱' } }]}>
           <Routes_ />
         </MemoryRouter>
@@ -668,5 +689,76 @@ describe('警語只放最下方', () => {
     await screen.findByText('0.415%');
     expect(container.textContent!.split('撥回機制來源可能為本金').length).toBe(2);
     expect(container.querySelector('.disclaimer')!.textContent).toContain('撥回機制來源可能為本金');
+  });
+});
+
+describe('績效走勢卡', () => {
+  const withTrend = (trend: (t: NonNullable<import('../src/lib/types').FundDetail['trend']>) => import('../src/lib/types').FundDetail['trend']) => {
+    const api = mockApi();
+    return { ...api, fund: async (c: string) => { const f = await api.fund(c); return { ...f, trend: trend(f.trend!) }; } };
+  };
+
+  it('replaces the perf summary on backfilled funds, defaults to 1 year and matches the shared formula', async () => {
+    const { mockFund } = await import('../src/lib/mock');
+    const { seriesFor, trendData } = await import('../src/lib/trend');
+    const { pct } = await import('../src/lib/fund');
+    renderAt('/fund/DMA112');
+    expect(await screen.findByRole('heading', { name: '績效走勢' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '績效' })).toBeNull();
+    // 當次撥回仍是第一張卡
+    const cards = [...document.querySelectorAll('section.card-sec')].map((x) => x.getAttribute('aria-label'));
+    expect(cards.slice(0, 2)).toEqual(['當次撥回', '績效走勢']);
+    const seg = screen.getByRole('group', { name: '區間' });
+    expect([...seg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['今年', '3 個月', '6 個月', '1 年', '2 年', '成立']);
+    expect(screen.getByRole('button', { name: '1 年' }).getAttribute('aria-pressed')).toBe('true');
+    const s = seriesFor(trendData(mockFund('DMA112'))!, '1y');
+    const big = () => [...document.querySelectorAll('.trend-big b')].map((b) => b.textContent);
+    expect(big()).toEqual([pct(s.at(-1)!.withDist), pct(s.at(-1)!.withoutDist)]);
+    expect(screen.getByRole('img', { name: `含撥回 ${pct(s.at(-1)!.withDist)}，不含撥回 ${pct(s.at(-1)!.withoutDist)}` })).toBeTruthy();
+    expect(screen.getByText(`${s[0].date} 至 2026/12/12`)).toBeTruthy();
+    expect(screen.getByText('期間撥回')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /顯示全部/ })[0].getAttribute('href')).toBe('/fund/DMA112/perf');
+
+    fireEvent.click(screen.getByRole('button', { name: '成立' }));
+    expect(screen.getByText('2023/06/26 至 2026/12/12')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '成立' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('tapping the chart shows that day; leaving it goes back to the period', async () => {
+    renderAt('/fund/DMA112');
+    const svg = (await screen.findByRole('img', { name: /含撥回/ })) as unknown as SVGSVGElement;
+    svg.getBoundingClientRect = () => ({ left: 0, width: 318, top: 0, height: 220, right: 318, bottom: 220, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(svg, { clientX: 318 });
+    expect(screen.getByText('2026/12/12 淨值 10.12')).toBeTruthy();
+    expect(screen.getByText('當天淨值')).toBeTruthy();
+    expect(document.querySelectorAll('.trend-sel circle')).toHaveLength(2);
+    fireEvent.pointerLeave(svg);
+    expect(screen.queryByText('當天淨值')).toBeNull();
+  });
+
+  it('accumulation accounts show one 報酬率 line without distributions', async () => {
+    renderAt('/fund/DMA112', withTrend((t) => ({ ...t, dists: [] })));
+    expect(await screen.findByText('報酬率')).toBeTruthy();
+    expect(screen.queryByText('不含撥回')).toBeNull();
+    expect(screen.queryByText('期間撥回')).toBeNull();
+    expect(document.querySelectorAll('.trend-chart path[stroke-dasharray]')).toHaveLength(0);
+    expect(screen.getByRole('img', { name: /^報酬率 / })).toBeTruthy();
+  });
+
+  it('hides ranges the history does not cover, and falls back to the table without backfill', async () => {
+    const { availableRanges, defaultRange, trendData } = await import('../src/lib/trend');
+    const cut = (from: string) => (t: NonNullable<import('../src/lib/types').FundDetail['trend']>) => {
+      const i = t.dates.findIndex((d) => d >= from);
+      return { dates: t.dates.slice(i), navs: t.navs.slice(i), dists: t.dists.filter((d) => d.baseDate >= from) };
+    };
+    renderAt('/fund/DMA112', withTrend(cut('2026/05/01')));
+    const seg = await screen.findByRole('group', { name: '區間' });
+    expect([...seg.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['3 個月', '6 個月', '成立']); // 今年才成立：沒有去年底的淨值，不顯示「今年」
+    expect(screen.getByRole('button', { name: '6 個月' }).getAttribute('aria-pressed')).toBe('true');
+    expect(defaultRange(['ytd', '3m', 'all'])).toBe('3m');
+    // 只有上線後幾天（沒回補）：沒有任何區間，維持績效表
+    const f = { ...(await mockApi().fund('DMA112')) };
+    expect(availableRanges(trendData({ ...f, trend: cut('2026/12/08')(f.trend!) }))).toEqual([]);
+    expect(availableRanges(trendData({ ...f, trend: undefined }))).toEqual([]);
   });
 });

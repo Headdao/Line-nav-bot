@@ -277,3 +277,22 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .allergen-row dt { color: var(--down); }
 .formal { border-bottom: 1px solid var(--fg); padding-bottom: 8px; }
 .formal .profile-list { margin-top: 4px; }
+
+/* 績效走勢卡（LIFF-DESIGN §5.15） */
+.trend-card { gap: 14px; }
+.trend-card .card-head h2 { font-size: 26px; font-weight: 900; }
+.trend-seg button { min-height: 32px; padding: 0 2px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.trend-big { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.trend-big.one { grid-template-columns: 1fr; }
+.trend-big > div { display: flex; flex-direction: column; gap: 2px; }
+.trend-big b { font-size: 34px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.trend-lab { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--sub); }
+.key { display: inline-block; width: 14px; }
+.key-blue { height: 3px; border-radius: 2px; background: var(--accent); }
+.key-gray { border-top: 2px dashed #8e8e93; }
+.trend-chart { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.trend-ends { display: flex; justify-content: space-between; }
+.trend-rows { border-top: 1px solid var(--sep); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.trend-row { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.trend-row span { color: var(--sub); }
+.trend-row b { font-weight: 700; font-variant-numeric: tabular-nums; }
