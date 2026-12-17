@@ -224,6 +224,17 @@ export function Legend({ levels = DEFAULT_LEVELS }: { levels?: FocusData['spiceL
   );
 }
 
+/** 淨重：兩個以上代號時逐代號列，例如 107 億台幣(DMA124) 換行 11 億台幣(DMA125) */
+function aumText(l: FundLabel): ReactNode {
+  if (!l.aumByCode?.length) return l.aum ?? '—';
+  return l.aumByCode.map((r, i) => (
+    <span key={r.codes[0]} className="aum-row">
+      {i > 0 && <br />}
+      {`${r.aum}(${formatCodes(r.codes)})`}
+    </span>
+  ));
+}
+
 /** 單檔頁的完整標示（§5.6）：黑框食品標籤，最下方收合帳戶基本資料（正式版） */
 export function FoodLabel({ label: l, profile }: { label: FundLabel; profile?: ReactNode }) {
   const rows: [string, ReactNode][] = [
@@ -231,7 +242,7 @@ export function FoodLabel({ label: l, profile }: { label: FundLabel; profile?: R
     ['代號', formatCodes(l.codes)],
     ['製造商', l.manager ?? '—'],
     ['產地', originText(l)],
-    ['淨重', l.aum ?? '—'],
+    ['淨重', aumText(l)],
     ['成份表', `${l.allocation}${l.allocationEstimated ? '（依月報圓餅圖估算）' : ''}`],
     ['辣度', <SpiceBar key="s" spice={l.spice} vol={l.vol1y} />],
     ['料理方式', l.method],

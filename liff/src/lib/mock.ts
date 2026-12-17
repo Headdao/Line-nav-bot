@@ -268,7 +268,12 @@ export const MOCK_LABELS: FundLabel[] = [
     manager: '台新投信',
     currency: '台幣',
     rr: 'RR4',
-    aum: '86.4 億台幣',
+    aum: '4.78 億台幣',
+    aumByCode: [
+      { codes: ['DMA083'], aum: '4.78 億台幣' },
+      { codes: ['DMA084'], aum: '6,774 萬台幣' },
+      { codes: ['DMA127'], aum: '2.52 億台幣' },
+    ],
     reportDate: '2026/11/28',
     vol1y: 33.4,
     spice: '大辣',

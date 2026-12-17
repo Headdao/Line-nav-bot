@@ -4,7 +4,7 @@ import { PRODUCTS } from '../src/config.js';
 import { buildCatalog, catalogFromJSON, catalogToJSON } from '../src/core/report.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 import { accountCodes, accountRep, diffMonthly, subscriberRanking, type MonthlyReport, type StoredMonthly } from '../src/core/monthly.js';
-import { allocationLine, allowsLeverage, aumLabel, buildLabel, risksOf, controlOf, parseOverride, spiceOf, type FundLabel } from '../src/core/label.js';
+import { allocationLine, allowsLeverage, aumLabel, aumRows, buildLabel, risksOf, controlOf, parseOverride, spiceOf, type FundLabel } from '../src/core/label.js';
 import { buildProfile, type FundProfile } from '../src/core/profile.js';
 import { extractPdfItems, parseProfileItems } from '../src/scraper/profile-pdf.js';
 import { parseMonthlyItems } from '../src/scraper/monthly-pdf.js';
@@ -232,6 +232,37 @@ describe('focus list', () => {
     expect(index).toBeUndefined();
     await updateMonthly(deps, catalog, '2026-12-20', { log: () => {}, focusChanged: true });
     expect(Object.keys(index ?? {})).toEqual(['DMA112', 'DMA113']);
+  });
+
+  it('reads every code\'s monthly report and lists 淨重 per code (比爾 2026/12/17)', async () => {
+    const saved: Record<string, StoredMonthly> = {};
+    await updateMonthly(
+      {
+        fetchPdf: async (u) => bytes(`monthly/${/DMA\d{3}/.exec(u)![0]}-2.pdf`),
+        parsePdf: async (b) => parseMonthlyItems(await extractPdfItems(b)),
+        getFocus: async () => ['DMA083'],
+        getMonthly: async () => ({}),
+        saveMonthly: async (m) => void Object.assign(saved, m),
+      },
+      catalog,
+      '2026-12-17',
+      { log: () => {} },
+    );
+    expect(saved.DMA083.classes?.map((c) => [c.code, c.aum])).toEqual([
+      ['DMA083', '47,842萬台幣'],
+      ['DMA084', '6,774萬台幣'],
+      ['DMA127', '25,229萬台幣'],
+    ]);
+    expect(aumRows(saved.DMA083.classes)).toEqual([
+      { codes: ['DMA083'], aum: '4.78 億台幣' },
+      { codes: ['DMA084'], aum: '6,774 萬台幣' },
+      { codes: ['DMA127'], aum: '2.52 億台幣' },
+    ]);
+    const label = buildLabel({ catalog, monthly: saved.DMA083, profiles: {} });
+    expect(label.aumByCode?.length).toBe(3);
+    // 同規模的代號併一列；只有一個代號不列
+    expect(aumRows([{ code: 'DMA112', aum: '1 億美元', reportDate: 'x', pdfUrl: '' }, { code: 'DMA113', aum: '1 億美元', reportDate: 'x', pdfUrl: '' }])).toEqual([{ codes: ['DMA112', 'DMA113'], aum: '1 億美元' }]);
+    expect(aumRows([{ code: 'DMA112', aum: '1 億美元', reportDate: 'x', pdfUrl: '' }])).toBeUndefined();
   });
 
   it('does not add accounts with fewer subscribers than minCount (default 3)', async () => {

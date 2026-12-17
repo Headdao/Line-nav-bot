@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Catalog } from '../core/report.js';
-import { accountCodes, diffMonthly, monthlyDue, monthlyUrl, previousMonth, spiceOf, subscriberRanking, volExpected, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
+import { accountCodes, diffMonthly, monthlyDue, monthlyUrl, previousMonth, spiceOf, subscriberRanking, volExpected, type MonthlyClass, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
 
 export interface MonthlyDeps {
   fetchPdf(url: string): Promise<Uint8Array>;
@@ -133,7 +133,8 @@ export async function updateMonthly(
     }
     const hash = createHash('sha256').update(bytes).digest('hex');
     const old = prev[account];
-    if (old?.pdfHash === hash && !opts.force) continue; // 還是同一份，明天再試
+    // 還是同一份，明天再試；舊資料還沒有各代號規模（classes）時照樣讀一次
+    if (old?.pdfHash === hash && old.classes && !opts.force) continue;
     const report = await deps.parsePdf(bytes).catch((e) => (log(`${account} 月報解析錯誤：${(e as Error).message}`), undefined));
     if (!report?.reportDate) {
       log(`${account} 月報解析失敗（${url}）`);
@@ -145,7 +146,20 @@ export async function updateMonthly(
       log(`${account} 月報資料日期 ${report.reportDate} 比手上的 ${old.report.reportDate} 舊，略過`);
       continue;
     }
-    next[account] = { account, codes, report, pdfUrl: url, pdfHash: hash, parsedAt: date };
+    // 同帳戶其他代號的月報也讀：各級別規模不同，標示的淨重要逐代號列（比爾 2026/12/17）
+    const classes: MonthlyClass[] = [];
+    for (const c of codes) {
+      const u = monthlyUrl(c);
+      if (u === url) {
+        classes.push({ code: c, ...(report.aum ? { aum: report.aum } : {}), reportDate: report.reportDate, pdfUrl: u });
+        continue;
+      }
+      const b = await deps.fetchPdf(u).catch(() => undefined);
+      const r = b && (await deps.parsePdf(b).catch(() => undefined));
+      if (r?.reportDate) classes.push({ code: c, ...(r.aum ? { aum: r.aum } : {}), reportDate: r.reportDate, pdfUrl: u });
+      else log(`${c} 月報讀不到，淨重不列這個代號`);
+    }
+    next[account] = { account, codes, report, pdfUrl: url, pdfHash: hash, parsedAt: date, classes };
     updated.push(account);
     if (deps.archivePdf) await deps.archivePdf(account, report.reportDate.slice(0, 7).replace('/', '-'), bytes).catch((e) => log(`${account} 月報備份失敗：${(e as Error).message}`));
     if (!old || old.report.reportDate !== report.reportDate) {

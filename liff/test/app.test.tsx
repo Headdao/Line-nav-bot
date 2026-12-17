@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Routes_ } from '../src/App';
 import { AppProvider } from '../src/lib/context';
 import { formatCodes, headlineDate } from '../src/lib/format';
-import { MOCK_FOCUS, MOCK_HITS, mockApi } from '../src/lib/mock';
+import { MOCK_FOCUS, MOCK_HITS, MOCK_LABELS, mockApi } from '../src/lib/mock';
 import { filterLabels, readFilter, spiceRange } from '../src/lib/focus';
 import { mockPlatform, type Platform } from '../src/lib/platform';
 
@@ -638,6 +638,17 @@ describe('聚焦標的', () => {
     expect(screen.getByRole('list', { name: '特色' }).querySelectorAll('li').length).toBe(8);
     expect(screen.getByText('貝萊德證券投資信託股份有限公司')).toBeTruthy();
     expect(screen.getByRole('link', { name: /全部欄位與註/ }).getAttribute('href')).toBe('/fund/DMA112/profile');
+  });
+
+  it('label page lists 淨重 per code when an account has two or more codes (比爾 2026/12/17)', async () => {
+    const api = mockApi();
+    const base = api.fund;
+    api.fund = async (c) => ({ ...(await base(c)), label: MOCK_LABELS[1] });
+    renderAt('/fund/DMA112/label', api);
+    const label = await screen.findByRole('region', { name: '類全委標示' });
+    expect(label.textContent).toContain('4.78 億台幣(DMA083)');
+    expect(label.textContent).toContain('6,774 萬台幣(DMA084)');
+    expect(label.textContent).toContain('2.52 億台幣(DMA127)');
   });
 
   it('non-focus funds keep 帳戶基本資料 as a plain card and have no label', async () => {

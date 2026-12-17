@@ -37,6 +37,8 @@ export interface FundLabel {
   rr?: string;
   /** 淨重：規模（原幣別，億／萬） */
   aum?: string;
+  /** 同帳戶有兩個以上代號時，各代號的規模（規模相同的代號併成一列；比爾 2026/12/17） */
+  aumByCode?: { codes: string[]; aum: string }[];
   reportDate: string;
   vol1y?: number;
   spice?: Spice;
@@ -107,6 +109,19 @@ export function allocationLine(r: MonthlyReport): string {
 }
 
 /** 規模換成億／萬（原幣別），讀不懂就照原文 */
+/** 各代號規模，兩個以上代號才列；同規模的代號併成一列 */
+export function aumRows(classes: StoredMonthly['classes']): { codes: string[]; aum: string }[] | undefined {
+  const rows: { codes: string[]; aum: string }[] = [];
+  for (const c of classes ?? []) {
+    const aum = aumLabel(c.aum);
+    if (!aum) continue;
+    const same = rows.find((r) => r.aum === aum);
+    if (same) same.codes.push(c.code);
+    else rows.push({ codes: [c.code], aum });
+  }
+  return rows.reduce((n, r) => n + r.codes.length, 0) >= 2 ? rows : undefined;
+}
+
 export function aumLabel(aum: string | undefined): string | undefined {
   if (!aum) return undefined;
   const cur = /(美元|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum)?.[1]?.replace(/^新(台|臺)幣$/, '台幣');
@@ -287,6 +302,7 @@ export function buildLabel({ catalog, monthly, profiles, override }: LabelInput)
     ...(currency ? { currency } : {}),
     ...(rr ? { rr } : {}),
     ...(aumLabel(r.aum) ? { aum: aumLabel(r.aum) } : {}),
+    ...(aumRows(monthly.classes) ? { aumByCode: aumRows(monthly.classes) } : {}),
     reportDate: r.reportDate,
     ...(r.vol1y != null ? { vol1y: r.vol1y, spice: spiceOf(r.vol1y) } : {}),
     allocation,

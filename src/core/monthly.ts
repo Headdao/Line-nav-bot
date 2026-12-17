@@ -52,6 +52,15 @@ export interface StoredMonthly {
   pdfHash: string;
   /** 解析日期 YYYY-MM-DD */
   parsedAt: string;
+  /** 同帳戶每個代號各自的月報（規模各級別不同，比爾 2026/12/17）；依 codes 順序，讀不到的代號不列 */
+  classes?: MonthlyClass[];
+}
+
+export interface MonthlyClass {
+  code: string;
+  aum?: string;
+  reportDate: string;
+  pdfUrl: string;
 }
 
 /** 聚焦清單的起始 8 檔（比爾 2026/12/16，沿用示意稿）；以帳戶代表代號記 */
