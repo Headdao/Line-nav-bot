@@ -7,6 +7,7 @@ import { parseDistPage } from './dist.js';
 import type { PerfDistPages } from '../core/perf.js';
 import { parseBasicPage, type BasicPage } from './basic.js';
 import { extractPdfItems, parseProfileItems, type ParsedProfilePdf } from './profile-pdf.js';
+import { parseMonthlyItems, type ParsedMonthly } from './monthly-pdf.js';
 
 export const BASE_URL = 'https://cardif.moneydj.com';
 const UA =
@@ -165,4 +166,9 @@ export class HttpError extends Error {
 /** PDF → 解析結果；不是投資帳戶介紹（找不到 DMA 代號）時回 undefined */
 export async function parseProfilePdf(bytes: Uint8Array): Promise<ParsedProfilePdf | undefined> {
   return parseProfileItems(await extractPdfItems(bytes));
+}
+
+/** 帳戶月報 PDF → 解析結果；不是月報（找不到資料日期）時回 undefined */
+export async function parseMonthlyPdf(bytes: Uint8Array): Promise<ParsedMonthly | undefined> {
+  return parseMonthlyItems(await extractPdfItems(bytes));
 }
