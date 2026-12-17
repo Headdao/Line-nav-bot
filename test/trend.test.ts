@@ -3,6 +3,7 @@ import iconv from 'iconv-lite';
 import { describe, expect, it, vi } from 'vitest';
 import { distHistoryFromPage, sameDistHistory } from '../src/core/dists.js';
 import { mergeHistoryAll, type NavHistory } from '../src/core/history.js';
+import { checkTrend, formatTrendMismatches, pickDists } from '../src/core/trend-check.js';
 import { minusMonths, periodReturn, rangeStart, trendSeries, type TrendRange } from '../src/core/trend.js';
 import { backfillCodes, pendingBackfill, type BackfillDeps } from '../src/job/backfill.js';
 import { parseDistPage } from '../src/scraper/dist.js';
@@ -178,5 +179,40 @@ describe('backfill', () => {
     const codes = Array.from({ length: 15 }, (_, i) => `DMA${String(i + 1).padStart(3, '0')}`);
     expect(pendingBackfill(codes, ['DMA001', 'DMA003'])).toEqual(codes.filter((c) => c !== 'DMA001' && c !== 'DMA003').slice(0, 10));
     expect(pendingBackfill(codes, codes)).toEqual([]);
+  });
+});
+
+describe('daily check against the official performance page', () => {
+  it('DMA112 matches on the NAV date the page was fetched', () => {
+    expect(checkTrend('DMA112', hist, dist, official.withDist, '2026/12/16')).toEqual([]);
+  });
+
+  it('a page one NAV date behind still matches (checks the previous NAV date too)', () => {
+    const extra: NavHistory = { dates: [...hist.dates, '2026/12/17'], navs: [...hist.navs, 10.5] };
+    expect(checkTrend('DMA112', extra, dist, official.withDist, '2026/12/17')).toEqual([]);
+  });
+
+  it('reports a missing distribution, rounded, on the asOf date', () => {
+    const missing = { baseDates: dist.baseDates.slice(0, -1), amounts: dist.amounts.slice(0, -1), navs: dist.navs.slice(0, -1) };
+    const r = checkTrend('DMA112', hist, missing, official.withDist, '2026/12/16');
+    expect(r.map((m) => m.period)).toEqual(['一年', '今年以來']);
+    expect(r[0]).toMatchObject({ code: 'DMA112', official: official.withDist['一年'], asOf: '2026/12/16' });
+    expect(r[0].ours).toBe(1.56);
+    expect(formatTrendMismatches(r)).toContain('DMA112 一年：自算');
+  });
+
+  it('skips periods the page or the history lacks', () => {
+    expect(checkTrend('DMA112', hist, dist, {}, '2026/12/16')).toEqual([]);
+    expect(checkTrend('DMA112', undefined, dist, official.withDist, '2026/12/16')).toEqual([]);
+    const young: NavHistory = { dates: ['2026/10/01', '2026/12/16'], navs: [10, 11] };
+    expect(checkTrend('X', young, undefined, { 一年: 99 }, '2026/12/16')).toEqual([]);
+  });
+
+  it('borrows a same-NAV sibling\'s distributions when its own list is empty', () => {
+    const navs = { A: { date: '2026/12/16', nav: '10.17' }, B: { date: '2026/12/16', nav: '10.17' }, C: { date: '2026/12/16', nav: '12.00' } };
+    const empty = { baseDates: [], amounts: [], navs: [] };
+    expect(pickDists('B', ['A', 'B', 'C'], navs, { A: dist, B: empty })).toBe(dist);
+    expect(pickDists('C', ['A', 'B', 'C'], navs, { A: dist, C: empty })).toBe(empty);
+    expect(pickDists('A', ['A', 'B'], navs, { A: dist, B: empty })).toBe(dist);
   });
 });

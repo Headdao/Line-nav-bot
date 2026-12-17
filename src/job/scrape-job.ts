@@ -1,7 +1,7 @@
 import { FEATURED_CODES, NAME_OVERRIDES, PRODUCTS } from '../config.js';
 import { isTradingDay, taipeiNow, WINDOW_END, WINDOW_START } from '../core/calendar.js';
 import { diffCatalog, discoverProducts, findUnlisted, formatDiscovery, formatUnlisted, scanProducts } from '../core/changes.js';
-import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, type Subscription } from '../core/report.js';
+import { buildCatalog, buildSubscriptionLines, catalogFromJSON, catalogToJSON, formatReport, LINE_MAX_MESSAGES, siblings, type Catalog, type Subscription } from '../core/report.js';
 import { defaultShortName, seriesNameFromTitle } from '../core/naming.js';
 import type { NavPoint, ProductConfig, ProductPage } from '../core/types.js';
 import type { LineClient } from '../line/client.js';
@@ -14,6 +14,7 @@ import { reviewFocus, updateMonthly, type MonthlyDeps } from './monthly.js';
 import { distHistoryFromPage, sameDistHistory, type DistHistory } from '../core/dists.js';
 import type { DistPage } from '../scraper/dist.js';
 import { backfillCodes, pendingBackfill } from './backfill.js';
+import { checkTrend, formatTrendMismatches, pickDists } from '../core/trend-check.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -49,6 +50,8 @@ export interface SnapshotMeta {
   reportedSkipped?: string[];
   /** 已回補成立以來淨值與撥回的代號（SPEC-v2 §3.14.1） */
   backfilled?: string[];
+  /** 績效走勢核對不符已通知過的月份（代號 → YYYY-MM），同代號每月只通知一次 */
+  trendAlerted?: Record<string, string>;
 }
 
 export interface Store {
@@ -84,6 +87,8 @@ export interface Store {
   saveHistoryDocs(docs: Record<string, NavHistory>): Promise<void>;
   /** 在 snapshots/latest.backfilled 加上已回補的代號 */
   markBackfilled(codes: string[]): Promise<void>;
+  /** 在 snapshots/latest.trendAlerted 記下這些代號本月已通知（其他代號不動） */
+  markTrendAlerted(codes: string[], month: string): Promise<void>;
 }
 
 export interface JobDeps {
@@ -356,6 +361,14 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
       // 全部失敗：比爾隔天的速報最後加一行（當天速報已送出）
       if (r.updated === 0 && codes.length)
         await deps.store.addNotices([`⚠️ ${date} 績效資料未更新（${r.failed.length} 檔都沒抓到），沿用前一次的資料。`]);
+      // 每日核對（績效走勢 PR T2）：只核對已回補的代號；失敗不影響其他步驟
+      if (r.updated > 0) {
+        try {
+          await checkTrends(deps, catalog, latest, r.perf, meta, date, log);
+        } catch (e) {
+          log(`績效走勢核對失敗：${(e as Error).message}`);
+        }
+      }
     } catch (e) {
       log(`績效抓取失敗：${(e as Error).message}`);
     }
@@ -423,6 +436,35 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
   }
 
   return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };
+}
+
+/**
+ * 績效走勢每日核對（SPEC-v2 §3.14）：已回補的代號，自己算「近一年」「今年以來」含撥回報酬，
+ * 跟剛抓到的官網績效比，差超過 0.05 個百分點就附在比爾隔天的速報通知；同一代號每月只通知一次。
+ */
+async function checkTrends(
+  deps: JobDeps,
+  catalog: Catalog,
+  navs: Record<string, NavPoint>,
+  perf: Record<string, FundPerf>,
+  meta: SnapshotMeta,
+  date: string,
+  log: (m: string) => void,
+) {
+  const month = date.slice(0, 7);
+  const alerted = meta.trendAlerted ?? {};
+  const codes = (meta.backfilled ?? []).filter((c) => perf[c] && alerted[c] !== month);
+  if (!codes.length) return;
+  const groups = Object.fromEntries(codes.map((c) => [c, siblings(catalog, c)]));
+  const distCodes = [...new Set(codes.flatMap((c) => [c, ...groups[c]]))];
+  const [histories, dists] = await Promise.all([deps.store.getHistories(codes), deps.store.getDists(distCodes)]);
+  const found = codes.flatMap((c) =>
+    checkTrend(c, histories[c], pickDists(c, groups[c], navs, dists), perf[c].withDist, perf[c].asOf),
+  );
+  log(`績效走勢核對：${codes.length} 檔，不符 ${new Set(found.map((m) => m.code)).size} 檔`);
+  if (!found.length) return;
+  await deps.store.addNotices([formatTrendMismatches(found)]);
+  await deps.store.markTrendAlerted([...new Set(found.map((m) => m.code))], month);
 }
 
 /** 有限併發抓全部代號的績效頁和撥回公告，組成 perf 寫回（單檔失敗沿用舊值）。 */

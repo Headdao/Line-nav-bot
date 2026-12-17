@@ -93,6 +93,31 @@ describe('public API', () => {
     expect(navChange({ dates: ['2026/12/08', '2026/12/09'], navs: [1, 2] }, '2026/12/10')).toBeNull();
   });
 
+  it('serves the full NAV series and distributions as trend, and only the last 90 days as history', async () => {
+    const dates = Array.from({ length: 200 }, (_, i) => `2026/${String(Math.floor(i / 28) + 1).padStart(2, '0')}/${String((i % 28) + 1).padStart(2, '0')}`);
+    const long = { dates, navs: dates.map((_, i) => 10 + i / 100) };
+    const d118 = { baseDates: ['2026/03/16'], amounts: [0.05], navs: [10.2] };
+    const empty = { baseDates: [], amounts: [], navs: [] };
+    const getDists = vi.fn(async (c: string) => (c === 'DMA118' ? d118 : c === 'DMA119' ? empty : undefined));
+    const b = JSON.parse((await call(deps({ getHistory: async () => long, getDists }).d, 'GET', '/api/funds/DMA118')).body);
+    expect(b.history).toHaveLength(90);
+    expect(b.history[0]).toEqual({ date: dates[199], nav: long.navs[199] });
+    expect(b.history[89]).toEqual({ date: dates[110], nav: long.navs[110] });
+    expect(b.trend.dates).toEqual(dates);
+    expect(b.trend.navs).toEqual(long.navs);
+    expect(b.trend.dists).toEqual([{ baseDate: '2026/03/16', amount: 0.05 }]);
+    // 轉投入自己沒有撥回紀錄：借同組、淨值相同的月撥現
+    const b119 = JSON.parse((await call(deps({ getHistory: async () => long, getDists }).d, 'GET', '/api/funds/DMA119')).body);
+    expect(b119.trend.dists).toEqual([{ baseDate: '2026/03/16', amount: 0.05 }]);
+    // 淨值不同（累積類）不借
+    const diff = { ...data, navs: { ...navs, DMA119: { date: '2026/12/10', nav: '12.00' } } };
+    const b2 = JSON.parse((await call(deps({ loadData: async () => diff, getHistory: async () => long, getDists }).d, 'GET', '/api/funds/DMA119')).body);
+    expect(b2.trend.dists).toEqual([]);
+    // 沒有 getDists 或沒有紀錄：空的
+    expect(JSON.parse((await call(deps().d, 'GET', '/api/funds/DMA999')).body).trend).toBeUndefined();
+    expect(JSON.parse((await call(deps().d, 'GET', '/api/funds/DMA118')).body).trend).toEqual({ dates: ['2026/12/09', '2026/12/10'], navs: [9.2, 9.31], dists: [] });
+  });
+
   it('adds RR, the base-date rule with its next date, and the profile without internal fields', async () => {
     const profile = { fields: { 投資類型: '組合型' }, basic: { 成立日期: '2020/01/02' }, rr: 'RR3', pdfHash: 'abc', sourceUrl: 'https://life.cardif.com.tw/x.pdf', checkedAt: '2026-12-16' };
     const d = deps({

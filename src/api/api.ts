@@ -8,6 +8,8 @@
  */
 import type { AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
+import type { DistHistory } from '../core/dists.js';
+import { pickDists } from '../core/trend-check.js';
 import { NAME_OVERRIDES } from '../config.js';
 import { buildSubscriptionLines, siblings, type Subscription } from '../core/report.js';
 import { displayName, navLink, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
@@ -41,6 +43,8 @@ export interface ApiDeps {
   loadData(): Promise<ApiData>;
   getConfig(): Promise<AppConfig>;
   getHistory(code: string): Promise<NavHistory | undefined>;
+  /** dists/{code}（績效走勢，SPEC-v2 §3.14.2）；未提供或沒有時走勢不含撥回 */
+  getDists?(code: string): Promise<DistHistory | undefined>;
   users: UserStore;
   /** 第一次呼叫 /api/me 時建立 users/{id}，寫入 displayName、shortId */
   ensureUser(user: VerifiedUser): Promise<void>;
@@ -69,6 +73,20 @@ function profileView(p: FundProfile | undefined) {
     sourceUrl: p.sourceUrl ?? null,
     checkedAt: p.checkedAt,
   };
+}
+
+/** 單檔 API 的 history 只送最近幾筆（完整的在 trend） */
+export const HISTORY_RECENT = 90;
+
+/** 走勢用的撥回清單（SPEC-v2 §3.14.2）：自己的是空的才去讀同組淨值相同的代號（規則見 pickDists） */
+async function trendDists(deps: ApiDeps, data: ApiData, code: string, group: string[]): Promise<DistHistory | undefined> {
+  if (!deps.getDists) return undefined;
+  const own = await deps.getDists(code);
+  if (own?.baseDates.length) return own;
+  const nav = data.navs[code];
+  const same = group.filter((c) => c !== code && nav && data.navs[c]?.date === nav.date && data.navs[c]?.nav === nav.nav);
+  const loaded = await Promise.all(same.map(async (c) => [c, await deps.getDists!(c)] as const));
+  return pickDists(code, group, data.navs, { [code]: own, ...Object.fromEntries(loaded) });
 }
 
 export interface CardStore {
@@ -245,12 +263,13 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     const code = m[1].toUpperCase();
     const data = await deps.loadData();
     if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的', PUBLIC_CACHE);
-    const [h, profile, label] = await Promise.all([
+    const group = siblings(data.catalog, code);
+    const [h, profile, label, dists] = await Promise.all([
       deps.getHistory(code),
       deps.getProfile?.(code).catch(() => undefined),
       deps.focusLabelOf?.(data, code).catch(() => undefined),
+      trendDists(deps, data, code, group).catch(() => undefined),
     ]);
-    const group = siblings(data.catalog, code);
     return json(
       200,
       {
@@ -262,8 +281,14 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
         products: productNames(data, group[0]),
         navUrl: navLink(data, code),
         change: navChange(h, data.navs[code]?.date),
-        // 由新到舊，單檔頁淨值紀錄直接用
-        history: h ? h.dates.map((d, i) => ({ date: d, nav: h.navs[i] })).reverse() : [],
+        // 由新到舊，只送最近 HISTORY_RECENT 筆（單檔頁淨值紀錄摘要）；完整淨值在 trend（SPEC-v2 §3.14.4）
+        history: h ? h.dates.slice(-HISTORY_RECENT).map((d, i, a) => ({ date: d, nav: h.navs[h.dates.length - a.length + i] })).reverse() : [],
+        /** 績效走勢（SPEC-v2 §3.14.4）：成立以來每日淨值（由舊到新）與撥回；前端依區間算含／不含撥回 */
+        trend: {
+          dates: h?.dates ?? [],
+          navs: h?.navs ?? [],
+          dists: dists ? dists.baseDates.map((d, i) => ({ baseDate: d, amount: dists.amounts[i] })) : [],
+        },
         perf: data.perf?.[code] ?? null,
         /** 風險報酬等級（帳戶頁或投資帳戶介紹 PDF），沒有時 null */
         rr: data.profileIndex?.[code]?.rr ?? profile?.rr ?? null,

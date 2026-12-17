@@ -68,6 +68,7 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
         autoProducts: s.get('autoProducts'),
         reportedSkipped: s.get('reportedSkipped'),
         backfilled: s.get('backfilled'),
+        trendAlerted: s.get('trendAlerted'),
       };
     },
     async saveSnapshot(funds, meta) {
@@ -120,6 +121,10 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
     },
     async markBackfilled(codes) {
       if (codes.length) await snapshotRef.set({ backfilled: FieldValue.arrayUnion(...codes) }, { mergeFields: ['backfilled'] });
+    },
+    async markTrendAlerted(codes, month) {
+      // merge: true 只更新這些代號，trendAlerted 裡其他代號保留
+      if (codes.length) await snapshotRef.set({ trendAlerted: Object.fromEntries(codes.map((c) => [c, month])) }, { merge: true });
     },
     async getHistories(codes) {
       if (!codes.length) return {};
