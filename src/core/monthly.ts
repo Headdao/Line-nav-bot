@@ -144,7 +144,7 @@ export function accountRep(catalog: Catalog, code: string): string {
 }
 
 /**
- * 訂閱人數排行（SPEC §3.11 聚焦清單增補規則 2）：單檔訂閱加上整個商品訂閱都算，同一人同一帳戶只算一次。
+ * 訂閱人數排行（SPEC §3.11 聚焦清單增補規則 2）：只算單檔訂閱（整個商品訂閱不算），同一人同一帳戶只算一次。
  * 回傳帳戶代表代號與人數，人數多的在前（同數依代號），沒人訂的不列。
  */
 export function subscriberRanking(catalog: Catalog, subs: { codes: string[]; series: string[] }[]): { code: string; count: number }[] {
@@ -152,8 +152,8 @@ export function subscriberRanking(catalog: Catalog, subs: { codes: string[]; ser
   const repOf = new Map<string, string>();
   const rep = (c: string) => repOf.get(c) ?? (repOf.set(c, accountRep(catalog, c)), repOf.get(c)!);
   for (const s of subs) {
+    // 只算單檔訂閱：整個商品訂閱會讓商品裡每個帳戶都加一，人數全部並列，代號小的就被排進前幾名（DMA085 事件，2026/12/17）
     const codes = new Set(s.codes);
-    for (const name of s.series) for (const c of catalog.series.find((x) => x.name === name)?.codes ?? []) codes.add(c);
     const accounts = new Set([...codes].filter((c) => catalog.funds.has(c)).map(rep));
     for (const a of accounts) count.set(a, (count.get(a) ?? 0) + 1);
   }

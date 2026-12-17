@@ -1,3 +1,4 @@
+import { UNIFIED_DISCLAIMER } from '../src/core/app-config.js';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -58,7 +59,8 @@ describe('performance in a direct code query', () => {
   it('adds nothing when there is no performance data yet', async () => {
     expect(perfBlock(data, 'DMA118')).toBe('');
     const t = (await handleText('DMA118', 'U1', data, memUsers())).at(-1)!.text;
-    expect(t).not.toContain('績效');
+    expect(t).not.toContain('📈');
+    expect(t).not.toMatch(/一年 [+-]/);
   });
 });
 
@@ -129,7 +131,7 @@ describe('webhook commands', () => {
     expect(out[0].text).toContain('(DMA118/119)：9.31');
     expect(out[0].text).not.toContain('Shiller');
     expect(out[0].text).not.toContain('reurl.cc');
-    expect(out[0].text).toContain('資料來源：法巴人壽官網，僅供參考');
+    expect(out[0].text).toContain(UNIFIED_DISCLAIMER);
   });
 
   it('searches by keyword and offers add buttons', async () => {

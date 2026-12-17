@@ -1,3 +1,4 @@
+import { UNIFIED_DISCLAIMER } from '../src/core/app-config.js';
 import { readFileSync } from 'node:fs';
 import iconv from 'iconv-lite';
 import { describe, expect, it } from 'vitest';
@@ -132,7 +133,7 @@ describe('report', () => {
         '',
         '🔎淨值查詢連結',
         'https://reurl.cc/qabl4E',
-        '資料來源：法巴人壽官網，僅供參考',
+        UNIFIED_DISCLAIMER,
       ].join('\n'),
     );
   });

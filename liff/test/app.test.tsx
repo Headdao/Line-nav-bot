@@ -42,7 +42,7 @@ describe('我的標的', () => {
     expect(screen.getByText('DMA128／129')).toBeTruthy();
     expect(screen.getByText('5')).toBeTruthy(); // 3 + 1 + 1 檔
     expect(screen.getByText('12/12')).toBeTruthy();
-    expect(await screen.findByText(/過去績效不代表未來/)).toBeTruthy();
+    expect(await screen.findByText(/以往之投資績效不保證未來之投資收益/)).toBeTruthy();
     expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /使用說明/ }).getAttribute('href')).toBe('/help');
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
@@ -161,7 +161,7 @@ describe('單檔頁', () => {
     expect(await screen.findByText('已訂閱')).toBeTruthy();
     expect(screen.getByRole('link', { name: /所屬商品/ }).getAttribute('href')).toBe('/fund/DMA112/settings');
     expect(screen.getByRole('link', { name: '官網淨值頁' }).getAttribute('href')).toBe('https://n.headdao.tw/DMA112');
-    expect(await screen.findByText(/過去績效不代表未來/)).toBeTruthy();
+    expect(await screen.findByText(/以往之投資績效不保證未來之投資收益/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
 
@@ -502,7 +502,7 @@ describe('分享圖卡', () => {
     const [img, text] = platform.log[0] as any[];
     expect(img.type).toBe('image');
     expect(img.originalContentUrl).toBe(img.previewImageUrl);
-    expect(text).toEqual({ type: 'text', text: expect.stringContaining('過去績效不代表未來') });
+    expect(text).toEqual({ type: 'text', text: expect.stringContaining('以往之投資績效不保證未來之投資收益') });
     expect(await screen.findByText('已傳送圖卡和警語。')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
