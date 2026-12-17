@@ -173,9 +173,22 @@ export function parseProfileItems(all: PdfItem[]): ParsedProfilePdf | undefined 
     .map((s) => s.slice(Math.max(0, s.findIndex((i) => i.str.includes('D')))))
     .filter((s) => /DMA\d{3}/.test(s.map((i) => i.str).join('')));
   if (!codeSegs.length) return undefined;
-  const valueX = codeSegs[0][0].x - 8;
+  let valueX = codeSegs[0][0].x - 8;
   // 值的分欄：同一列不同位置的代號各是一欄；同一段裡的多個代號（「DMA003（雙週撥現）、DMA004（轉投入）」）共用一欄
-  const columns = codeSegs.map((s) => ({ x: s[0].x, codes: [...s.map((i) => i.str).join('').matchAll(/DMA\d{3}/g)].map((m) => m[0]) }));
+  let columns = codeSegs.map((s) => ({ x: s[0].x, codes: [...s.map((i) => i.str).join('').matchAll(/DMA\d{3}/g)].map((m) => m[0]) }));
+  // 代號置中當表頭、值從更左邊寫起的版面（DMA118 以後：代號在 x≈216、437，值從 x≈153 開始寫）：
+  // 值欄改從「標的代碼」欄位名的右邊算起，不然值的前半段會被當成欄位名（比爾 2026/12/17 回報）。
+  // 分欄照舊（DMA124 月撥現｜DMA125 累積：累積那欄寫「無」），第一欄從值欄起點算；一段連續的字整段歸同一欄（見 byColumn）
+  const labelItems = anchor.items.filter((i) => i.x + i.w <= codeSegs[0][0].x - 4);
+  if (labelItems.length) {
+    const labelRight = right(labelItems) + 4;
+    const below = lines.slice(anchorIdx + 1, anchorIdx + 15);
+    const leftOfCode = below.filter((l) => l.items.some((i) => i.x >= labelRight && i.x < valueX)).length;
+    if (labelRight < valueX && leftOfCode >= 3) {
+      valueX = labelRight;
+      columns = columns.map((c, i) => (i === 0 ? { ...c, x: valueX } : c));
+    }
+  }
   const codes = columns.flatMap((c) => c.codes);
   const colOf = (x: number) => {
     let k = 0;
@@ -313,12 +326,13 @@ function splitMerged<G extends { label: string; rows: { y: number; text: string 
 
 const dist = (g: { top: number; bottom: number }, y: number) => (y > g.top ? y - g.top : y < g.bottom ? g.bottom - y : 0);
 
+/** 一行的值分到各欄：連續的一段字（中間沒有大空白）整段跟著段首的位置走，寫過下一個代號的位置也不切開 */
 function byColumn(items: PdfItem[], colOf: (x: number) => number): Map<number, PdfItem[]> {
   const m = new Map<number, PdfItem[]>();
-  for (const it of items) {
-    const k = colOf(it.x);
+  for (const seg of segments(items)) {
+    const k = colOf(seg[0].x);
     if (!m.has(k)) m.set(k, []);
-    m.get(k)!.push(it);
+    m.get(k)!.push(...seg);
   }
   return m;
 }
