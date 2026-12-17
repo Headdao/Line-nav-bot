@@ -70,7 +70,10 @@ export async function fetchNavs(
         } catch (e) {
           failed.push(code);
           // 原因寫進 log（逾時、HTTP 狀態），之後查得到（DMA125 事件，2026/12/17）
-          console.warn(`${code} 淨值抓取失敗：${(e as Error).message}`);
+          const err = e as Error & { cause?: unknown };
+          // Node fetch 連線重設、TLS、DNS 錯誤時 message 只有 fetch failed，真正原因在 cause
+          const cause = err.cause instanceof Error ? err.cause.message : err.cause ? String(err.cause) : '';
+          console.warn(`${code} 淨值抓取失敗：${err.message}${cause ? `（${cause}）` : ''}`);
         }
         await sleep(delayMs);
       }

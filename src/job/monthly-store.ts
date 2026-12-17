@@ -22,8 +22,9 @@ export function firestoreMonthly(db: Firestore) {
       await db.doc('settings/focus').set({ codes, reviewedMonth }, { mergeFields: ['codes', 'reviewedMonth'] });
     },
     async getAllSubs(): Promise<{ codes: string[]; series: string[] }[]> {
-      const snap = await db.collection('users').select('codes', 'series').get();
-      return snap.docs.map((d) => ({ codes: (d.get('codes') as string[] | undefined) ?? [], series: (d.get('series') as string[] | undefined) ?? [] }));
+      // 排行只算單檔訂閱，不讀 series
+      const snap = await db.collection('users').select('codes').get();
+      return snap.docs.map((d) => ({ codes: (d.get('codes') as string[] | undefined) ?? [], series: [] }));
     },
     async saveFocusIndex(index: Record<string, { account: string; vol1y?: number; spice?: string }>) {
       await db.doc('snapshots/latest').set({ focusIndex: index }, { mergeFields: ['focusIndex'] });
