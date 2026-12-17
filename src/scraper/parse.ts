@@ -25,16 +25,16 @@ export function parseProductPage(code: string, html: string): ProductPage {
 /** 解析淨值頁（/w/mcp/mcp02.djhtm?a=DMAxxx），回傳由新到舊的淨值。 */
 export function parseNavPage(html: string): NavPoint[] {
   const $ = cheerio.load(html);
-  const table = $('table')
-    .filter((_, t) => $(t).find('th').first().text().trim() === '日期' && $(t).text().includes('淨值'))
-    .first();
-  const points: NavPoint[] = [];
-  table.find('tr').each((_, tr) => {
+  // 頁面把淨值表拆成左右兩張（各一半日期），自訂區間頁也一樣（實測 DMA112 成立以來 809 筆分成 405＋404），兩張都要讀
+  const tables = $('table').filter((_, t) => $(t).find('th').first().text().trim() === '日期' && $(t).text().includes('淨值'));
+  const byDate = new Map<string, NavPoint>();
+  tables.find('tr').each((_, tr) => {
     const tds = $(tr).find('td');
     if (tds.length < 2) return;
     const date = $(tds[0]).text().trim();
     const nav = $(tds[1]).text().trim();
-    if (/^\d{4}\/\d{2}\/\d{2}$/.test(date) && /^[\d.]+$/.test(nav)) points.push({ date, nav });
+    if (/^\d{4}\/\d{2}\/\d{2}$/.test(date) && /^[\d.]+$/.test(nav) && !byDate.has(date)) byDate.set(date, { date, nav });
   });
-  return points;
+  // 由新到舊
+  return [...byDate.values()].sort((x, y) => y.date.localeCompare(x.date));
 }

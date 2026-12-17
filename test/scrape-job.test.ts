@@ -10,6 +10,7 @@ import { errorText, runScrapeJob, staleLine, type RunState, type SnapshotMeta, t
 import type { LineClient } from '../src/line/client.js';
 import type { FundPerf, PerfDistPages } from '../src/core/perf.js';
 import { parseProductPage } from '../src/scraper/parse.js';
+import type { DistHistory } from '../src/core/dists.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
 const fetchProduct = async (c: string) => parseProductPage(c, fx(`${c.toLowerCase()}.html`));
@@ -20,7 +21,12 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
   const runs: Record<string, RunState | undefined> = {};
   const history: Record<string, NavHistory> = {};
   let perf: Record<string, FundPerf> = {};
+  const dists: Record<string, DistHistory> = {};
   const store: Store = {
+    getDists: async (codes) => Object.fromEntries(codes.filter((c) => dists[c]).map((c) => [c, dists[c]])),
+    saveDists: vi.fn(async (d: Record<string, DistHistory>) => void Object.assign(dists, d)),
+    saveHistoryDocs: async (d) => void Object.assign(history, d),
+    markBackfilled: async (codes) => void (meta = { ...meta, backfilled: [...new Set([...(meta.backfilled ?? []), ...codes])] }),
     getPerf: async () => JSON.parse(JSON.stringify(perf)),
     savePerf: async (p) => void (perf = JSON.parse(JSON.stringify(p))),
     getHistories: async (codes) => Object.fromEntries(codes.filter((c) => history[c]).map((c) => [c, history[c]])),
@@ -56,7 +62,7 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     evaluateAlerts: vi.fn(async (_navs: Record<string, NavPoint>) => 0),
     getAppConfig: async () => DEFAULT_APP_CONFIG,
   };
-  return { store, runs, history, perf: () => perf, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
+  return { store, runs, history, dists, perf: () => perf, snap: () => snapshot, meta: () => meta, setMeta: (m: SnapshotMeta) => void (meta = m) };
 }
 
 function fakeLine(used = 0) {
@@ -169,7 +175,7 @@ describe('scrape job', () => {
 
   it('fetches performance and distributions once a day, after the report is pushed', async () => {
     const codes = await allCodes();
-    const { store, perf, runs, meta } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { store, perf, runs, meta, dists } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
     const { line } = fakeLine();
     const pages: PerfDistPages = {
       perf: { withDist: { 一年: 5.1 }, withoutDist: { 一年: -1.2 } },
@@ -200,6 +206,39 @@ describe('scrape job', () => {
     expect(perf()[codes[1]]).toBeUndefined();
     expect(runs['2026-12-14']?.perfDone).toBe(true);
     expect(meta().pendingNotices).toEqual([]);
+    // 撥回公告整份存進 dists/{code}；失敗的那檔不寫
+    expect(dists[codes[0]]).toEqual({ baseDates: ['2026/11/16'], amounts: [0.042], navs: [10.12] });
+    expect(dists[codes[1]]).toBeUndefined();
+    // 隔天同樣內容：不重寫
+    const saved = (store.saveDists as ReturnType<typeof vi.fn>).mock.calls.length;
+    await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/14')), now: new Date('2026-12-15T12:30:00+08:00') });
+    expect((store.saveDists as ReturnType<typeof vi.fn>).mock.calls.length).toBe(saved);
+  });
+
+  it('backfills up to 10 codes a day after the push and remembers them', async () => {
+    const codes = await allCodes();
+    const { store, meta, history, dists } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    const { line, push } = fakeLine();
+    const fetchNavRange = vi.fn(async (_code: string, _to: string) => [
+      { date: '2026/12/11', nav: '9.99' },
+      { date: '2020/01/02', nav: '10.00' },
+    ]);
+    const fetchDistPage = vi.fn(async (_code: string) => ({ records: [{ baseDate: '2020/02/01', amount: 0.05 }] }));
+    const base = { store, fetchProduct, line, adminUserId: 'U1', log: () => {}, scanEveryDays: 0, backfill: { fetchNavRange, fetchDistPage, delayMs: 0, retryDelayMs: 0 } };
+    // 還沒推播：不回補
+    await runScrapeJob({ ...base, fetchNavs: async () => ({ navs: {}, failed: [] }), now: at('12:15') });
+    expect(fetchNavRange).not.toHaveBeenCalled();
+    await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11')), now: at('12:30') });
+    expect(push).toHaveBeenCalledTimes(1);
+    const first = [...codes].sort().slice(0, 10);
+    expect(fetchNavRange.mock.calls.map((c) => c[0])).toEqual(first);
+    expect(meta().backfilled).toEqual(first);
+    expect(history[first[0]].dates[0]).toBe('2020/01/02');
+    expect(history[first[0]].dates.at(-1)).toBe('2026/12/11');
+    expect(dists[first[0]]).toEqual({ baseDates: ['2020/02/01'], amounts: [0.05], navs: [null] });
+    // 隔天接著補下 10 檔
+    await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/14')), now: new Date('2026-12-15T12:30:00+08:00') });
+    expect(fetchNavRange.mock.calls.slice(10).map((c) => c[0])).toEqual([...codes].sort().slice(10, 20));
   });
 
   it('saves the pushed run before fetching performance, so a timeout cannot cause a second push', async () => {

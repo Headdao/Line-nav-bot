@@ -14,7 +14,7 @@
 import { gcsReportArchive } from './report-archive.js';
 import { lineClient } from '../line/client.js';
 import { Firestore } from '@google-cloud/firestore';
-import { fetchBasic, fetchNavs, fetchPdf, fetchPerfDist, fetchProduct, fetchProductList, parseMonthlyPdf, parseProfilePdf, perfUrl } from '../scraper/fetch.js';
+import { fetchBasic, fetchDistPage, fetchNavRange, fetchNavs, fetchPdf, fetchPerfDist, fetchProduct, fetchProductList, parseMonthlyPdf, parseProfilePdf, perfUrl } from '../scraper/fetch.js';
 import { firestoreMonthly } from './monthly-store.js';
 import { firestoreProfiles } from './profile-store.js';
 import { firestoreStore } from './firestore-store.js';
@@ -59,5 +59,6 @@ const result = await runScrapeJob({
     ...(process.env.REPORTS_BUCKET ? { archivePdf: gcsReportArchive(process.env.REPORTS_BUCKET) } : {}),
   },
   monthlyNow: process.env.MONTHLY === '1',
+  backfill: { fetchNavRange, fetchDistPage },
 });
 console.log(JSON.stringify(result));

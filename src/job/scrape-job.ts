@@ -11,6 +11,9 @@ import type { NavHistory } from '../core/history.js';
 import { holidayYears } from '../core/calendar.js';
 import { updateProfiles, type ProfileDeps } from './profiles.js';
 import { reviewFocus, updateMonthly, type MonthlyDeps } from './monthly.js';
+import { distHistoryFromPage, sameDistHistory, type DistHistory } from '../core/dists.js';
+import type { DistPage } from '../scraper/dist.js';
+import { backfillCodes, pendingBackfill } from './backfill.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -25,6 +28,8 @@ export interface RunState {
   profilesDone?: boolean;
   /** 當日聚焦帳戶的月報已檢查過（每月 15 日以後每天一次，計畫 PR 11） */
   monthlyDone?: boolean;
+  /** 當日已自動回補過（績效走勢 PR T1，一天一次，最多 DAILY_BACKFILL_LIMIT 檔） */
+  backfillDone?: boolean;
   /** 當天已推過「排程出錯」（lockRun 會帶著舊欄位，saveRun 整份寫回時不會遺失） */
   crashNotified?: boolean;
 }
@@ -42,6 +47,8 @@ export interface SnapshotMeta {
   autoProducts?: { code: string; name: string }[];
   /** 已回報過「沒有類全委」的官網商品名稱，避免重複通知 */
   reportedSkipped?: string[];
+  /** 已回補成立以來淨值與撥回的代號（SPEC-v2 §3.14.1） */
+  backfilled?: string[];
 }
 
 export interface Store {
@@ -70,6 +77,13 @@ export interface Store {
   getHistories(codes: string[]): Promise<Record<string, NavHistory>>;
   /** 到價提醒（計畫 PR 13）：用最新淨值評估所有人的提醒，命中寫進 alertHits，回傳命中筆數 */
   evaluateAlerts(navs: Record<string, NavPoint>): Promise<number>;
+  /** dists/{code}（績效走勢，SPEC-v2 §3.14.2）；沒有的代號不在結果裡 */
+  getDists(codes: string[]): Promise<Record<string, DistHistory>>;
+  saveDists(docs: Record<string, DistHistory>): Promise<void>;
+  /** 整份寫入 history/{code}（回補用；每日的單筆合併仍用 saveHistory） */
+  saveHistoryDocs(docs: Record<string, NavHistory>): Promise<void>;
+  /** 在 snapshots/latest.backfilled 加上已回補的代號 */
+  markBackfilled(codes: string[]): Promise<void>;
 }
 
 export interface JobDeps {
@@ -106,6 +120,15 @@ export interface JobDeps {
   monthly?: MonthlyDeps;
   /** 不等速報、這次一定重抓聚焦帳戶的月報（手動實測，MONTHLY=1） */
   monthlyNow?: boolean;
+  /** 回補成立以來淨值與撥回（績效走勢 PR T1）；未提供時不自動回補 */
+  backfill?: {
+    fetchNavRange(code: string, to: string): Promise<NavPoint[]>;
+    fetchDistPage(code: string): Promise<DistPage | undefined>;
+    /** 每天最多幾檔，預設 DAILY_BACKFILL_LIMIT */
+    limit?: number;
+    delayMs?: number;
+    retryDelayMs?: number;
+  };
   log?: (msg: string) => void;
 }
 
@@ -369,6 +392,36 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
     }
   }
 
+  // 回補成立以來淨值與撥回（績效走勢 PR T1）：一樣放在速報與存檔之後；每天最多 10 檔還沒回補過的代號，
+  // 新上架的代號會在這裡自動補上；比爾跑過 backfill:full 之後平常是 0 檔。失敗的下次再補，不影響速報。
+  if (deps.backfill && !run.backfillDone && (run.pushed || run.status === 'done')) {
+    try {
+      const pending = pendingBackfill(codes, meta.backfilled, deps.backfill.limit);
+      if (pending.length) {
+        const r = await backfillCodes(
+          {
+            fetchNavRange: deps.backfill.fetchNavRange,
+            fetchDistPage: deps.backfill.fetchDistPage,
+            getHistories: deps.store.getHistories,
+            getDists: deps.store.getDists,
+            saveHistoryDocs: deps.store.saveHistoryDocs,
+            saveDists: deps.store.saveDists,
+            // 每檔寫完就記下，排程中途逾時也不會重抓
+            onDone: (c) => deps.store.markBackfilled([c]),
+            log,
+          },
+          pending,
+          { to: date, write: true, delayMs: deps.backfill.delayMs, retryDelayMs: deps.backfill.retryDelayMs },
+        );
+        log(`自動回補：${r.done.length}/${pending.length} 檔${r.failed.length ? `，失敗 ${r.failed.map((f) => f.code).join('、')}（明天再補）` : ''}`);
+      }
+      run.backfillDone = true;
+      if (!deps.force) await deps.store.saveRun(date, run);
+    } catch (e) {
+      log(`自動回補失敗：${(e as Error).message}`);
+    }
+  }
+
   return { outcome: 'ran', status: run.status, advanced, total: codes.length, failed, pushed, notices: noticesSent ? notices : [] };
 }
 
@@ -391,6 +444,15 @@ async function updatePerf(deps: JobDeps, codes: string[], navs: Record<string, N
   const [prev, histories] = await Promise.all([deps.store.getPerf(), deps.store.getHistories(needsHistory(results))]);
   const r = buildPerf(prev, results, navs, deps.perfSourceUrl ?? (() => ''), histories);
   await deps.store.savePerf(r.perf);
+  // 撥回公告頁列的是成立以來全部撥回：整份存進 dists/{code}，沒變不寫（績效走勢，SPEC-v2 §3.14.2）。失敗不影響績效
+  try {
+    const pages = Object.entries(results).flatMap(([c, x]) => (x.ok && x.pages.dist ? [[c, distHistoryFromPage(x.pages.dist)] as const] : []));
+    const old = pages.length ? await deps.store.getDists(pages.map(([c]) => c)) : {};
+    const changed = Object.fromEntries(pages.filter(([c, d]) => !sameDistHistory(old[c], d)));
+    if (Object.keys(changed).length) await deps.store.saveDists(changed);
+  } catch (e) {
+    log(`撥回紀錄寫入失敗：${(e as Error).message}`);
+  }
   log(`績效更新 ${r.updated}/${codes.length} 檔，失敗 ${r.failed.length} 檔，耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
   return r;
 }

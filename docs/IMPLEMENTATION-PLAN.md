@@ -351,16 +351,18 @@
 
 ### PR T1：回補淨值與撥回歷史
 - `src/scraper/fetch.ts`：`fetchNavRange(code)` 抓 `mcp02_{code}_0_2000-1-1_{今天}.djhtm`，用現有 `parseNavPage`。
-- `scripts/backfill-full.ts`（`npm run backfill:full`，加 `--write` 才寫入）：全部追蹤代號，同淨值組只抓組頭；每次間隔 3 秒，404 或空表重試 2 次；與 `history/{code}` 依日期合併；同時讀 `mcp04` 寫 `dists/{code}`。印出每檔筆數、起訖日、失敗清單。
+- `scripts/backfill-full.ts`（`npm run backfill:full`，加 `--write` 才寫入，`--codes` 指定代號）：全部追蹤代號，每個代號各自抓；每次間隔 3 秒，404 或空表重試 2 次；與 `history/{code}` 依日期合併；同時讀 `mcp04` 寫 `dists/{code}`。印出每檔筆數、起訖日、失敗清單。
 - 每日績效工作：讀到的 `mcp04` 整份寫進 `dists/{code}`（沒變不寫）。
-- 每週掃描發現新代號時自動回補該代號：放在速報推播與 `saveSnapshot` 之後執行（同 `updatePerf`／`updateMonthly`），失敗只記到下次重試，不影響 12:15 的速報。
+- 每日排程自動回補還沒補過的代號（一天最多 10 檔，`snapshots/latest.backfilled`），新上架的代號隔天補上：放在速報推播與 `saveSnapshot` 之後執行（同 `updatePerf`／`updateMonthly`），失敗只記到下次重試，不影響 12:15 的速報。
 - `dists` 日期用 `YYYY/MM/DD`、缺淨值存 `null`；轉投入空表改用同組撥現代號（SPEC §3.14.2）。
-- 測試：fixture 存 DMA112 的自訂區間頁與 `mcp04`，驗算 SPEC §3.14.3 的 7 個數字。
-- 部署：scraper；比爾跑一次 `npm run backfill:full -- --write`（約 5–10 分鐘）。
+- `src/core/trend.ts`（原排在 T2，提前到 T1 才能驗算）：區間期初、含／不含撥回。
+- 淨值頁解析改成讀左右兩張表（自訂區間頁的 809 筆分在兩張表）。
+- 測試：fixture 存 DMA112 的自訂區間頁、`mcp03`、`mcp04`，6 個區間的含／不含撥回都與官網績效頁相同。
+- 部署：scraper；比爾跑一次 `npm run backfill:full -- --write`（約 15 分鐘）。
 
 ### PR T2：API 與每日核對
 - `GET /api/funds/:code` 加 `trend`；`history` 改只送最近 90 筆（SPEC §3.14.4）。
-- `src/core/trend.ts`：區間期初（往前推月份遇月底退回月底、沒有期初的區間不給）、含／不含撥回計算（前端與每日核對共用）。測試含 8/31、2/29、年中成立的帳戶。
+- 使用 T1 的 `src/core/trend.ts`（前端與每日核對共用）。
 - 每日核對：算「近一年」「今年以來」與官網 `perf.withDist` 比對，差超過 0.05 個百分點通知比爾（同代號每月一次）。
 - 部署：scraper + webhook。
 

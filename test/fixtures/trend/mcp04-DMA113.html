@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>投資帳戶-資產撥回公告</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Cache-Control" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=big5">
+<meta HTTP-EQUIV="PRAGMA" CONTENT="NO-CACHE">
+<script src="/JustPlugin/modernizr/GetJustPlugin.djjs?a=40"></script>
+<script src="/JustPlugin/js/polyFill.js"></script>
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=10"></script>
+<script type="text/JavaScript" src="/w/js/wtfund.js"></script>
+<script src="/JustPlugin/bs/3.3.7/js/GetJustPlugin.djjs?a=1"></script>
+<link rel="stylesheet" href="/JustPlugin/bs/3.3.7/css/GetJustPlugin.djcss?a=2">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5.1"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djcss?a=6">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/just.dataTables.extend.js"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/responsive/GetJustPlugin.djjs?a=7"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/responsive/GetJustPlugin.djcss?a=8">
+<script type="text/JavaScript" src="/w/js/jsFunction.djjs"></script>
+<link rel="stylesheet" href="/w/css/wfund.css" type="text/css">
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=12"></script>
+<script src="/JustPlugin/js/output.js"></script>
+<script src="/JustPlugin/js/common.js"></script>
+<link rel="stylesheet" href="/JustPlugin/css/common.min.css" type="text/css">
+<link rel="stylesheet" href="/JustPlugin/bs/checkbox/GetJustPlugin.djcss?a=53" type="text/css">
+</head>
+<body>
+<script type="text/javascript" src="/w/js/SU.js"></script>
+<div id="SysJustIFRAMEDIV" class="container-fluid">
+<div class="page-header">
+<h3>法國巴黎人壽趨勢得利投資帳戶(委託貝萊德投信運用操作)-轉投入（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）*<br/>
+</h3>
+</div>
+
+	<script type="text/javascript">
+		$(document).ready(function() {
+			var mlist = $('.dj-pills').find('ul')
+			,	li_h = mlist.find('li').outerHeight()
+			,	scrollerR = $('.scroller-right')
+			,	scrollerL = $('.scroller-left')
+			,	is_scrollerL_done = true
+			,	is_scrollerR_done = true
+			,	resizerTimer;
+
+			$(window)
+				.on('resize', function(e) {
+					reAdjust();
+				}).trigger('resize');
+
+			// 當螢幕寬度變化時，重新調整
+			function reAdjust() {
+				clearTimeout(resizerTimer);
+
+				if ( mlist.outerHeight() == li_h) {
+					scrollerR.fadeOut('slow');
+					scrollerL.fadeOut('slow');
+				} else {
+					scrollerR.fadeIn('slow');
+					scrollerL.fadeIn('slow');
+				}
+
+				resizerTimer = setTimeout( function() {
+					mlist.animate({
+						top: '-' + mlist.find('.active').position().top  + "px"
+					}, 'slow', function() {
+						scrollerR_status();
+						scrollerL_status();
+					});
+				}, 250);
+			}
+
+			// 控制左側按鈕是否顯示
+			function scrollerL_status(fn) {
+				if ( mlist.position().top == 0 )
+					scrollerL.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerL.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 控制右側按鈕是否顯示
+			function scrollerR_status(fn) {
+				if ( mlist.position().top * -1 == mlist.outerHeight() - li_h )
+					scrollerR.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerR.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 左側按鈕點擊事件
+			scrollerL.on('click', function() {
+				if ( !is_scrollerL_done || scrollerL.hasClass('disable') ) return;
+
+				is_scrollerL_done = false;
+				mlist.animate({
+					top: "+=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerR_status()
+					scrollerL_status( function() {
+						is_scrollerL_done = true;
+					});
+				});
+			});
+
+			// 右側按鈕點擊事件
+			scrollerR.on('click', function() {
+				if ( !is_scrollerR_done || scrollerR.hasClass('disable') ) return;
+
+				is_scrollerR_done = false;
+
+				mlist.animate({
+					top: "-=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerL_status();
+					scrollerR_status( function() {
+						is_scrollerR_done = true;
+					});
+
+				});
+			});
+		});
+	</script>
+<div class="dj-pills">
+<div class="scroller scroller-left"><i class="glyphicon glyphicon-chevron-up"></i></div>
+<div class="scroller scroller-right"><i class="glyphicon glyphicon-chevron-down"></i></div>
+<div class="pills-wrapper">
+<ul class="nav nav-pills list" >
+<li class=""><a href="/w/mcp/mcp01.djhtm?a=DMA113 ">基本資料</a></li>
+<li class=""><a href="/w/mcp/mcp02.djhtm?a=DMA113 ">淨值</a></li>
+<li class=""><a href="/w/mcp/mcp03.djhtm?a=DMA113 ">績效</a></li>
+<li class="active"><a href="/w/mcp/mcp04.djhtm?a=DMA113 ">資產撥回公告</a></li>
+</ul>
+</div>
+</div>
+<div class="top10"></div>
+<table class="table table-bordered flexbox1 just-tb-v-4">
+<tr>
+<th>標的代碼</th>
+<td colspan="3">DMA113</td></tr>
+<tr>
+<th>帳戶名稱</th><td colspan="3">法國巴黎人壽趨勢得利投資帳戶(委託貝萊德投信運用操作)-轉投入（投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定）*</td>
+</tr>
+<tr>
+<th>資產撥回方式</th><td colspan="3">非現金收益 - 將資產撥回金額再投入該投資帳戶</td>
+</tr>
+<tr>
+<th>資產撥回頻率</th><td colspan="3">月</td>
+</tr>
+</table>
+<div class="txt_red">本帳戶於每月之再投資日，自動將該月之資產撥回金額再投入本帳戶，因此該月之資產撥回金額將轉為新增單位數</div>
+<table class="table-bordered display simple-dt-responsive just-tb-h" style="width:100%">
+<thead>
+<tr>
+<th data-col-classname="text-center text-nowrap" data-priority="1">資產撥回<br>基準日</th>
+<th data-col-classname="text-center text-nowrap" data-priority="2">資產撥回日</th>
+<th data-col-classname="text-center text-nowrap">資產撥回<br>實際分配日</th>
+<th data-col-classname="text-center">資產撥回<br>基準日淨值</th>
+<th data-col-classname="text-right text-nowrap">每單位資產撥回<br>金額(美元)</th>
+<th data-col-classname="text-right text-nowrap">年化資產<br>撥回率</th>
+<th data-col-classname="text-center text-nowrap">再投資日</th>
+<th data-col-classname="text-right text-nowrap">再投資日淨值</th>
+<th data-col-classname="text-right text-nowrap">每單位資產撥回<br>再投資之新增單位數</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="text-center">2026/12/01</td>
+<td class="text-center">2026/12/02</td>
+<td class="text-center">2026/12/08</td>
+<td class="text-right text-nowrap">10.82</td>
+<td class="text-right text-nowrap">0.099180</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/12/9</td>
+<td class="text-right text-nowrap">10.59</td>
+<td class="text-right text-nowrap">0.009365</td>
+</tr>
+<tr>
+<td class="text-center">2026/11/02</td>
+<td class="text-center">2026/11/03</td>
+<td class="text-center">2026/11/09</td>
+<td class="text-right text-nowrap">11.17</td>
+<td class="text-right text-nowrap">0.102400</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/11/10</td>
+<td class="text-right text-nowrap">10.97</td>
+<td class="text-right text-nowrap">0.009335</td>
+</tr>
+<tr>
+<td class="text-center">2026/10/01</td>
+<td class="text-center">2026/10/02</td>
+<td class="text-center">2026/10/08</td>
+<td class="text-right text-nowrap">11.63</td>
+<td class="text-right text-nowrap">0.106600</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/10/13</td>
+<td class="text-right text-nowrap">11.61</td>
+<td class="text-right text-nowrap">0.009182</td>
+</tr>
+<tr>
+<td class="text-center">2026/09/01</td>
+<td class="text-center">2026/09/02</td>
+<td class="text-center">2026/09/09</td>
+<td class="text-right text-nowrap">11.79</td>
+<td class="text-right text-nowrap">0.108080</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/9/10</td>
+<td class="text-right text-nowrap">11.65</td>
+<td class="text-right text-nowrap">0.009277</td>
+</tr>
+<tr>
+<td class="text-center">2026/08/03</td>
+<td class="text-center">2026/08/04</td>
+<td class="text-center">2026/08/10</td>
+<td class="text-right text-nowrap">11.77</td>
+<td class="text-right text-nowrap">0.107900</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/8/11</td>
+<td class="text-right text-nowrap">11.89</td>
+<td class="text-right text-nowrap">0.009075</td>
+</tr>
+<tr>
+<td class="text-center">2026/07/01</td>
+<td class="text-center">2026/07/02</td>
+<td class="text-center">2026/07/09</td>
+<td class="text-right text-nowrap">11.9</td>
+<td class="text-right text-nowrap">0.109080</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/7/13</td>
+<td class="text-right text-nowrap">11.73</td>
+<td class="text-right text-nowrap">0.009299</td>
+</tr>
+<tr>
+<td class="text-center">2026/06/01</td>
+<td class="text-center">2026/06/02</td>
+<td class="text-center">2026/06/08</td>
+<td class="text-right text-nowrap">12.1</td>
+<td class="text-right text-nowrap">0.110920</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/6/9</td>
+<td class="text-right text-nowrap">11.61</td>
+<td class="text-right text-nowrap">0.009554</td>
+</tr>
+<tr>
+<td class="text-center">2026/05/05</td>
+<td class="text-center">2026/05/06</td>
+<td class="text-center">2026/05/12</td>
+<td class="text-right text-nowrap">11.69</td>
+<td class="text-right text-nowrap">0.107160</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/5/13</td>
+<td class="text-right text-nowrap">11.9</td>
+<td class="text-right text-nowrap">0.009005</td>
+</tr>
+<tr>
+<td class="text-center">2026/04/01</td>
+<td class="text-center">2026/04/02</td>
+<td class="text-center">2026/04/10</td>
+<td class="text-right text-nowrap">10.76</td>
+<td class="text-right text-nowrap">0.098640</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/4/13</td>
+<td class="text-right text-nowrap">11.11</td>
+<td class="text-right text-nowrap">0.008878</td>
+</tr>
+<tr>
+<td class="text-center">2026/03/02</td>
+<td class="text-center">2026/03/03</td>
+<td class="text-center">2026/03/09</td>
+<td class="text-right text-nowrap">11.31</td>
+<td class="text-right text-nowrap">0.103680</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/3/10</td>
+<td class="text-right text-nowrap">11.05</td>
+<td class="text-right text-nowrap">0.009383</td>
+</tr>
+<tr>
+<td class="text-center">2026/02/02</td>
+<td class="text-center">2026/02/03</td>
+<td class="text-center">2026/02/09</td>
+<td class="text-right text-nowrap">11.49</td>
+<td class="text-right text-nowrap">0.105320</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/2/10</td>
+<td class="text-right text-nowrap">11.42</td>
+<td class="text-right text-nowrap">0.009222</td>
+</tr>
+<tr>
+<td class="text-center">2026/01/02</td>
+<td class="text-center">2026/01/05</td>
+<td class="text-center">2026/01/09</td>
+<td class="text-right text-nowrap">11.33</td>
+<td class="text-right text-nowrap">0.103860</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2026/1/12</td>
+<td class="text-right text-nowrap">11.43</td>
+<td class="text-right text-nowrap">0.009087</td>
+</tr>
+<tr>
+<td class="text-center">2025/12/01</td>
+<td class="text-center">2025/12/02</td>
+<td class="text-center">2025/12/08</td>
+<td class="text-right text-nowrap">11.3</td>
+<td class="text-right text-nowrap">0.103580</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/12/9</td>
+<td class="text-right text-nowrap">11.26</td>
+<td class="text-right text-nowrap">0.009199</td>
+</tr>
+<tr>
+<td class="text-center">2025/11/03</td>
+<td class="text-center">2025/11/04</td>
+<td class="text-center">2025/11/10</td>
+<td class="text-right text-nowrap">11.56</td>
+<td class="text-right text-nowrap">0.105960</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/11/12</td>
+<td class="text-right text-nowrap">11.44</td>
+<td class="text-right text-nowrap">0.009262</td>
+</tr>
+<tr>
+<td class="text-center">2025/10/01</td>
+<td class="text-center">2025/10/02</td>
+<td class="text-center">2025/10/09</td>
+<td class="text-right text-nowrap">11.41</td>
+<td class="text-right text-nowrap">0.104600</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/10/14</td>
+<td class="text-right text-nowrap">11.2</td>
+<td class="text-right text-nowrap">0.009339</td>
+</tr>
+<tr>
+<td class="text-center">2025/09/02</td>
+<td class="text-center">2025/09/03</td>
+<td class="text-center">2025/09/09</td>
+<td class="text-right text-nowrap">11.02</td>
+<td class="text-right text-nowrap">0.101020</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/9/10</td>
+<td class="text-right text-nowrap">11.18</td>
+<td class="text-right text-nowrap">0.009036</td>
+</tr>
+<tr>
+<td class="text-center">2025/08/01</td>
+<td class="text-center">2025/08/04</td>
+<td class="text-center">2025/08/08</td>
+<td class="text-right text-nowrap">10.86</td>
+<td class="text-right text-nowrap">0.099560</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/8/11</td>
+<td class="text-right text-nowrap">11.01</td>
+<td class="text-right text-nowrap">0.009043</td>
+</tr>
+<tr>
+<td class="text-center">2025/07/01</td>
+<td class="text-center">2025/07/02</td>
+<td class="text-center">2025/07/09</td>
+<td class="text-right text-nowrap">11.0</td>
+<td class="text-right text-nowrap">0.100840</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/7/10</td>
+<td class="text-right text-nowrap">11.0</td>
+<td class="text-right text-nowrap">0.009167</td>
+</tr>
+<tr>
+<td class="text-center">2025/06/02</td>
+<td class="text-center">2025/06/03</td>
+<td class="text-center">2025/06/09</td>
+<td class="text-right text-nowrap">10.63</td>
+<td class="text-right text-nowrap">0.048720</td>
+<td class="text-right text-nowrap">5.50%</td>
+<td class="text-center">2025/6/10</td>
+<td class="text-right text-nowrap">10.76</td>
+<td class="text-right text-nowrap">0.004528</td>
+</tr>
+<tr>
+<td class="text-center">2025/05/02</td>
+<td class="text-center">2025/05/06</td>
+<td class="text-center">2025/05/12</td>
+<td class="text-right text-nowrap">10.3</td>
+<td class="text-right text-nowrap">0.042920</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2025/5/13</td>
+<td class="text-right text-nowrap">10.58</td>
+<td class="text-right text-nowrap">0.004057</td>
+</tr>
+<tr>
+<td class="text-center">2025/04/01</td>
+<td class="text-center">2025/04/02</td>
+<td class="text-center">2025/04/10</td>
+<td class="text-right text-nowrap">10.2</td>
+<td class="text-right text-nowrap">0.042500</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2025/4/11</td>
+<td class="text-right text-nowrap">9.44</td>
+<td class="text-right text-nowrap">0.004502</td>
+</tr>
+<tr>
+<td class="text-center">2025/03/03</td>
+<td class="text-center">2025/03/04</td>
+<td class="text-center">2025/03/10</td>
+<td class="text-right text-nowrap">10.74</td>
+<td class="text-right text-nowrap">0.098460</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/3/11</td>
+<td class="text-right text-nowrap">10.15</td>
+<td class="text-right text-nowrap">0.009700</td>
+</tr>
+<tr>
+<td class="text-center">2025/02/03</td>
+<td class="text-center">2025/02/04</td>
+<td class="text-center">2025/02/10</td>
+<td class="text-right text-nowrap">10.86</td>
+<td class="text-right text-nowrap">0.099560</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/2/11</td>
+<td class="text-right text-nowrap">10.94</td>
+<td class="text-right text-nowrap">0.009101</td>
+</tr>
+<tr>
+<td class="text-center">2025/01/02</td>
+<td class="text-center">2025/01/03</td>
+<td class="text-center">2025/01/09</td>
+<td class="text-right text-nowrap">10.73</td>
+<td class="text-right text-nowrap">0.098360</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2025/1/10</td>
+<td class="text-right text-nowrap">10.49</td>
+<td class="text-right text-nowrap">0.009377</td>
+</tr>
+<tr>
+<td class="text-center">2024/12/02</td>
+<td class="text-center">2024/12/03</td>
+<td class="text-center">2024/12/09</td>
+<td class="text-right text-nowrap">11.15</td>
+<td class="text-right text-nowrap">0.102200</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2024/12/10</td>
+<td class="text-right text-nowrap">11.06</td>
+<td class="text-right text-nowrap">0.009241</td>
+</tr>
+<tr>
+<td class="text-center">2024/11/01</td>
+<td class="text-center">2024/11/04</td>
+<td class="text-center">2024/11/08</td>
+<td class="text-right text-nowrap">10.84</td>
+<td class="text-right text-nowrap">0.099360</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2024/11/12</td>
+<td class="text-right text-nowrap">11.01</td>
+<td class="text-right text-nowrap">0.009025</td>
+</tr>
+<tr>
+<td class="text-center">2024/10/01</td>
+<td class="text-center">2024/10/04</td>
+<td class="text-center">2024/10/08</td>
+<td class="text-right text-nowrap">11.0</td>
+<td class="text-right text-nowrap">0.100840</td>
+<td class="text-right text-nowrap">11.00%</td>
+<td class="text-center">2024/10/9</td>
+<td class="text-right text-nowrap">10.98</td>
+<td class="text-right text-nowrap">0.009184</td>
+</tr>
+<tr>
+<td class="text-center">2024/09/03</td>
+<td class="text-center">2024/09/04</td>
+<td class="text-center">2024/09/10</td>
+<td class="text-right text-nowrap">10.77</td>
+<td class="text-right text-nowrap">0.049360</td>
+<td class="text-right text-nowrap">5.50%</td>
+<td class="text-center">2024/9/11</td>
+<td class="text-right text-nowrap">10.51</td>
+<td class="text-right text-nowrap">0.004696</td>
+</tr>
+<tr>
+<td class="text-center">2024/08/01</td>
+<td class="text-center">2024/08/02</td>
+<td class="text-center">2024/08/08</td>
+<td class="text-right text-nowrap">10.61</td>
+<td class="text-right text-nowrap">0.048630</td>
+<td class="text-right text-nowrap">5.50%</td>
+<td class="text-center">2024/8/9</td>
+<td class="text-right text-nowrap">10.3</td>
+<td class="text-right text-nowrap">0.004721</td>
+</tr>
+<tr>
+<td class="text-center">2024/07/01</td>
+<td class="text-center">2024/07/02</td>
+<td class="text-center">2024/07/09</td>
+<td class="text-right text-nowrap">10.5</td>
+<td class="text-right text-nowrap">0.048130</td>
+<td class="text-right text-nowrap">5.50%</td>
+<td class="text-center">2024/7/10</td>
+<td class="text-right text-nowrap">10.63</td>
+<td class="text-right text-nowrap">0.004528</td>
+</tr>
+<tr>
+<td class="text-center">2024/06/03</td>
+<td class="text-center">2024/06/04</td>
+<td class="text-center">2024/06/11</td>
+<td class="text-right text-nowrap">10.43</td>
+<td class="text-right text-nowrap">0.043460</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2024/6/12</td>
+<td class="text-right text-nowrap">10.59</td>
+<td class="text-right text-nowrap">0.004104</td>
+</tr>
+<tr>
+<td class="text-center">2024/05/02</td>
+<td class="text-center">2024/05/03</td>
+<td class="text-center">2024/05/10</td>
+<td class="text-right text-nowrap">10.17</td>
+<td class="text-right text-nowrap">0.042380</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2024/5/13</td>
+<td class="text-right text-nowrap">10.47</td>
+<td class="text-right text-nowrap">0.004048</td>
+</tr>
+<tr>
+<td class="text-center">2024/04/02</td>
+<td class="text-center">2024/04/03</td>
+<td class="text-center">2024/04/11</td>
+<td class="text-right text-nowrap">10.47</td>
+<td class="text-right text-nowrap">0.043630</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2024/4/12</td>
+<td class="text-right text-nowrap">10.27</td>
+<td class="text-right text-nowrap">0.004248</td>
+</tr>
+<tr>
+<td class="text-center">2024/03/01</td>
+<td class="text-center">2024/03/04</td>
+<td class="text-center">2024/03/08</td>
+<td class="text-right text-nowrap">10.56</td>
+<td class="text-right text-nowrap">0.048400</td>
+<td class="text-right text-nowrap">5.50%</td>
+<td class="text-center">2024/3/11</td>
+<td class="text-right text-nowrap">10.52</td>
+<td class="text-right text-nowrap">0.004601</td>
+</tr>
+<tr>
+<td class="text-center">2024/02/01</td>
+<td class="text-center">2024/02/02</td>
+<td class="text-center">2024/02/15</td>
+<td class="text-right text-nowrap">10.17</td>
+<td class="text-right text-nowrap">0.042380</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2024/2/16</td>
+<td class="text-right text-nowrap">10.45</td>
+<td class="text-right text-nowrap">0.004056</td>
+</tr>
+<tr>
+<td class="text-center">2024/01/02</td>
+<td class="text-center">2024/01/03</td>
+<td class="text-center">2024/01/09</td>
+<td class="text-right text-nowrap">10.28</td>
+<td class="text-right text-nowrap">0.042830</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2024/1/10</td>
+<td class="text-right text-nowrap">10.16</td>
+<td class="text-right text-nowrap">0.004216</td>
+</tr>
+<tr>
+<td class="text-center">2023/12/01</td>
+<td class="text-center">2023/12/04</td>
+<td class="text-center">2023/12/08</td>
+<td class="text-right text-nowrap">9.89</td>
+<td class="text-right text-nowrap">0.041210</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2023/12/11</td>
+<td class="text-right text-nowrap">9.92</td>
+<td class="text-right text-nowrap">0.004154</td>
+</tr>
+<tr>
+<td class="text-center">2023/11/01</td>
+<td class="text-center">2023/11/02</td>
+<td class="text-center">2023/11/08</td>
+<td class="text-right text-nowrap">9.04</td>
+<td class="text-right text-nowrap">0.037670</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2023/11/9</td>
+<td class="text-right text-nowrap">9.37</td>
+<td class="text-right text-nowrap">0.004020</td>
+</tr>
+<tr>
+<td class="text-center">2023/10/02</td>
+<td class="text-center">2023/10/03</td>
+<td class="text-center">2023/10/11</td>
+<td class="text-right text-nowrap">9.54</td>
+<td class="text-right text-nowrap">0.039750</td>
+<td class="text-right text-nowrap">5.00%</td>
+<td class="text-center">2023/10/12</td>
+<td class="text-right text-nowrap">9.54</td>
+<td class="text-right text-nowrap">0.004167</td>
+</tr>
+</tbody>
+</table>
+<div class="well MsgText">
+<table class="table">
+<thead><tr><th class="text-nowrap" colspan="2">附註：</th></tr></thead>
+<tbody>
+<tr>
+<td class="text-nowrap">註1:</td>
+<td>年化資產撥回率之計算方式：(每單位資產撥回金額 / 資產撥回基準日淨值) X 12。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註2:</td>
+<td>本帳戶之資產撥回金額有可能超出本帳戶投資利得，且得自本帳戶投資資產中撥回 ，資產撥回後，本帳戶淨資產價值將可能因此減少。</td>
+</tr>
+<tr>
+<td class="text-nowrap">註3:</td>
+<td>每單位資產撥回再投資之新增單位數：每單位資產撥回金額/ 再投資日淨值。</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<script language="javascript" src="/w/js/SD.js"></script>
+</body></html>

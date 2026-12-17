@@ -54,16 +54,21 @@ export function fillMissing(h: NavHistory | undefined, points: NavPoint[]): NavH
   return mergeHistoryAll(h, [...latest.values()]);
 }
 
-/** 依序併入多筆；有任何變化才回傳。 */
+/**
+ * 依序併入多筆（同一日期以後面的為準，規則同 mergeHistory）；有任何變化才回傳。
+ * 回補一次併入兩千多筆，所以用 Map 一次合併再排序，不逐筆複製陣列。
+ */
 export function mergeHistoryAll(h: NavHistory | undefined, points: NavPoint[]): NavHistory | undefined {
-  let cur = h;
+  const byDate = new Map<string, number>((h?.dates ?? []).map((d, i) => [d, h!.navs[i]]));
   let changed = false;
   for (const p of points) {
-    const next = mergeHistory(cur, p);
-    if (next) {
-      cur = next;
-      changed = true;
-    }
+    const nav = navNumber(p.nav);
+    if (nav === undefined || !/^\d{4}\/\d{2}\/\d{2}$/.test(p.date)) continue;
+    if (byDate.get(p.date) === nav) continue;
+    byDate.set(p.date, nav);
+    changed = true;
   }
-  return changed ? cur : undefined;
+  if (!changed) return undefined;
+  const dates = [...byDate.keys()].sort();
+  return { dates, navs: dates.map((d) => byDate.get(d)!) };
 }
