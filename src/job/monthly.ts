@@ -29,44 +29,78 @@ export interface FocusIndexEntry {
   spice?: string;
 }
 
-/** 補進聚焦清單至少要幾人訂閱（settings/focus.minCount 可調） */
+/** 換上聚焦清單至少要幾人訂閱（settings/focus.minCount 可調） */
 export const DEFAULT_MIN_SUBSCRIBERS = 3;
+/** 聚焦清單固定檔數（settings/focus.topN 可調） */
+export const DEFAULT_FOCUS_SIZE = 8;
 
 /**
- * 聚焦清單每月增補（SPEC §3.11 規則 2～5）：每月 15 日以後第一次執行時，訂閱人數前 N 名（預設 8）還不在清單裡的帳戶補進去；
- * 清單只增不減。訂閱人數不到 minCount（預設 3，settings/focus.minCount 可調）的不補。回傳補進的帳戶，通知附在比爾的速報。
+ * 聚焦清單每月輪替（SPEC §3.11 規則 2～5，比爾 2026/12/17）：清單固定 8 檔。每月 15 日以後第一次執行時，
+ * 不在清單裡的帳戶若單檔訂閱人數（至少 minCount，預設 3）超過清單中人數最少的那檔，就把那檔換下來；
+ * 一直換到沒有人超過為止。人數相同不換。清單不足 8 檔時先補滿，超過 8 檔時先拿掉人數最少的。
+ * 換下時人數並列，先拿掉清單裡排在後面（較晚加入）的。回傳換上、換下的帳戶，通知附在比爾的速報。
  */
-
 export async function reviewFocus(
   deps: MonthlyDeps,
   catalog: Catalog,
   date: string,
   opts: { force?: boolean; nameOf?: (code: string) => string } = {},
-): Promise<{ added: { code: string; count: number }[]; notices: string[] }> {
-  if (!deps.getFocusMeta || !deps.saveFocus || !deps.getAllSubs) return { added: [], notices: [] };
+): Promise<{ added: { code: string; count: number }[]; removed: { code: string; count: number }[]; notices: string[] }> {
+  const none = { added: [], removed: [], notices: [] };
+  if (!deps.getFocusMeta || !deps.saveFocus || !deps.getAllSubs) return none;
   const month = date.slice(0, 7);
-  if (!opts.force && Number(date.slice(8, 10)) < 15) return { added: [], notices: [] };
+  if (!opts.force && Number(date.slice(8, 10)) < 15) return none;
   const meta = await deps.getFocusMeta();
-  if (!opts.force && meta.reviewedMonth === month) return { added: [], notices: [] };
-  const focus = await deps.getFocus();
-  // 訂閱人數太少（例如上線前只有比爾自己和測試帳號）時不補，補進去就不會刪
+  if (!opts.force && meta.reviewedMonth === month) return none;
+  const size = meta.topN ?? DEFAULT_FOCUS_SIZE;
+  // 訂閱人數太少（例如上線前只有比爾自己和測試帳號）時不換，免得一兩個人就把清單換掉
   const minCount = meta.minCount ?? DEFAULT_MIN_SUBSCRIBERS;
-  const top = subscriberRanking(catalog, await deps.getAllSubs())
-    .slice(0, meta.topN ?? 8)
-    .filter((t) => t.count >= minCount);
-  const covered = (c: string) => focus.some((f) => catalog.funds.has(f) && accountCodes(catalog, f).includes(c)) || focus.includes(c);
-  const added = top.filter((t) => !covered(t.code));
-  await deps.saveFocus([...focus, ...added.map((a) => a.code)], month);
+  const ranking = subscriberRanking(catalog, await deps.getAllSubs());
+  const groupOf = (c: string) => (catalog.funds.has(c) ? accountCodes(catalog, c) : [c]);
+  const countOf = (c: string) => {
+    const codes = groupOf(c);
+    return Math.max(0, ...ranking.filter((t) => codes.includes(t.code)).map((t) => t.count));
+  };
+  const list = (await deps.getFocus()).map((code) => ({ code, count: countOf(code) }));
+  const covered = (c: string) => list.some((f) => f.code === c || groupOf(f.code).includes(c));
+  const added: { code: string; count: number }[] = [];
+  const removed: { code: string; count: number }[] = [];
+  // 人數最少的那檔；並列時取清單裡排在後面的
+  const lowest = () => list.reduce((lo, f, i) => (f.count <= list[lo].count ? i : lo), 0);
+  while (list.length > size) removed.push(...list.splice(lowest(), 1));
+  for (const t of ranking) {
+    if (t.count < minCount) break;
+    if (covered(t.code)) continue;
+    if (list.length < size) {
+      list.push(t);
+      added.push(t);
+      continue;
+    }
+    const lo = lowest();
+    if (t.count <= list[lo].count) break;
+    // 換上的排到最後，清單維持「越後面越晚加入」，下次並列時先換下它
+    removed.push(...list.splice(lo, 1));
+    list.push(t);
+    added.push(t);
+  }
+  await deps.saveFocus(list.map((f) => f.code), month);
   const nameOf = opts.nameOf ?? ((c: string) => c);
-  const notices = added.length ? [`⭐ 聚焦標的新增 ${added.length} 檔（訂閱人數前 ${meta.topN ?? 8} 名）：${added.map((a) => `${nameOf(a.code)}（${a.count} 人）`).join('、')}`] : [];
-  return { added, notices };
+  const fmt = (xs: { code: string; count: number }[]) => xs.map((a) => `${nameOf(a.code)}（${a.count} 人）`).join('、');
+  const notices: string[] = [];
+  if (added.length || removed.length) {
+    notices.push(
+      `⭐ 聚焦標的輪替（固定 ${size} 檔，依單檔訂閱人數）：` +
+        [added.length && `換上 ${fmt(added)}`, removed.length && `換下 ${fmt(removed)}`].filter(Boolean).join('；'),
+    );
+  }
+  return { added, removed, notices };
 }
 
 export async function updateMonthly(
   deps: MonthlyDeps,
   catalog: Catalog,
   date: string,
-  opts: { force?: boolean; log?: (m: string) => void; nameOf?: (code: string) => string } = {},
+  opts: { force?: boolean; log?: (m: string) => void; nameOf?: (code: string) => string; focusChanged?: boolean } = {},
 ): Promise<{ updated: string[]; failed: string[]; notices: string[] }> {
   const log = opts.log ?? console.log;
   const nameOf = opts.nameOf ?? ((c: string) => c);
@@ -125,7 +159,8 @@ export async function updateMonthly(
   }
 
   if (Object.keys(next).length) await deps.saveMonthly(next);
-  if (deps.saveFocusIndex && (Object.keys(next).length || opts.force)) {
+  // 清單換過帳戶時也重寫，換下的帳戶不再顯示辣度
+  if (deps.saveFocusIndex && (Object.keys(next).length || opts.force || opts.focusChanged)) {
     const index: Record<string, FocusIndexEntry> = {};
     for (const a of focus) {
       const m = next[a] ?? prev[a];
