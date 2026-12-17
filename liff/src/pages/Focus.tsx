@@ -228,7 +228,7 @@ export function Legend({ levels = DEFAULT_LEVELS }: { levels?: FocusData['spiceL
 function aumText(l: FundLabel): ReactNode {
   if (!l.aumByCode?.length) return l.aum ?? '—';
   return l.aumByCode.map((r, i) => (
-    <span key={r.codes[0]} className="aum-row">
+    <span key={r.codes[0]}>
       {i > 0 && <br />}
       {`${r.aum}(${formatCodes(r.codes)})`}
     </span>

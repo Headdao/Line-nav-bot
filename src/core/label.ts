@@ -108,7 +108,6 @@ export function allocationLine(r: MonthlyReport): string {
     .join('、');
 }
 
-/** 規模換成億／萬（原幣別），讀不懂就照原文 */
 /** 各代號規模，兩個以上代號才列；同規模的代號併成一列 */
 export function aumRows(classes: StoredMonthly['classes']): { codes: string[]; aum: string }[] | undefined {
   const rows: { codes: string[]; aum: string }[] = [];
@@ -122,6 +121,7 @@ export function aumRows(classes: StoredMonthly['classes']): { codes: string[]; a
   return rows.reduce((n, r) => n + r.codes.length, 0) >= 2 ? rows : undefined;
 }
 
+/** 規模換成億／萬（原幣別），讀不懂就照原文 */
 export function aumLabel(aum: string | undefined): string | undefined {
   if (!aum) return undefined;
   const cur = /(美元|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum)?.[1]?.replace(/^新(台|臺)幣$/, '台幣');
@@ -293,6 +293,7 @@ export function buildLabel({ catalog, monthly, profiles, override }: LabelInput)
   for (const b of override?.badgesRemove ?? []) badgeOn[b] = false;
   if (override?.badgesAdd?.length || override?.badgesRemove?.length) overridden.push('badges');
   const rr = headProfile?.rr ?? r.fields?.['風險報酬等級'];
+  const aumByCode = aumRows(monthly.classes);
   const cap = r.dists.some((d) => d.principalPct != null) ? capitalDistMonths(r) : undefined;
   return {
     account: head,
@@ -302,7 +303,7 @@ export function buildLabel({ catalog, monthly, profiles, override }: LabelInput)
     ...(currency ? { currency } : {}),
     ...(rr ? { rr } : {}),
     ...(aumLabel(r.aum) ? { aum: aumLabel(r.aum) } : {}),
-    ...(aumRows(monthly.classes) ? { aumByCode: aumRows(monthly.classes) } : {}),
+    ...(aumByCode ? { aumByCode } : {}),
     reportDate: r.reportDate,
     ...(r.vol1y != null ? { vol1y: r.vol1y, spice: spiceOf(r.vol1y) } : {}),
     allocation,
