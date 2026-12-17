@@ -132,8 +132,13 @@ describe('撥回基準日規則', () => {
     // 12/25 行憲紀念日不算評價日
     expect(nextBaseDate({ kind: 'lastTradingDayOfMonth' }, '2026-12-01')?.date).toBe('2026/12/31');
     expect(nextBaseDate({ kind: 'nthTradingDayOfMonth', n: 1, months: [1, 4, 7, 10] }, '2027-01-05')?.date).toBe('2027/04/01');
-    // 2028 年還沒有假日表：日期照算，標記要補
-    expect(nextBaseDate(first, '2027-12-20')).toEqual({ date: '2028/01/03', missingHolidayYear: 2028 });
+    // 2028 年假日表已補：不再標記
+    expect(nextBaseDate(first, '2027-12-20')).toEqual({ date: '2028/01/03' });
+    // 2028 春節 1/24～1/28 放假，2 月第一個評價日是 2/1；5/28 端午補假在 5/29，6 月照常
+    expect(nextBaseDate({ kind: 'daysOfMonthRollForward', days: [24] }, '2028-01-20')?.date).toBe('2028/01/31');
+    expect(nextBaseDate({ kind: 'daysOfMonthRollForward', days: [29] }, '2028-05-20')?.date).toBe('2028/05/30');
+    // 2029 年還沒有假日表：日期照算，標記要補
+    expect(nextBaseDate(first, '2028-12-20')).toEqual({ date: '2029/01/01', missingHolidayYear: 2029 });
     expect(nextBaseDate({ kind: 'none' }, '2026-12-16')).toBeUndefined();
     expect(nextBaseDate({ kind: 'unknown' }, '2026-12-16')).toBeUndefined();
   });

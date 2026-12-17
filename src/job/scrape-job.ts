@@ -200,10 +200,13 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
     lastScanDate = date;
     log(`全站掃描：清單外新發現 ${found.length} 張保單`);
   }
-  // 下一次撥回基準日要用假日表推算：45 天後的年份還沒有假日表就提醒比爾補（SPEC §3.10）
-  const ahead = new Date(Date.parse(date) + 45 * 86_400_000).getUTCFullYear();
-  if (!holidayYears().has(ahead)) {
-    const msg = `📅 請補 ${ahead} 年假日表（src/core/calendar.ts），不然下一次撥回基準日可能算錯。`;
+  // 每年年底提醒比爾補隔年假日表（比爾 2026/12/17）：12/1～12/7 這一週，隔年還沒有假日表就每天附在比爾的速報裡。
+  // 過了年還沒補（今年沒有假日表）則每天提醒，因為休市日和撥回基準日都會算錯。
+  const year = Number(date.slice(0, 4));
+  const reminderWeek = date.slice(5, 7) === '12' && Number(date.slice(8, 10)) <= 7;
+  const missing = [year, ...(reminderWeek ? [year + 1] : [])].filter((y) => !holidayYears().has(y));
+  for (const y of missing) {
+    const msg = `📅 年度提醒：請補 ${y} 年（民國 ${y - 1911} 年）假日表。把人事行政總處的辦公日曆表傳給 Claude 更新 src/core/calendar.ts，不然休市日和撥回基準日可能算錯。`;
     if (!notices.includes(msg)) notices.push(msg);
   }
   let noticesSent = false;
