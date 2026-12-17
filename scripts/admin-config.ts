@@ -32,7 +32,16 @@ if (cmd === 'disclaimers') {
   console.log(`改成 ${DEFAULT_FOCUS.length} 檔：${DEFAULT_FOCUS.join('、')}`);
   const removed = before.filter((c) => !DEFAULT_FOCUS.includes(c));
   if (removed.length) console.log(`會拿掉：${removed.join('、')}`);
-  if (write) await ref.set({ codes: DEFAULT_FOCUS }, { mergeFields: ['codes'] });
+  // 文字單檔查詢的辣度讀 snapshots/latest.focusIndex，拿掉的帳戶也要清掉，不必等下次月報
+  const latest = db.doc('snapshots/latest');
+  const index = ((await latest.get()).get('focusIndex') ?? {}) as Record<string, { account: string }>;
+  const keep = Object.fromEntries(Object.entries(index).filter(([, v]) => DEFAULT_FOCUS.includes(v.account)));
+  const dropped = Object.keys(index).filter((c) => !(c in keep));
+  if (dropped.length) console.log(`辣度索引會拿掉：${dropped.join('、')}`);
+  if (write) {
+    await ref.set({ codes: DEFAULT_FOCUS }, { mergeFields: ['codes'] });
+    await latest.set({ focusIndex: keep }, { mergeFields: ['focusIndex'] });
+  }
 } else {
   console.error('用法：npm run admin -- disclaimers|focus-reset [--write]');
   process.exit(1);
