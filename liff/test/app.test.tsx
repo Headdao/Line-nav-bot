@@ -724,16 +724,45 @@ describe('績效走勢卡', () => {
     expect(screen.getByRole('button', { name: '成立' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('tapping the chart shows that day; leaving it goes back to the period', async () => {
+  it('a finger shows the touched day until it lifts; a mouse shows the hovered day until it leaves', async () => {
     renderAt('/fund/DMA112');
     const svg = (await screen.findByRole('img', { name: /含撥回/ })) as unknown as SVGSVGElement;
     svg.getBoundingClientRect = () => ({ left: 0, width: 318, top: 0, height: 220, right: 318, bottom: 220, x: 0, y: 0, toJSON: () => ({}) });
-    fireEvent.pointerDown(svg, { clientX: 318 });
+    const capture = vi.fn();
+    (svg as unknown as { setPointerCapture: (id: number) => void }).setPointerCapture = capture;
+    const touch = { pointerType: 'touch', pointerId: 7 };
+    // 手指：沒按著時移動不算；按下才顯示、拖出圖外仍跟著（capture）、放開回到期末
+    fireEvent.pointerMove(svg, { ...touch, clientX: 100 });
+    expect(screen.queryByText('當天淨值')).toBeNull();
+    fireEvent.pointerDown(svg, { ...touch, clientX: 318 });
+    expect(capture).toHaveBeenCalledWith(7);
     expect(screen.getByText('2026/12/12 淨值 10.12')).toBeTruthy();
     expect(screen.getByText('當天淨值')).toBeTruthy();
     expect(document.querySelectorAll('.trend-sel circle')).toHaveLength(2);
-    fireEvent.pointerLeave(svg);
+    fireEvent.pointerLeave(svg, touch);
+    expect(screen.getByText('當天淨值')).toBeTruthy();
+    fireEvent.pointerMove(svg, { ...touch, clientX: -50 });
+    expect(screen.getByText(/^2025\/12\/12 淨值/)).toBeTruthy(); // 拖到圖外左邊 = 第一天
+    fireEvent.pointerUp(svg, touch);
     expect(screen.queryByText('當天淨值')).toBeNull();
+    fireEvent.pointerDown(svg, { ...touch, clientX: 200 });
+    fireEvent.pointerCancel(svg, touch);
+    expect(screen.queryByText('當天淨值')).toBeNull();
+    // 滑鼠：移動就顯示、離開才回去
+    const mouse = { pointerType: 'mouse' };
+    fireEvent.pointerMove(svg, { ...mouse, clientX: 318 });
+    expect(screen.getByText('當天淨值')).toBeTruthy();
+    fireEvent.pointerUp(svg, mouse);
+    expect(screen.getByText('當天淨值')).toBeTruthy();
+    fireEvent.pointerLeave(svg, mouse);
+    expect(screen.queryByText('當天淨值')).toBeNull();
+  });
+
+  it('has no 顯示全部 link while the official performance page has no figures', async () => {
+    const api = mockApi();
+    renderAt('/fund/DMA112', { ...api, fund: async (c: string) => ({ ...(await api.fund(c)), perf: null, perfs: { DMA112: null, DMA113: null } }) });
+    expect(await screen.findByRole('heading', { name: '績效走勢' })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /顯示全部/ }).some((a) => a.getAttribute('href')?.endsWith('/perf'))).toBe(false);
   });
 
   it('accumulation accounts show one 報酬率 line without distributions', async () => {
@@ -760,5 +789,10 @@ describe('績效走勢卡', () => {
     const f = { ...(await mockApi().fund('DMA112')) };
     expect(availableRanges(trendData({ ...f, trend: cut('2026/12/08')(f.trend!) }))).toEqual([]);
     expect(availableRanges(trendData({ ...f, trend: undefined }))).toEqual([]);
+    // 3 個月前那天剛好有淨值：區間 2 點，可以畫
+    const two = { dates: ['2026/09/12', '2026/12/12'], navs: [10, 10.1], dists: [] };
+    expect(availableRanges(trendData({ ...f, trend: two }))).toEqual(['3m', 'all']);
+    // 區間期初落在最後一天（中間沒有淨值）：只剩 1 點，不給按鈕
+    expect(availableRanges(trendData({ ...f, trend: { ...two, dates: ['2026/09/11', '2026/12/12'] } }))).toEqual([]);
   });
 });

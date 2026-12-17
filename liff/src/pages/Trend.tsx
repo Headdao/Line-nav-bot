@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { navText, pct, tone } from '../lib/fund';
 import { chartGeometry, defaultRange, seriesFor, TREND_RANGES, type TrendData, type TrendRange } from '../lib/trend';
 import type { FundDetail } from '../lib/types';
@@ -13,19 +13,23 @@ const H = 220;
 export function TrendCard({ fund, data, ranges, head }: { fund: FundDetail; data: TrendData; ranges: TrendRange[]; head: ReactNode }) {
   const [range, setRange] = useState<TrendRange>(() => defaultRange(ranges));
   const [hover, setHover] = useState<number | null>(null);
-  const pts = seriesFor(data, range);
+  // 拖曳時只更新十字線與圓點；整段報酬與路徑只在換區間時重算（成立以來可能 2,000 多點）
+  const pts = useMemo(() => seriesFor(data, range), [data, range]);
+  const g = useMemo(() => chartGeometry(pts, data.noDist, W, H), [pts, data.noDist]);
+  const paths = useMemo(() => ({ w: g.line('withDist'), e: data.noDist ? '' : g.line('withoutDist') }), [g, data.noDist]);
   if (pts.length < 2) return null;
-  const g = chartGeometry(pts, data.noDist, W, H);
   const first = pts[0];
   const last = pts[pts.length - 1];
-  const sel = hover == null ? null : pts[Math.min(pts.length - 1, Math.max(0, hover))];
+  const si = hover == null ? -1 : Math.min(pts.length - 1, Math.max(0, hover));
+  const sel = si < 0 ? null : pts[si];
   const shown = sel ?? last;
-  const si = sel ? pts.indexOf(sel) : -1;
-  const wp = g.line('withDist');
+  const wp = paths.w;
   const cur = fund.currency ? ` ${fund.currency}` : '';
   const aria = data.noDist ? `報酬率 ${pct(last.withDist)}` : `含撥回 ${pct(last.withDist)}，不含撥回 ${pct(last.withoutDist)}`;
 
   const pick = (e: React.PointerEvent<SVGSVGElement>) => {
+    // 滑鼠只在 hover 時顯示；手指要按著才算
+    if (e.type === 'pointermove' && e.pointerType !== 'mouse' && hover == null) return;
     const b = e.currentTarget.getBoundingClientRect();
     if (!b.width) return;
     setHover(Math.round(((e.clientX - b.left) / b.width) * (pts.length - 1)));
@@ -76,9 +80,15 @@ export function TrendCard({ fund, data, ranges, head }: { fund: FundDetail; data
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={aria}
-        onPointerDown={pick}
+        onPointerDown={(e) => {
+          // 手指拖出圖外也繼續跟著（看第一天、最後一天），放開才回到期末（SPEC-v2 §3.14.5）
+          if (e.pointerType !== 'mouse') e.currentTarget.setPointerCapture?.(e.pointerId);
+          pick(e);
+        }}
         onPointerMove={pick}
-        onPointerLeave={() => setHover(null)}
+        onPointerUp={(e) => e.pointerType !== 'mouse' && setHover(null)}
+        onPointerCancel={() => setHover(null)}
+        onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(null)}
       >
         <line x1="0" x2={W} y1={g.zero} y2={g.zero} stroke="#D2D2D7" />
         <text x="4" y="16" fontSize="13" fill="#6E6E73">
@@ -87,7 +97,7 @@ export function TrendCard({ fund, data, ranges, head }: { fund: FundDetail; data
         <text x="4" y={H - 6} fontSize="13" fill="#6E6E73">
           {pct(g.dataLo)}
         </text>
-        {!data.noDist && <path d={g.line('withoutDist')} fill="none" stroke="#8E8E93" strokeWidth="2" strokeDasharray="5 4" />}
+        {!data.noDist && <path d={paths.e} fill="none" stroke="#8E8E93" strokeWidth="2" strokeDasharray="5 4" />}
         <path d={`${wp} L${W} ${g.zero} L0 ${g.zero} Z`} fill="#0071E3" fillOpacity="0.08" />
         <path d={wp} fill="none" stroke="#0071E3" strokeWidth="2.5" strokeLinejoin="round" />
         <text x={W - 4} y={g.zero - 6} textAnchor="end" fontSize="13" fill="#6E6E73" stroke="#fff" strokeWidth="4" paintOrder="stroke">

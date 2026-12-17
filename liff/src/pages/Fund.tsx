@@ -258,7 +258,7 @@ function FundMain({ fund, me, busy, save }: Props) {
 
       {/* 回補過成立以來淨值的代號：走勢卡取代績效摘要卡，完整績效表在「顯示全部」（LIFF-DESIGN §5.15） */}
       {ranges.length > 0 ? (
-        <TrendCard key={fund.code} fund={fund} data={trend!} ranges={ranges} head={<CardHead title="績效走勢" to={`${base}/perf`} />} />
+        <TrendCard key={fund.code} fund={fund} data={trend!} ranges={ranges} head={<CardHead title="績效走勢" to={perf ? `${base}/perf` : undefined} />} />
       ) : (
         <section className="card-sec" aria-label="績效">
           <CardHead title="績效" to={perf ? `${base}/perf${pc !== fund.code ? `?v=${pc}` : ''}` : undefined} />

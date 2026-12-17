@@ -26,7 +26,12 @@ export function trendData(fund: FundDetail): TrendData | null {
 /** 淨值紀錄涵蓋得到的區間；「成立」只在其他區間至少有一個時才算（沒回補過的代號只有上線後幾天，退回表格） */
 export function availableRanges(t: TrendData | null): TrendRange[] {
   if (!t) return [];
-  const ok = TREND_RANGES.filter((r) => r.id !== 'all' && rangeStart(t.h, r.id) !== undefined).map((r) => r.id);
+  // 區間至少要有 2 點才畫得出線
+  const fits = (id: TrendRange) => {
+    const i = rangeStart(t.h, id);
+    return i !== undefined && t.h.dates.length - i >= 2;
+  };
+  const ok = TREND_RANGES.filter((r) => r.id !== 'all' && fits(r.id)).map((r) => r.id);
   return ok.length ? [...ok, 'all'] : [];
 }
 
