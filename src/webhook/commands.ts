@@ -7,6 +7,7 @@ import { hitsMessage, type AlertHit } from '../core/alerts.js';
 import { nextBaseDate } from '../core/dist-rule.js';
 import { taipeiNow } from '../core/calendar.js';
 import type { ProfileIndexEntry } from '../job/profiles.js';
+import { DEFAULT_APP_CONFIG } from '../core/app-config.js';
 
 export interface BotData {
   catalog: Catalog;
@@ -164,7 +165,7 @@ export function perfBlock(data: BotData, head: string): string {
     ...(spiceLine ? [spiceLine] : []),
     ...(dist ? [dist] : []),
     ...(baseLine ? [baseLine] : []),
-    ...(dist || baseLine ? [data.distNote ?? '撥回來源可能為本金，撥回率與撥回金額非固定。'] : []),
+    ...(dist || baseLine ? [data.distNote ?? DEFAULT_APP_CONFIG.disclaimers.dist] : []),
   ].join('\n');
 }
 

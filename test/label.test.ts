@@ -126,7 +126,7 @@ describe('label rules', () => {
 });
 
 describe('focus list', () => {
-  it('ranks accounts by subscribers (single codes and whole products, once per person)', () => {
+  it('ranks accounts by single-fund subscribers only (whole products do not count), once per person', () => {
     expect(accountRep(catalog, 'DMA084')).toBe('DMA083');
     const ua0054 = catalog.series.find((s) => s.codes.includes('DMA115'))!;
     const ranking = subscriberRanking(catalog, [
@@ -134,8 +134,12 @@ describe('focus list', () => {
       { codes: ['DMA084'], series: [] },
       { codes: ['DMA127', 'DMA112'], series: [] },
       { codes: [], series: [ua0054.name] },
+      { codes: [], series: [ua0054.name] },
+      { codes: [], series: [ua0054.name] },
       { codes: ['DMA999'], series: [] },
     ]);
+    // 三人整個商品訂閱不讓商品裡的帳戶進排行
+    for (const c of ua0054.codes) if (!['DMA112', 'DMA113', 'DMA083', 'DMA084', 'DMA127'].includes(c)) expect(ranking.some((r) => r.code === c)).toBe(false);
     expect(ranking.find((r) => r.code === 'DMA112')).toEqual({ code: 'DMA112', count: 2 });
     expect(ranking[0].count).toBe(2);
     expect(ranking.find((r) => r.code === 'DMA083')).toEqual({ code: 'DMA083', count: 2 });

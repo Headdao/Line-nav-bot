@@ -12,7 +12,8 @@
     "test": "vitest run",
     "scrape:once": "tsx scripts/scrape-once.ts",
     "probe": "tsx scripts/fetch-fixtures.ts",
-    "profiles:local": "tsx scripts/profiles-local.ts"
+    "profiles:local": "tsx scripts/profiles-local.ts",
+    "admin": "tsx scripts/admin-config.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",

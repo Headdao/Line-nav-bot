@@ -63,9 +63,14 @@ export async function fetchNavs(
         try {
           const p = await fetchNav(code);
           if (p) navs[code] = p;
-          else failed.push(code);
-        } catch {
+          else {
+            failed.push(code);
+            console.warn(`${code} 淨值頁讀不到淨值表`);
+          }
+        } catch (e) {
           failed.push(code);
+          // 原因寫進 log（逾時、HTTP 狀態），之後查得到（DMA125 事件，2026/12/17）
+          console.warn(`${code} 淨值抓取失敗：${(e as Error).message}`);
         }
         await sleep(delayMs);
       }

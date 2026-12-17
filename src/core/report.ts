@@ -1,5 +1,6 @@
 import { defaultShortName, mergeKey, parseFundName, seriesNameFromTitle } from './naming.js';
 import type { FundInfo, NavPoint, ProductConfig, ProductPage, ReportLine } from './types.js';
+import { UNIFIED_DISCLAIMER } from './app-config.js';
 
 export const DEFAULT_EMOJI = '🔸';
 export const CLOSED_EMOJI = '🔹';
@@ -231,7 +232,7 @@ export function formatReport(lines: ReportLine[], opts: ReportOptions = {}): str
   const header = '💎法巴人壽淨值速報';
   const footerParts: string[] = [];
   if (opts.queryUrl) footerParts.push(`🔎淨值查詢連結\n${opts.queryUrl}`);
-  footerParts.push(opts.footer ?? '資料來源：法巴人壽官網，僅供參考');
+  footerParts.push(opts.footer ?? UNIFIED_DISCLAIMER);
   const footer = footerParts.join('\n');
 
   if (lines.length === 0) return [`${header}\n\n目前沒有可顯示的淨值資料。\n\n${footer}`];
