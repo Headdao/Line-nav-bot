@@ -192,6 +192,8 @@ export interface FundLabel {
   rr?: string;
   /** 淨重：規模（原幣別，億／萬） */
   aum?: string;
+  /** 同帳戶有兩個以上代號時，各代號的規模（規模相同的代號併成一列） */
+  aumByCode?: { codes: string[]; aum: string }[];
   reportDate: string;
   vol1y?: number;
   spice?: Spice;

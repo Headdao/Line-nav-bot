@@ -52,6 +52,15 @@ export interface StoredMonthly {
   pdfHash: string;
   /** 解析日期 YYYY-MM-DD */
   parsedAt: string;
+  /** 同帳戶每個代號各自的月報（規模各級別不同，比爾 2026/12/17）；依 codes 順序，讀不到的代號不列 */
+  classes?: MonthlyClass[];
+}
+
+export interface MonthlyClass {
+  code: string;
+  aum?: string;
+  reportDate: string;
+  pdfUrl: string;
 }
 
 /** 聚焦清單的起始 8 檔（比爾 2026/12/16，沿用示意稿）；以帳戶代表代號記 */
@@ -70,6 +79,11 @@ export function previousMonth(date: string): string {
  * 這個帳戶今天要不要抓月報：每月 15 日以後，手上的月報還不是上個月的就抓。
  * 抓到同一份（雜湊沒變）也算沒更新，明天再試，直到月底。
  */
+/** 同帳戶其他代號的月報比代表代號舊（晚一天換檔）：之後每天再讀一次，直到跟上 */
+export function classesStale(m: StoredMonthly | undefined): boolean {
+  return !!m?.classes?.some((c) => c.reportDate < m.report.reportDate);
+}
+
 export function monthlyDue(prev: StoredMonthly | undefined, date: string): boolean {
   if (Number(date.slice(8, 10)) < 15) return false;
   return !prev || prev.report.reportDate.slice(0, 7) < previousMonth(date);

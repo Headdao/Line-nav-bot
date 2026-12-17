@@ -264,7 +264,8 @@ describe('scrape job', () => {
     expect(monthly.fetchPdf).not.toHaveBeenCalled();
     expect(runs['2026-12-14']?.monthlyDone).toBe(true);
     await runScrapeJob({ store, fetchProduct, fetchNavs, monthly, monthlyNow: true, force: true, line, adminUserId: 'U1', now: at('12:30'), log: () => {}, scanEveryDays: 0 });
-    expect(monthly.fetchPdf).toHaveBeenCalledTimes(1);
+    // DMA112 與同帳戶的 DMA113 各讀一份（淨重逐代號列）
+    expect(monthly.fetchPdf).toHaveBeenCalledTimes(2);
     expect(Object.keys(saved)).toEqual(['DMA112']);
     expect(meta().pendingNotices?.at(-1)).toMatch(/📊 .*月報（2026\/11）已讀入/);
   });
