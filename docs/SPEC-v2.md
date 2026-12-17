@@ -548,7 +548,7 @@ v1 已上線（PR 6），第一階段只需補 LIFF 開啟次數。
 
 #### 3.14.2 撥回歷史
 - `mcp04` 資產撥回公告頁本身就列**成立以來每一次**撥回（實測 DMA052 從 2017/07 起），每日績效工作本來就會讀這一頁，`parseDistPage` 也已解析全部列。
-- 新增 `dists/{code}`，存整份清單（平行陣列，由舊到新）：`{ baseDates: string[], payDates: string[], amounts: number[], navs: (number | null)[], updatedAt }`。日期一律 `YYYY/MM/DD`（與 `history.dates`、`NavPoint.date` 相同，可直接字串比較）。官網某期沒有淨值時存 `null`（Firestore 陣列不能放 `undefined`）。每日績效工作讀到後整份覆寫；內容沒變就不寫。
+- 新增 `dists/{code}`，存整份清單（平行陣列，由舊到新）：`{ baseDates: string[], amounts: number[], navs: (number | null)[], updatedAt }`（撥回日走勢用不到，不存）。日期一律 `YYYY/MM/DD`（與 `history.dates`、`NavPoint.date` 相同，可直接字串比較）。官網某期沒有淨值時存 `null`（Firestore 陣列不能放 `undefined`）。每日績效工作讀到後整份覆寫；內容沒變就不寫。
 - **轉投入**：實測 DMA113 的 `mcp04` 有自己完整的撥回表（2026/12/17），照讀自己的。若某個轉投入代號的表是空的、而同組有同淨值的撥現代號，改用撥現代號的 `dists`，否則含撥回會被算成跟不含撥回一樣。
 - **累積型**（例如 DMA084，撥回頻率「無」、沒有紀錄）：存空陣列。
 - 回補腳本也一併寫入，不必等隔天的績效工作。

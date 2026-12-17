@@ -406,12 +406,13 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
             getDists: deps.store.getDists,
             saveHistoryDocs: deps.store.saveHistoryDocs,
             saveDists: deps.store.saveDists,
+            // 每檔寫完就記下，排程中途逾時也不會重抓
+            onDone: (c) => deps.store.markBackfilled([c]),
             log,
           },
           pending,
           { to: date, write: true, delayMs: deps.backfill.delayMs, retryDelayMs: deps.backfill.retryDelayMs },
         );
-        if (r.done.length) await deps.store.markBackfilled(r.done.map((x) => x.code));
         log(`自動回補：${r.done.length}/${pending.length} 檔${r.failed.length ? `，失敗 ${r.failed.map((f) => f.code).join('、')}（明天再補）` : ''}`);
       }
       run.backfillDone = true;

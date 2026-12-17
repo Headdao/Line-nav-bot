@@ -21,6 +21,8 @@ export interface BackfillDeps {
   /** 整份寫入（不是合併單筆） */
   saveHistoryDocs(docs: Record<string, NavHistory>): Promise<void>;
   saveDists(docs: Record<string, DistHistory>): Promise<void>;
+  /** 每檔寫入成功後呼叫（記下已回補，中斷後重跑可略過）；只在 write: true 時呼叫 */
+  onDone?(code: string): Promise<void>;
   sleep?(ms: number): Promise<void>;
   log?(msg: string): void;
 }
@@ -41,7 +43,7 @@ export interface BackfillRow {
   count: number;
   first?: string;
   last?: string;
-  /** 這次新增的日期數（含官網更正） */
+  /** 這次新增的日期數（官網更正同一天的值不算） */
   added: number;
   dists: number;
 }
@@ -99,6 +101,7 @@ export async function backfillCodes(deps: BackfillDeps, codes: string[], opts: B
       if (write) {
         if (merged) await deps.saveHistoryDocs({ [code]: merged });
         if (!sameDistHistory(dists[code], d)) await deps.saveDists({ [code]: d });
+        await deps.onDone?.(code);
       }
       out.done.push(row);
       log(`${code}：淨值 ${row.count} 筆（${row.first ?? '—'} ～ ${row.last ?? '—'}，新增 ${row.added}），撥回 ${row.dists} 次`);

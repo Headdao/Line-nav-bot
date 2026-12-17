@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import iconv from 'iconv-lite';
 import { describe, expect, it, vi } from 'vitest';
 import { distHistoryFromPage, sameDistHistory } from '../src/core/dists.js';
-import type { NavHistory } from '../src/core/history.js';
+import { mergeHistoryAll, type NavHistory } from '../src/core/history.js';
 import { minusMonths, periodReturn, rangeStart, trendSeries, type TrendRange } from '../src/core/trend.js';
 import { backfillCodes, pendingBackfill, type BackfillDeps } from '../src/job/backfill.js';
 import { parseDistPage } from '../src/scraper/dist.js';
@@ -150,6 +150,28 @@ describe('backfill', () => {
     expect(r.done).toEqual([]);
     expect(r.failed.map((f) => f.code)).toEqual(['DMA112', 'DMA113']);
     expect(r.failed[0].reason).toMatch(/撥回公告是空的/);
+  });
+
+  it('records each code as soon as it is written, so an interrupted run can resume', async () => {
+    const onDone = vi.fn(async (_c: string) => {});
+    let n = 0;
+    const fetchNavRange = async () => {
+      if (++n === 2) throw new Error('HTTP 404');
+      return [{ date: '2026/12/16', nav: '10.17' }];
+    };
+    await backfillCodes(deps({ onDone }), ['DMA112'], { to: '2026/12/17' });
+    expect(onDone).not.toHaveBeenCalled();
+    await backfillCodes(deps({ onDone, fetchNavRange }), ['DMA112', 'DMA113', 'DMA114'], { to: '2026/12/17', write: true, retries: 0 });
+    expect(onDone.mock.calls.map((c) => c[0])).toEqual(['DMA112', 'DMA114']);
+  });
+
+  it('merges thousands of points in one pass', () => {
+    const many = navs.map((p) => p).reverse();
+    const merged = mergeHistoryAll({ dates: ['2026/12/16'], navs: [9] }, many)!;
+    expect(merged.dates).toEqual(hist.dates);
+    expect(merged.navs.at(-1)).toBe(10.17);
+    expect(mergeHistoryAll(merged, many)).toBeUndefined();
+    expect(mergeHistoryAll(undefined, [{ date: '2026/1/2', nav: '1' }, { date: '2026/01/02', nav: '0' }])).toBeUndefined();
   });
 
   it('picks codes not yet backfilled, at most 10 a day', () => {
