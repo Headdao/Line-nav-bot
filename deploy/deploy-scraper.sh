@@ -8,7 +8,7 @@ JOB=nav-scraper
 
 gcloud config set project "$PROJECT"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  cloudscheduler.googleapis.com firestore.googleapis.com secretmanager.googleapis.com
+  cloudscheduler.googleapis.com firestore.googleapis.com secretmanager.googleapis.com storage.googleapis.com
 
 # Firestore（已存在會略過）
 gcloud firestore databases describe --database='(default)' >/dev/null 2>&1 || \
@@ -28,9 +28,9 @@ if ! gcloud storage buckets describe "gs://$REPORTS_BUCKET" >/dev/null 2>&1; the
   gcloud storage buckets create "gs://$REPORTS_BUCKET" --location "$REGION" --uniform-bucket-level-access --public-access-prevention
 fi
 LIFECYCLE=$(mktemp)
+trap 'rm -f "$LIFECYCLE"' EXIT
 echo '{"rule":[{"action":{"type":"SetStorageClass","storageClass":"COLDLINE"},"condition":{"age":90,"matchesStorageClass":["STANDARD"]}},{"action":{"type":"SetStorageClass","storageClass":"ARCHIVE"},"condition":{"age":365,"matchesStorageClass":["COLDLINE"]}}]}' > "$LIFECYCLE"
 gcloud storage buckets update "gs://$REPORTS_BUCKET" --lifecycle-file "$LIFECYCLE" >/dev/null
-rm -f "$LIFECYCLE"
 gcloud storage buckets add-iam-policy-binding "gs://$REPORTS_BUCKET" --member "serviceAccount:$SA" --role roles/storage.objectAdmin >/dev/null
 
 # 建置並部署 Job（計畫 PR 10 起每月要解析約 60 份投資帳戶介紹 PDF，記憶體從 512Mi 調到 1Gi）
