@@ -82,8 +82,12 @@ export function checkTrend(
   return mismatchesAt(code, upTo(h, end - 1), d, official).length ? now : [];
 }
 
-/** 給比爾的通知文字 */
-export function formatTrendMismatches(list: TrendMismatch[]): string {
-  const lines = list.map((m) => `${m.code} ${m.period}：自算 ${m.ours.toFixed(2)}%，官網 ${m.official.toFixed(2)}%（${m.asOf}）`);
+/** 通知最多列幾筆（官網改口徑時可能 129 檔 × 2 期間全部不符，LINE 一則上限 5,000 字） */
+export const TREND_NOTICE_MAX = 20;
+
+/** 給比爾的通知文字；超過 max 筆只列前面幾筆，再加一行總數 */
+export function formatTrendMismatches(list: TrendMismatch[], max = TREND_NOTICE_MAX): string {
+  const lines = list.slice(0, max).map((m) => `${m.code} ${m.period}：自算 ${m.ours.toFixed(2)}%，官網 ${m.official.toFixed(2)}%（${m.asOf}）`);
+  if (list.length > max) lines.push(`…等共 ${list.length} 筆（${new Set(list.map((m) => m.code)).size} 檔）`);
   return `⚠️ 績效走勢核對不符（差超過 ${TREND_CHECK_TOLERANCE} 個百分點，可能淨值或撥回紀錄有缺漏）：\n${lines.join('\n')}`;
 }

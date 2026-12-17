@@ -364,7 +364,7 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
       // 每日核對（績效走勢 PR T2）：只核對已回補的代號；失敗不影響其他步驟
       if (r.updated > 0) {
         try {
-          await checkTrends(deps, catalog, latest, r.perf, meta, date, log);
+          await checkTrends(deps, catalog, latest, r.perf, r.failed, meta, date, log);
         } catch (e) {
           log(`績效走勢核對失敗：${(e as Error).message}`);
         }
@@ -447,13 +447,16 @@ async function checkTrends(
   catalog: Catalog,
   navs: Record<string, NavPoint>,
   perf: Record<string, FundPerf>,
+  failed: string[],
   meta: SnapshotMeta,
   date: string,
   log: (m: string) => void,
 ) {
   const month = date.slice(0, 7);
   const alerted = meta.trendAlerted ?? {};
-  const codes = (meta.backfilled ?? []).filter((c) => perf[c] && alerted[c] !== month);
+  // 只核對今天有抓到官網績效的代號（失敗的沿用舊值，不能拿來比），已下架的略過
+  const skip = new Set(failed);
+  const codes = (meta.backfilled ?? []).filter((c) => perf[c] && !skip.has(c) && catalog.funds.has(c) && alerted[c] !== month);
   if (!codes.length) return;
   const groups = Object.fromEntries(codes.map((c) => [c, siblings(catalog, c)]));
   const distCodes = [...new Set(codes.flatMap((c) => [c, ...groups[c]]))];

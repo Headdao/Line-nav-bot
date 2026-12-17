@@ -201,6 +201,14 @@ describe('daily check against the official performance page', () => {
     expect(formatTrendMismatches(r)).toContain('DMA112 一年：自算');
   });
 
+  it('lists at most 20 mismatches so the notice stays within one LINE message', () => {
+    const many = Array.from({ length: 258 }, (_, i) => ({ code: `DMA${String(Math.floor(i / 2) + 1).padStart(3, '0')}`, period: i % 2 ? '今年以來' : '一年', ours: -12.34, official: 12.34, asOf: '2026/12/16' }));
+    const text = formatTrendMismatches(many);
+    expect(text.split('\n')).toHaveLength(22);
+    expect(text).toContain('…等共 258 筆（129 檔）');
+    expect(text.length).toBeLessThan(5000);
+  });
+
   it('skips periods the page or the history lacks', () => {
     expect(checkTrend('DMA112', hist, dist, {}, '2026/12/16')).toEqual([]);
     expect(checkTrend('DMA112', undefined, dist, official.withDist, '2026/12/16')).toEqual([]);
