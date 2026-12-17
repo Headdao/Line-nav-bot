@@ -90,7 +90,11 @@ export function Focus() {
     <div className="page">
       <header className="hero search-hero">
         <p className="hero-kicker">聚焦標的</p>
-        <h1 className="hero-title">看標示，挑類全委。</h1>
+        <h1 className="hero-title">
+          看標示，
+          <br />
+          挑類全委。
+        </h1>
         <p className="hero-hint">
           {data?.reportDate ? `資料截至 ${data.reportDate} 月報` : '資料來自各帳戶月報'}。黑底的徽章，就是這檔帳戶有的特色。
         </p>
