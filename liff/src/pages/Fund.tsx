@@ -249,7 +249,6 @@ function FundMain({ fund, me, busy, save }: Props) {
             </div>
           </div>
           {fund.baseDate && <p className="label-sm">規則：{fund.baseDate.rule}</p>}
-          <DistNote />
         </section>
       )}
 
@@ -494,11 +493,6 @@ function FundLabelPage({ fund }: Props) {
       <div className="spacer bottom-pad" />
     </div>
   );
-}
-
-function DistNote() {
-  const { config } = useApp();
-  return config ? <p className="label-sm">{config.disclaimers.dist}</p> : null;
 }
 
 function PerfCell({ label, value, strong }: { label: string; value?: number; strong?: boolean }) {

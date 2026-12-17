@@ -30,13 +30,17 @@ describe('performance in a direct code query', () => {
     DMA119: { asOf: '2026/12/12', withDist: { 一個月: -1.2, 一年: 5.1, 成立以來: 12 }, withoutDist: {} },
   };
 
-  it('adds 含撥回 returns for the configured periods, the distribution rate and the dist disclaimer before the links', async () => {
-    const out = await handleText('DMA118', 'U1', { ...data, perf, distNote: '撥回警語測試' }, memUsers());
+  it('adds 含撥回 returns and the distribution rate before the links, with the disclaimer only once at the very bottom', async () => {
+    const out = await handleText('DMA118', 'U1', { ...data, perf, footer: '警語測試' }, memUsers());
     const t = out.at(-1)!.text;
     expect(t).toContain('績效（含撥回，2026/12/12）\n一個月 -1.20%｜一年 +5.10%｜成立以來 +12.00%');
     expect(t).not.toContain('三年');
-    expect(t).toContain('💰 當次撥回率 0.415%（DMA118，每單位 0.042 美元 ÷ 基準日淨值 10.12，基準日 2026/11/16）\n撥回警語測試');
+    expect(t).toContain('💰 當次撥回率 0.415%（DMA118，每單位 0.042 美元 ÷ 基準日淨值 10.12，基準日 2026/11/16）');
     expect(t.indexOf('績效')).toBeLessThan(t.indexOf('🔗 官網淨值'));
+    // 比爾 12/17：上下警語重複，只留最下方
+    expect(t.split('警語測試').length).toBe(2);
+    expect(t.endsWith('\n\n警語測試')).toBe(true);
+    expect(t).not.toContain('撥回機制來源可能為本金');
     expect(t).not.toMatch(/個人整理|非官方/);
   });
 

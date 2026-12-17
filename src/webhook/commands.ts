@@ -7,7 +7,7 @@ import { hitsMessage, type AlertHit } from '../core/alerts.js';
 import { nextBaseDate } from '../core/dist-rule.js';
 import { taipeiNow } from '../core/calendar.js';
 import type { ProfileIndexEntry } from '../job/profiles.js';
-import { DEFAULT_APP_CONFIG } from '../core/app-config.js';
+import { UNIFIED_DISCLAIMER } from '../core/app-config.js';
 
 export interface BotData {
   catalog: Catalog;
@@ -20,8 +20,6 @@ export interface BotData {
   perf?: Record<string, unknown>;
   /** 單檔查詢顯示的績效期間（config/app.perfPeriods） */
   perfPeriods?: string[];
-  /** 單檔查詢附在撥回率下面的一行（config/app.disclaimers.dist） */
-  distNote?: string;
   /** snapshots/latest.profileIndex：撥回基準日規則與 RR（計畫 PR 10） */
   profileIndex?: Record<string, ProfileIndexEntry>;
   /** 台北今天 YYYY-MM-DD（推算下一次基準日用；測試可固定） */
@@ -117,7 +115,8 @@ type PerfLike = {
 };
 
 /**
- * 單檔查詢的績效與撥回（SPEC §3.4）：含撥回的幾個期間（config.perfPeriods）、當次撥回率，加一行撥回警語。
+ * 單檔查詢的績效與撥回（SPEC §3.4）：含撥回的幾個期間（config.perfPeriods）、當次撥回率。
+ * 撥回警語已含在整則最下方的統一警語裡，這裡不再另加一行（比爾 2026/12/17：上下警語重複）。
  * 同組（月撥現／轉投入）數字相同時只列一次；沒有績效資料時回傳空字串。
  */
 export function perfBlock(data: BotData, head: string): string {
@@ -165,7 +164,6 @@ export function perfBlock(data: BotData, head: string): string {
     ...(spiceLine ? [spiceLine] : []),
     ...(dist ? [dist] : []),
     ...(baseLine ? [baseLine] : []),
-    ...(dist || baseLine ? [data.distNote ?? DEFAULT_APP_CONFIG.disclaimers.dist] : []),
   ].join('\n');
 }
 
@@ -377,10 +375,13 @@ export async function handleText(input: string, userId: string, data: BotData, u
     const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
     const links = heads.map((h) => `${h}：${navLink(data, h)}`).join('\n');
     const out = report(data, { codes, series: [] });
-    const last = out.at(-1)!;
+    // 警語只放一次，在整則最下方（比爾 2026/12/17）：先把速報頁尾拿掉，接在官網連結後面
+    const footer = data.footer ?? UNIFIED_DISCLAIMER;
+    const lastRaw = out.at(-1)!;
+    const last = lastRaw.text.endsWith(`\n\n${footer}`) ? { ...lastRaw, text: lastRaw.text.slice(0, -(footer.length + 2)) } : lastRaw;
     // 績效與撥回（計畫 PR 3b）放在官網連結前面
     const perf = heads.map((h) => perfBlock(data, h)).filter(Boolean).join('\n\n');
-    const extra = `${perf ? `${perf}\n\n` : ''}🔗 官網淨值\n${links}`;
+    const extra = `${perf ? `${perf}\n\n` : ''}🔗 官網淨值\n${links}\n\n${footer}`;
     const merged = `${last.text}\n\n${extra}`;
     return merged.length <= 5000 ? [...out.slice(0, -1), { ...last, text: merged }] : [...out, text(extra.slice(0, 5000))].slice(0, 5);
   }

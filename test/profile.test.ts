@@ -365,7 +365,8 @@ describe('text query and admin command', () => {
   it('adds the next base date with the rule to a direct code query, even before perf exists', () => {
     const b = perfBlock(data, 'DMA118');
     expect(b).toContain('📅 下一次撥回基準日 2027/01/04（每月第一個資產評價日）');
-    expect(b).toMatch(/撥回機制來源可能為本金且撥回率或撥回金額非固定/);
+    // 撥回警語只在整則最下方的統一警語裡（比爾 12/17）
+    expect(b).not.toMatch(/撥回機制來源可能為本金/);
   });
 
   it('shows only the wording when the rule is unknown, and nothing for 無', () => {
