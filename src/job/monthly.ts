@@ -18,7 +18,7 @@ export interface MonthlyDeps {
   /** 速報快照的 focusIndex（每個代號 → 帳戶、一年波動、辣度），單檔文字查詢用；未提供時不寫 */
   saveFocusIndex?(index: Record<string, FocusIndexEntry>): Promise<void>;
   /** 聚焦清單每月增補（計畫 PR 12）；三個都提供時才做 */
-  getFocusMeta?(): Promise<{ reviewedMonth?: string; topN?: number }>;
+  getFocusMeta?(): Promise<{ reviewedMonth?: string; topN?: number; minCount?: number }>;
   saveFocus?(codes: string[], reviewedMonth: string): Promise<void>;
   getAllSubs?(): Promise<{ codes: string[]; series: string[] }[]>;
 }
@@ -29,10 +29,14 @@ export interface FocusIndexEntry {
   spice?: string;
 }
 
+/** 補進聚焦清單至少要幾人訂閱（settings/focus.minCount 可調） */
+export const DEFAULT_MIN_SUBSCRIBERS = 3;
+
 /**
  * 聚焦清單每月增補（SPEC §3.11 規則 2～5）：每月 15 日以後第一次執行時，訂閱人數前 N 名（預設 8）還不在清單裡的帳戶補進去；
- * 清單只增不減。回傳補進的帳戶，通知附在比爾的速報。
+ * 清單只增不減。訂閱人數不到 minCount（預設 3，settings/focus.minCount 可調）的不補。回傳補進的帳戶，通知附在比爾的速報。
  */
+
 export async function reviewFocus(
   deps: MonthlyDeps,
   catalog: Catalog,
@@ -45,7 +49,11 @@ export async function reviewFocus(
   const meta = await deps.getFocusMeta();
   if (!opts.force && meta.reviewedMonth === month) return { added: [], notices: [] };
   const focus = await deps.getFocus();
-  const top = subscriberRanking(catalog, await deps.getAllSubs()).slice(0, meta.topN ?? 8);
+  // 訂閱人數太少（例如上線前只有比爾自己和測試帳號）時不補，補進去就不會刪
+  const minCount = meta.minCount ?? DEFAULT_MIN_SUBSCRIBERS;
+  const top = subscriberRanking(catalog, await deps.getAllSubs())
+    .slice(0, meta.topN ?? 8)
+    .filter((t) => t.count >= minCount);
   const covered = (c: string) => focus.some((f) => catalog.funds.has(f) && accountCodes(catalog, f).includes(c)) || focus.includes(c);
   const added = top.filter((t) => !covered(t.code));
   await deps.saveFocus([...focus, ...added.map((a) => a.code)], month);
@@ -122,7 +130,8 @@ export async function updateMonthly(
     for (const a of focus) {
       const m = next[a] ?? prev[a];
       if (!m) continue;
-      for (const c of m.codes) index[c] ??= JSON.parse(JSON.stringify({ account: a, vol1y: m.report.vol1y, spice: spiceOf(m.report.vol1y) }));
+      // 以目錄為準（跟 API 一致）：月報存檔後才上架的新級別也查得到辣度
+      for (const c of accountCodes(catalog, a)) index[c] ??= JSON.parse(JSON.stringify({ account: a, vol1y: m.report.vol1y, spice: spiceOf(m.report.vol1y) }));
     }
     await deps.saveFocusIndex(index);
   }

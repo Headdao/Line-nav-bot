@@ -8,10 +8,15 @@ export function firestoreMonthly(db: Firestore) {
       const codes = (await db.doc('settings/focus').get()).get('codes') as string[] | undefined;
       return codes?.length ? codes : DEFAULT_FOCUS;
     },
-    async getFocusMeta(): Promise<{ reviewedMonth?: string; topN?: number }> {
+    async getFocusMeta(): Promise<{ reviewedMonth?: string; topN?: number; minCount?: number }> {
       const d = await db.doc('settings/focus').get();
       const topN = d.get('topN');
-      return { reviewedMonth: (d.get('reviewedMonth') as string | undefined) || undefined, ...(typeof topN === 'number' && topN > 0 ? { topN } : {}) };
+      const minCount = d.get('minCount');
+      return {
+        reviewedMonth: (d.get('reviewedMonth') as string | undefined) || undefined,
+        ...(typeof topN === 'number' && topN > 0 ? { topN } : {}),
+        ...(typeof minCount === 'number' && minCount >= 1 ? { minCount } : {}),
+      };
     },
     async saveFocus(codes: string[], reviewedMonth: string) {
       await db.doc('settings/focus').set({ codes, reviewedMonth }, { mergeFields: ['codes', 'reviewedMonth'] });

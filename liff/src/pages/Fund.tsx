@@ -32,7 +32,7 @@ import {
 } from '../lib/fund';
 import type { AlertItem, FundDetail, FundPerf, Me, Subs } from '../lib/types';
 import { BADGES } from '../lib/focus';
-import { BadgeGrid, FoodLabel, SpiceBar } from './Focus';
+import { BadgeGrid, FoodLabel, Legend, SpiceBar } from './Focus';
 import { NotFound } from './Placeholder';
 import type { BackState } from './Search';
 import { SharePage } from './Share';
@@ -480,6 +480,7 @@ function FundLabelPage({ fund }: Props) {
               </details>
             }
           />
+          <Legend />
         </>
       ) : (
         <section className="card-sec">

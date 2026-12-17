@@ -4,7 +4,7 @@ import { PRODUCTS } from '../src/config.js';
 import { buildCatalog, catalogFromJSON, catalogToJSON } from '../src/core/report.js';
 import { parseProductPage } from '../src/scraper/parse.js';
 import { accountCodes, accountRep, diffMonthly, subscriberRanking, type MonthlyReport, type StoredMonthly } from '../src/core/monthly.js';
-import { aumLabel, buildLabel, controlOf, parseOverride, spiceOf, type FundLabel } from '../src/core/label.js';
+import { allocationLine, allowsLeverage, aumLabel, buildLabel, risksOf, controlOf, parseOverride, spiceOf, type FundLabel } from '../src/core/label.js';
 import { buildProfile, type FundProfile } from '../src/core/profile.js';
 import { extractPdfItems, parseProfileItems } from '../src/scraper/profile-pdf.js';
 import { parseMonthlyItems } from '../src/scraper/monthly-pdf.js';
@@ -151,7 +151,7 @@ describe('focus list', () => {
       getFocus: async () => focus,
       getMonthly: async () => ({}),
       saveMonthly: async () => {},
-      getFocusMeta: async () => ({ reviewedMonth: reviewed, topN: 2 }),
+      getFocusMeta: async () => ({ reviewedMonth: reviewed, topN: 2, minCount: 1 }),
       saveFocus: async (codes, month) => void ((focus = codes), (reviewed = month)),
       getAllSubs: async () => [
         { codes: ['DMA113'], series: [] },
@@ -167,6 +167,39 @@ describe('focus list', () => {
     expect(r.notices[0]).toBe('⭐ 聚焦標的新增 2 檔（訂閱人數前 2 名）：名DMA118（2 人）、名DMA083（1 人）');
     // 同月不再檢查
     expect((await reviewFocus(d, catalog, '2026-12-20')).added).toEqual([]);
+  });
+
+  it('does not add accounts with fewer subscribers than minCount (default 3)', async () => {
+    let focus = ['DMA112'];
+    const d: MonthlyDeps = {
+      fetchPdf: async () => new Uint8Array(),
+      parsePdf: async () => undefined,
+      getFocus: async () => focus,
+      getMonthly: async () => ({}),
+      saveMonthly: async () => {},
+      getFocusMeta: async () => ({}),
+      saveFocus: async (codes) => void (focus = codes),
+      getAllSubs: async () => [
+        { codes: ['DMA118'], series: [] },
+        { codes: ['DMA118', 'DMA083'], series: [] },
+        { codes: ['DMA118'], series: [] },
+      ],
+    };
+    const r = await reviewFocus(d, catalog, '2026-12-17');
+    expect(r.added).toEqual([{ code: 'DMA118', count: 3 }]);
+    expect(focus).toEqual(['DMA112', 'DMA118']);
+  });
+
+  it('review fixes: single-region equity keeps its region, negated leverage, tiny AUM units, wording', () => {
+    const rep = (allocation: { name: string; pct: number }[]) => ({ reportDate: '2026/11/30', allocation, holdings: [], dists: [] });
+    expect(allocationLine(rep([{ name: '台灣股票', pct: 87.28 }, { name: '現金', pct: 12.72 }]))).toBe('股票 87%（台灣 87%）、現金 13%');
+    expect(allocationLine(rep([{ name: '股票', pct: 50 }, { name: '債券', pct: 50 }]))).toBe('股票 50%、債券 50%');
+    expect(allocationLine(rep([{ name: '多重資產', pct: 60 }, { name: '現金', pct: 40 }]))).toBe('多元資產 60%、現金 40%');
+    expect(allowsLeverage('本帳戶不得投資於槓桿或反向型 ETF。')).toBe(false);
+    expect(allowsLeverage('得投資槓桿型或反向型 ETF，以避險為目的。')).toBe(true);
+    expect(aumLabel('12,345 千美元')).toBe('1,235 萬美元');
+    expect(aumLabel('3,210 美元')).toBe('3,210 美元');
+    expect(risksOf(rep([{ name: '美國股票', pct: 95 }]), '')).toBe('高股票比重（95%）');
   });
 
   it('writes the focus index for the text query, which then shows a spice line', async () => {

@@ -61,7 +61,7 @@ type AssetClass = 'equity' | 'bond' | 'multi' | 'cash' | 'other';
 
 export function assetClass(name: string): AssetClass {
   if (/現金|約當現金|貨幣/.test(name)) return 'cash';
-  if (/多元|平衡/.test(name)) return 'multi';
+  if (/多元|多重|平衡/.test(name)) return 'multi';
   if (/債/.test(name)) return 'bond';
   if (/股/.test(name)) return 'equity';
   return 'other';
@@ -90,8 +90,10 @@ export function allocationLine(r: MonthlyReport): string {
   const s = sums(r);
   const eq = r.allocation.filter((a) => assetClass(a.name) === 'equity').sort((a, b) => b.pct - a.pct);
   const top = eq[0];
+  // 括號裡放最大的股票區域；分類名只有「股票」（沒有區域）時不放，避免「股票 50（股票 50）」
+  const region = top?.name.replace(/股票$/, '').trim();
   const parts: [string, number][] = [
-    [`股票 ${r0(s.equity)}${top && s.equity >= 20 && top.pct < s.equity - 0.5 ? `（${top.name.replace(/股票$/, '')} ${r0(top.pct)}）` : ''}`, s.equity],
+    [`股票 ${r0(s.equity)}${region && s.equity >= 20 ? `（${region} ${r0(top.pct)}）` : ''}`, s.equity],
     [`債券 ${r0(s.bond)}`, s.bond],
     [`${r.allocation.some((a) => /平衡/.test(a.name)) && !r.allocation.some((a) => /多元/.test(a.name)) ? '平衡型' : '多元資產'} ${r0(s.multi)}`, s.multi],
     [`現金 ${r0(s.cash)}`, s.cash],
@@ -108,10 +110,11 @@ export function allocationLine(r: MonthlyReport): string {
 export function aumLabel(aum: string | undefined): string | undefined {
   if (!aum) return undefined;
   const cur = /(美元|台幣|新台幣|新臺幣|澳幣|人民幣)/.exec(aum)?.[1]?.replace(/^新(台|臺)幣$/, '台幣');
-  const m = /([\d,.]+)\s*(億|百萬|萬)?/.exec(aum);
+  const m = /([\d,.]+)\s*(億|百萬|萬|千)?/.exec(aum);
   if (!m || !cur) return aum;
-  const n = Number(m[1].replace(/,/g, '')) * (m[2] === '億' ? 1e8 : m[2] === '百萬' ? 1e6 : m[2] === '萬' ? 1e4 : 1);
-  if (!Number.isFinite(n) || n <= 0) return aum;
+  const n = Number(m[1].replace(/,/g, '')) * (m[2] === '億' ? 1e8 : m[2] === '百萬' ? 1e6 : m[2] === '萬' ? 1e4 : m[2] === '千' ? 1e3 : 1);
+  // 讀不懂的單位會變成很小的數字，照原文，不印「0 萬」
+  if (!Number.isFinite(n) || n < 1e4) return aum;
   if (n >= 1e8) return `${(n / 1e8).toFixed(n >= 1e10 ? 0 : n >= 1e9 ? 1 : 2).replace(/\.0+$/, '')} 億${cur}`;
   return `${Math.round(n / 1e4).toLocaleString('en-US')} 萬${cur}`;
 }
@@ -165,7 +168,7 @@ export function distributionLines(catalog: Catalog, codes: string[], profiles: R
   for (const c of codes) {
     const f = catalog.funds.get(c);
     if (!f) continue;
-    if (f.variant === '累積' || f.variant === '轉投入') {
+    if (f.variant.startsWith('累積') || f.variant.startsWith('轉投入')) {
       notes.push(`${c} 為${f.variant}型`);
       continue;
     }
@@ -188,15 +191,24 @@ export function distributionLines(catalog: Catalog, codes: string[], profiles: R
   return [...lines.map((l) => (many ? `${l.codes.join('／')}（${catalog.funds.get(l.codes[0])?.variant ?? ''}）：${l.text}` : l.text)), ...notes];
 }
 
+const NEGATION = /不得|不投資|不可|不會|不從事|不使用|不以|禁止|除外|排除/;
+
+/** 投資策略、範圍或註裡有提到槓桿／反向，且那一句不是「不得投資…」這種否定句 */
+export function allowsLeverage(text: string): boolean {
+  return text
+    .split(/[。；;\n]/)
+    .some((x) => /槓桿|反向/.test(x) && !NEGATION.test(x));
+}
+
 /** 過敏原：規則產生的主要風險 */
 export function risksOf(r: MonthlyReport, strategyText: string, distributes = r.dists.length > 0): string {
   const s = sums(r);
   const out: string[] = [];
   if (s.taiwan >= 50) out.push(`台股集中（${r0(s.taiwan)}）${r.vol1y != null && r.vol1y >= 18 ? `、高波動（一年 ${r.vol1y.toFixed(1)}%）` : ''}`);
-  else if (s.equity >= 90) out.push(`股票近 ${r0(s.equity)}`);
+  else if (s.equity >= 90) out.push(`高股票比重（${r0(s.equity)}）`);
   if (s.highYield >= 3) out.push(`非投等債 ${r0(s.highYield)}`);
   if (s.emBond >= 3) out.push(`新興市場債 ${r0(s.emBond)}`);
-  if (/槓桿|反向/.test(strategyText)) out.push('可用槓桿／反向 ETF');
+  if (allowsLeverage(strategyText)) out.push('可用槓桿／反向 ETF');
   if (r.dists.some((d) => d.principalPct != null)) {
     const n = capitalDistMonths(r);
     if (n) out.push(`近 12 個月有 ${n} 個月撥回含本金`);
@@ -230,7 +242,7 @@ export function buildLabel({ catalog, monthly, profiles, override }: LabelInput)
     control: controlOf(strategy),
     distribution: distributionLines(catalog, monthly.codes, profiles),
     // 帳戶裡有撥現的級別（不是只有累積、轉投入）才談「撥回高於報酬」
-    risks: risksOf(r, strategyText, monthly.codes.some((c) => !['累積', '轉投入'].includes(catalog.funds.get(c)?.variant ?? '累積'))),
+    risks: risksOf(r, strategyText, monthly.codes.some((c) => !/^(累積|轉投入)/.test(catalog.funds.get(c)?.variant ?? '累積'))),
   };
   const currency = r.currency ?? headProfile?.fields['計價幣別']?.replace(/^新(台|臺)幣$/, '台幣');
   const bonus = monthly.codes.some((c) => {

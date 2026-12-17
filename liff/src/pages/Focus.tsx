@@ -150,7 +150,7 @@ export function Focus() {
             ))}
           </div>
 
-          <Legend data={data} />
+          <Legend levels={data.spiceLevels} />
         </>
       )}
 
@@ -189,16 +189,25 @@ function FocusCard({ label: l, badges, back }: { label: FundLabel; badges: strin
   );
 }
 
-/** 標示怎麼看？（預設收起） */
-function Legend({ data }: { data: FocusData }) {
+/** 辣度分級，API 沒給時用這份（同後端 SPICE_LEVELS） */
+const DEFAULT_LEVELS: FocusData['spiceLevels'] = [
+  { spice: '不辣', max: 7 },
+  { spice: '小辣', max: 10 },
+  { spice: '中辣', max: 18 },
+  { spice: '大辣', max: null },
+];
+
+/** 標示怎麼看？（預設收起）；聚焦標的頁和單檔標示子頁共用 */
+export function Legend({ levels = DEFAULT_LEVELS }: { levels?: FocusData['spiceLevels'] }) {
   return (
     <details className="card-sec legend">
       <summary>標示怎麼看？</summary>
+      <p className="label-sm">標示只描述帳戶裡有什麼，不代表績效好壞。</p>
       <dl className="legend-list">
         <dt>辣度</dt>
         <dd>
           看月報上的一年波動度：
-          {data.spiceLevels.map((l) => `${l.spice} ${spiceRange(data.spiceLevels, l.spice)}`).join('、')}。
+          {levels.map((l) => `${l.spice} ${spiceRange(levels, l.spice)}`).join('、')}。
         </dd>
         <dt>特色徽章</dt>
         <dd>依月報的資產配置與前五大持股、投資帳戶介紹的撥回與風控說明判斷，黑底表示有。</dd>

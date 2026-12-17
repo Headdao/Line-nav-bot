@@ -632,6 +632,9 @@ describe('聚焦標的', () => {
     expect(label.textContent).toContain('恆溫：目標年化波動率10%');
     expect(screen.getByText('帳戶基本資料（正式版）')).toBeTruthy();
     expect(screen.getByText('內容同上方標示，這裡是官方用語原文。')).toBeTruthy();
+    // 從我的標的直接進來的人也看得到說明
+    expect(screen.getByText('標示怎麼看？')).toBeTruthy();
+    expect(screen.getByText('標示只描述帳戶裡有什麼，不代表績效好壞。')).toBeTruthy();
     expect(screen.getByRole('list', { name: '特色' }).querySelectorAll('li').length).toBe(8);
     expect(screen.getByText('貝萊德證券投資信託股份有限公司')).toBeTruthy();
     expect(screen.getByRole('link', { name: /全部欄位與註/ }).getAttribute('href')).toBe('/fund/DMA112/profile');
