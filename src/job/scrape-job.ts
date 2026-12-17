@@ -315,7 +315,7 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
       };
       // 先輪替聚焦清單（每月一次），換上的帳戶這次就一起抓月報
       const focus = await reviewFocus(deps.monthly, catalog, date, { nameOf });
-      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf, focusChanged: focus.removed.length > 0 });
+      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf, focusChanged: focus.added.length > 0 || focus.removed.length > 0 });
       run.monthlyDone = true;
       if (!deps.force) await deps.store.saveRun(date, run);
       const notices = [...focus.notices, ...r.notices];

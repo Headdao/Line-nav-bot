@@ -185,14 +185,19 @@ describe('focus list', () => {
       saveMonthly: async () => {},
       getFocusMeta: async () => ({ topN: 3 }),
       saveFocus: async (codes) => void (focus = codes),
-      // DMA112 5 人、DMA118 0 人、DMA083 3 人；清單外 DMA071 4 人、DMA052 3 人（跟 DMA083 並列，不換）
-      getAllSubs: async () => [...subs('DMA112', 5), ...subs('DMA071', 4), ...subs('DMA083', 3), ...subs('DMA052', 3)],
+      // DMA112 5 人、DMA118 0 人、DMA083 3 人；清單外 DMA071 4 人、DMA124 3 人（跟 DMA083 並列，不換）
+      getAllSubs: async () => [...subs('DMA112', 5), ...subs('DMA071', 4), ...subs('DMA083', 3), ...subs('DMA124', 3)],
     };
     const r = await reviewFocus(d, catalog, '2026-12-15', { nameOf: (c) => `名${c}` });
     expect(r.added).toEqual([{ code: 'DMA071', count: 4 }]);
     expect(r.removed).toEqual([{ code: 'DMA118', count: 0 }]);
-    expect(focus).toEqual(['DMA112', 'DMA071', 'DMA083']);
+    expect(focus).toEqual(['DMA112', 'DMA083', 'DMA071']);
     expect(r.notices[0]).toBe('⭐ 聚焦標的輪替（固定 3 檔，依單檔訂閱人數）：換上 名DMA071（4 人）；換下 名DMA118（0 人）');
+    // 下個月 DMA071 與 DMA083 並列最少：先換下較晚加入的 DMA071
+    d.getAllSubs = async () => [...subs('DMA112', 5), ...subs('DMA071', 3), ...subs('DMA083', 3), ...subs('DMA124', 4)];
+    const r2 = await reviewFocus(d, catalog, '2027-01-15');
+    expect(r2.removed).toEqual([{ code: 'DMA071', count: 3 }]);
+    expect(focus).toEqual(['DMA112', 'DMA083', 'DMA124']);
   });
 
   it('trims a list longer than its size, dropping the later of tied accounts first', async () => {

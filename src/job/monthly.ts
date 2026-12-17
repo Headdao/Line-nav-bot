@@ -78,7 +78,9 @@ export async function reviewFocus(
     }
     const lo = lowest();
     if (t.count <= list[lo].count) break;
-    removed.push(...list.splice(lo, 1, t));
+    // 換上的排到最後，清單維持「越後面越晚加入」，下次並列時先換下它
+    removed.push(...list.splice(lo, 1));
+    list.push(t);
     added.push(t);
   }
   await deps.saveFocus(list.map((f) => f.code), month);
