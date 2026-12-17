@@ -25,6 +25,8 @@ export interface RunState {
   profilesDone?: boolean;
   /** 當日聚焦帳戶的月報已檢查過（每月 15 日以後每天一次，計畫 PR 11） */
   monthlyDone?: boolean;
+  /** 當天已推過「排程出錯」（lockRun 會帶著舊欄位，saveRun 整份寫回時不會遺失） */
+  crashNotified?: boolean;
 }
 
 /** 跟著快照一起保存的狀態。 */
@@ -52,6 +54,8 @@ export interface Store {
   /** 取得當日執行鎖；已完成或他人正在執行時回傳 null */
   lockRun(date: string, nowMs: number): Promise<RunState | null>;
   saveRun(date: string, state: RunState): Promise<void>;
+  /** 排程出錯通知一天一次：當天還沒標記就標記並回傳 true，已標記過回傳 false */
+  markCrashNotified(date: string): Promise<boolean>;
   /** config/app（警語等）；讀不到時回傳預設值 */
   getAppConfig(): Promise<AppConfig>;
   /** 使用者訂閱；沒有任何訂閱時回傳 undefined */
@@ -118,7 +122,36 @@ export type JobResult =
       notices: string[];
     };
 
+/**
+ * 排程進入點。job 中途丟出錯誤（例如保單頁全空、程式錯誤）時，推一則「排程出錯」給比爾，
+ * 同一天只推一次（比爾 2026/12/17），然後照樣丟出錯誤讓 Cloud Run 記成失敗。手動實測（FORCE）不推，看終端機就好。
+ */
 export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
+  try {
+    return await runScrapeJobOnce(deps);
+  } catch (e) {
+    if (!deps.force) await notifyCrash(deps, e).catch((n) => (deps.log ?? console.log)(`排程出錯通知失敗：${(n as Error).message}`));
+    throw e;
+  }
+}
+
+export const CRASH_LOG_CMD = 'gcloud run jobs executions list --job nav-scraper --region asia-east1 --limit 3';
+
+async function notifyCrash(deps: JobDeps, e: unknown): Promise<void> {
+  const log = deps.log ?? console.log;
+  const now = deps.now ?? new Date();
+  const { date, minutes } = taipeiNow(now);
+  // Firestore 本身壞掉時標記不了，仍然要通知（最多每 15 分鐘一則，到 13:30 為止）
+  const first = await deps.store.markCrashNotified(date).catch(() => true);
+  if (!first) return;
+  const hhmm = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  const reason = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+  const retry = minutes < WINDOW_END ? '13:30 前每 15 分鐘會自動重試，今天不再重複通知。' : '今天的抓取時段已結束。';
+  const msg = `⚠️ 法巴淨值排程出錯（${date} ${hhmm}）\n${reason}\n${retry}\n查執行紀錄：${CRASH_LOG_CMD}`;
+  await sendToAdmin(deps, [msg], log);
+}
+
+async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
   const log = deps.log ?? console.log;
   const ratioNeeded = deps.updatedRatio ?? 0.8;
   const now = deps.now ?? new Date();
@@ -242,7 +275,7 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
   if (advanced === codes.length) run.status = 'done';
   else if (isLast) {
     if (!run.pushed) {
-      const msg = `⚠️法巴淨值 ${date} 抓取未完成\n已更新 ${advanced}/${codes.length} 檔，失敗 ${failed.length} 檔。\n好友查詢會先顯示最近一次成功的資料。`;
+      const msg = `⚠️法巴淨值 ${date} 抓取未完成\n已更新 ${advanced}/${codes.length} 檔，失敗 ${failed.length} 檔。\n${staleLine(codes.filter((c) => !isAdvanced(c)))}\n好友查詢會先顯示最近一次成功的資料。`;
       if (await sendToAdmin(deps, withNotices([msg], notices), log)) {
         pushed = 'failure-notice';
         noticesSent = true;
@@ -352,6 +385,12 @@ async function updatePerf(deps: JobDeps, codes: string[], navs: Record<string, N
   await deps.store.savePerf(r.perf);
   log(`績效更新 ${r.updated}/${codes.length} 檔，失敗 ${r.failed.length} 檔，耗時 ${Math.round((Date.now() - started) / 1000)} 秒`);
   return r;
+}
+
+/** 「抓取未完成」列出還沒更新的代號，最多 30 個（比爾 2026/12/17） */
+export function staleLine(codes: string[], max = 30): string {
+  const shown = codes.slice(0, max).join('、');
+  return `未更新：${shown}${codes.length > max ? ` 等 ${codes.length} 檔` : ''}`;
 }
 
 /** 通知放在最後一則；超過 5 則訊息時併入最後一則。 */
