@@ -6,7 +6,7 @@ import { buildCatalog, catalogToJSON } from '../src/core/report.js';
 import { mergeHistory, type NavHistory } from '../src/core/history.js';
 import { DEFAULT_APP_CONFIG } from '../src/core/app-config.js';
 import type { NavPoint } from '../src/core/types.js';
-import { runScrapeJob, staleLine, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
+import { errorText, runScrapeJob, staleLine, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
 import type { FundPerf, PerfDistPages } from '../src/core/perf.js';
 import { parseProductPage } from '../src/scraper/parse.js';
@@ -317,6 +317,13 @@ describe('scrape job', () => {
     expect(r).toMatchObject({ status: 'failed', pushed: 'failure-notice' });
     expect(push.mock.calls[0][1][0]).toContain('抓取未完成');
     expect(push.mock.calls[0][1][0]).toContain(`未更新：${codes.slice(0, 30).join('、')}`);
+  });
+
+  it('appends the cause to crash reasons', () => {
+    const cause = Object.assign(new Error('getaddrinfo ENOTFOUND cardif.moneydj.com'), { code: 'ENOTFOUND' });
+    expect(errorText(new TypeError('fetch failed', { cause }))).toBe('fetch failed：getaddrinfo ENOTFOUND cardif.moneydj.com (ENOTFOUND)');
+    expect(errorText(new Error('plain'))).toBe('plain');
+    expect(errorText('x')).toBe('x');
   });
 
   it('caps the stale code list at 30', () => {

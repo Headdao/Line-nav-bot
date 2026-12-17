@@ -145,10 +145,18 @@ async function notifyCrash(deps: JobDeps, e: unknown): Promise<void> {
   const first = await deps.store.markCrashNotified(date).catch(() => true);
   if (!first) return;
   const hhmm = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-  const reason = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+  const reason = errorText(e).slice(0, 300);
   const retry = minutes < WINDOW_END ? '13:30 前每 15 分鐘會自動重試，今天不再重複通知。' : '今天的抓取時段已結束。';
   const msg = `⚠️ 法巴淨值排程出錯（${date} ${hhmm}）\n${reason}\n${retry}\n查執行紀錄：${CRASH_LOG_CMD}`;
   await sendToAdmin(deps, [msg], log);
+}
+
+/** 錯誤訊息接上 cause：Node fetch 的網路／TLS 錯誤 message 只有「fetch failed」，原因在 cause 裡 */
+export function errorText(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const c = e.cause;
+  const cause = c instanceof Error ? `${c.message}${(c as { code?: string }).code ? ` (${(c as { code?: string }).code})` : ''}` : c !== undefined ? String(c) : '';
+  return cause && !e.message.includes(cause) ? `${e.message}：${cause}` : e.message;
 }
 
 async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
