@@ -60,5 +60,7 @@ const r = await backfillCodes(
   { to, write },
 );
 console.log(`\n完成 ${r.done.length} 檔，失敗 ${r.failed.length} 檔${r.failed.length ? `：${r.failed.map((f) => f.code).join(',')}` : ''}`);
+const noDist = r.done.filter((x) => x.dists === null).map((x) => x.code);
+if (noDist.length) console.log(`撥回公告讀不到（淨值已補好，走勢先借同組淨值相同代號的撥回，每日排程讀到後自動補上）：${noDist.join(',')}`);
 if (r.failed.length) console.log(`失敗的可以再跑一次：GOOGLE_CLOUD_PROJECT=${projectId} npm run backfill:full -- --codes ${r.failed.map((f) => f.code).join(',')}${write ? ' --write' : ''}`);
 if (!write) console.log('確認後加 --write 實際寫入');

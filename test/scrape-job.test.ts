@@ -27,6 +27,8 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     saveDists: vi.fn(async (d: Record<string, DistHistory>) => void Object.assign(dists, d)),
     saveHistoryDocs: async (d) => void Object.assign(history, d),
     markBackfilled: async (codes) => void (meta = { ...meta, backfilled: [...new Set([...(meta.backfilled ?? []), ...codes])] }),
+    markTrendAlerted: async (codes, month) =>
+      void (meta = { ...meta, trendAlerted: { ...meta.trendAlerted, ...Object.fromEntries(codes.map((c) => [c, month])) } }),
     getPerf: async () => JSON.parse(JSON.stringify(perf)),
     savePerf: async (p) => void (perf = JSON.parse(JSON.stringify(p))),
     getHistories: async (codes) => Object.fromEntries(codes.filter((c) => history[c]).map((c) => [c, history[c]])),
@@ -34,7 +36,8 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
     getMeta: async () => JSON.parse(JSON.stringify(meta)),
     saveSnapshot: async (f, m) => {
       snapshot = { ...f };
-      meta = JSON.parse(JSON.stringify(m));
+      // 跟 Firestore 的 mergeFields 一樣：只覆寫有給的欄位，trendAlerted、backfilled 等其他欄位保留
+      meta = { ...meta, ...JSON.parse(JSON.stringify(m)) };
     },
     addNotices: async (n) => void (meta = { ...meta, pendingNotices: [...(meta.pendingNotices ?? []), ...n] }),
     archive: async () => {},
@@ -213,6 +216,37 @@ describe('scrape job', () => {
     const saved = (store.saveDists as ReturnType<typeof vi.fn>).mock.calls.length;
     await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/14')), now: new Date('2026-12-15T12:30:00+08:00') });
     expect((store.saveDists as ReturnType<typeof vi.fn>).mock.calls.length).toBe(saved);
+  });
+
+  it('checks backfilled codes against the official performance once per month per code', async () => {
+    const codes = await allCodes();
+    const { store, meta, setMeta, history } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    setMeta({ backfilled: [codes[0], codes[1]] });
+    history[codes[0]] = { dates: ['2025/12/01', '2025/12/11', '2026/12/10'], navs: [10, 10, 9.5] };
+    history[codes[1]] = { dates: ['2025/12/01', '2025/12/11', '2026/12/10'], navs: [10, 10, 9.5] };
+    const { line, push } = fakeLine();
+    let day = 1;
+    const fetchPerfDist = vi.fn(async (c: string): Promise<PerfDistPages> => {
+      // codes[1] 第一天對得上，第二天抓不到（沿用舊值，不能拿來核對）
+      if (c === codes[1] && day === 2) throw new Error('timeout');
+      return {
+        perf: { withDist: { 一年: c === codes[1] ? 0.32 : 5.1 }, withoutDist: { 一年: -0.1 } },
+        dist: { navBasis: 'baseDate', currency: '美元', frequency: '月', records: [{ baseDate: '2026/11/16', amount: 0.042, nav: 10.12 }] },
+      };
+    });
+    const logs: string[] = [];
+    const base = { store, fetchProduct, line, adminUserId: 'U1', fetchPerfDist, log: (m: string) => logs.push(m), scanEveryDays: 0 };
+    await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11')), now: at('12:30') });
+    // 自算一年 =（9.99 − 10 + 0.042）÷ 10 = 0.32%：codes[0] 官網 5.1% 不符，codes[1] 官網 0.32% 對得上
+    expect(logs).toContain('績效走勢核對：2 檔，不符 1 檔');
+    expect(meta().pendingNotices).toEqual([expect.stringContaining(`${codes[0]} 一年：自算 0.32%，官網 5.10%（2026/12/11）`)]);
+    expect(meta().trendAlerted).toEqual({ [codes[0]]: '2026-12' });
+    // 隔天：通知隨速報送出，同月不再通知；codes[1] 績效沒抓到（舊值 0.32 跟新的淨值會對不上）也不核對
+    day = 2;
+    await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/14')), now: new Date('2026-12-15T12:30:00+08:00') });
+    expect(push.mock.calls[1][1].join('\n')).toContain('績效走勢核對不符');
+    expect(meta().pendingNotices ?? []).toEqual([]);
+    expect(meta().trendAlerted).toEqual({ [codes[0]]: '2026-12' });
   });
 
   it('backfills up to 10 codes a day after the push and remembers them', async () => {

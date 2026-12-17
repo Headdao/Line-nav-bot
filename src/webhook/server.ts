@@ -15,6 +15,7 @@ import { makeShortId, userPatch } from '../api/users.js';
 import { readBody } from '../api/body.js';
 import { resolveAppConfig, type AppConfig } from '../core/app-config.js';
 import type { NavHistory } from '../core/history.js';
+import type { DistHistory } from '../core/dists.js';
 import { catalogFromJSON } from '../core/report.js';
 import type { NavPoint } from '../core/types.js';
 import { classifyPostback, classifyText, parseStatsCommand, type Command } from '../core/stats.js';
@@ -196,6 +197,7 @@ createServer(async (req, res) => {
           loadData,
           getConfig,
           getHistory: async (code) => (await db.doc(`history/${code}`).get()).data() as NavHistory | undefined,
+          getDists: async (code) => (await db.doc(`dists/${code}`).get()).data() as DistHistory | undefined,
           getProfile: profiles.getProfile,
           focusLabels: (data) => focusLabels(focusStore, data.catalog),
           focusLabelOf: (data, code) => focusLabelOf(focusStore, data.catalog, code),
