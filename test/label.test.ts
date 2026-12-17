@@ -236,6 +236,7 @@ describe('focus list', () => {
 
   it('reads every code\'s monthly report and lists 淨重 per code (比爾 2026/12/17)', async () => {
     const saved: Record<string, StoredMonthly> = {};
+    const archived: string[] = [];
     await updateMonthly(
       {
         fetchPdf: async (u) => bytes(`monthly/${/DMA\d{3}/.exec(u)![0]}-2.pdf`),
@@ -243,11 +244,14 @@ describe('focus list', () => {
         getFocus: async () => ['DMA083'],
         getMonthly: async () => ({}),
         saveMonthly: async (m) => void Object.assign(saved, m),
+        archivePdf: async (code, month) => void archived.push(`${month}/${code}`),
       },
       catalog,
       '2026-12-17',
       { log: () => {} },
     );
+    // 每個代號的月報各存一份，月份用資料日期
+    expect(archived).toEqual(['2026-11/DMA083', '2026-11/DMA084', '2026-11/DMA127']);
     expect(saved.DMA083.classes?.map((c) => [c.code, c.aum])).toEqual([
       ['DMA083', '47,842萬台幣'],
       ['DMA084', '6,774萬台幣'],
@@ -278,10 +282,13 @@ describe('focus list', () => {
       getFocus: async () => ['DMA083'],
       getMonthly: async () => ({ ...saved }),
       saveMonthly: async (m) => void Object.assign(saved, m),
+      archivePdf: async (code) => void archived.push(code),
     };
+    const archived: string[] = [];
     await updateMonthly(deps, catalog, '2026-12-17', { log: () => {} });
-    // DMA127 跟 DMA083 同一份檔：不再解析
+    // DMA127 跟 DMA083 同一份檔：不再解析，也不另存
     expect(parsePdf).toHaveBeenCalledTimes(2);
+    expect(archived).toEqual(['DMA083', 'DMA084']);
     expect(classesStale(saved.DMA083)).toBe(true);
     // 隔天 DMA084 換成 11 月：代表代號沒變也會重讀
     month.DMA084 = '2026/11/30';

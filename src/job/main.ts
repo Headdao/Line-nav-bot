@@ -11,6 +11,7 @@
  *   PROFILES=1                 不等速報、這次一定重掃全部投資帳戶介紹 PDF（手動實測；搭配 FORCE=1）
  *   MONTHLY=1                  不等速報、不管日期，這次一定重抓聚焦帳戶的月報（手動實測；搭配 FORCE=1）
  */
+import { gcsReportArchive } from './report-archive.js';
 import { lineClient } from '../line/client.js';
 import { Firestore } from '@google-cloud/firestore';
 import { fetchBasic, fetchNavs, fetchPdf, fetchPerfDist, fetchProduct, fetchProductList, parseMonthlyPdf, parseProfilePdf, perfUrl } from '../scraper/fetch.js';
@@ -55,6 +56,7 @@ const result = await runScrapeJob({
     getFocusMeta: monthly.getFocusMeta,
     saveFocus: monthly.saveFocus,
     getAllSubs: monthly.getAllSubs,
+    ...(process.env.REPORTS_BUCKET ? { archivePdf: gcsReportArchive(process.env.REPORTS_BUCKET) } : {}),
   },
   monthlyNow: process.env.MONTHLY === '1',
 });

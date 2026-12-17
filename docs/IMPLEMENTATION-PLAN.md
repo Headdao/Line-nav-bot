@@ -313,7 +313,7 @@
 | 項目 | 說明 | 來源 |
 |---|---|---|
 | 覆寫值與月報差太多時提醒 | `labelOverrides` 的值跟新月報數字差距大時通知比爾 | SPEC §3.11.3 |
-| 月報 PDF 存檔 | 月報原檔存到 Cloud Storage `reports/{account}/{yyyy-mm}.pdf` 供核對；程式有 `archivePdf` 介面但未接上 | SPEC §3.11.4 |
+| ~~月報 PDF 存檔~~ | 已做（比爾 12/17）：私有 bucket `line-nav-bot-reports`，`reports/{yyyy-mm}/{代號}.pdf`，同內容不重存，90 天轉 Coldline、365 天轉 Archive | SPEC §3.11.4 |
 | 其他投信的月報版面 | 目前只有 5 家；聚焦清單換上別家時要加 | PR 31 |
 | 撥回率變動、新標的提醒 | 到價提醒以外的兩種（`distRateChange`、`newFund`） | SPEC §2.5、本計劃第 4 節第 7 點 |
 | 付費推播 | 主動推播給朋友，月費制；需比爾決定方案（中用量 NT$1,000／3,000 則） | SPEC、ROADMAP |
