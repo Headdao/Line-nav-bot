@@ -269,14 +269,22 @@ describe('scrape job', () => {
     expect(meta().pendingNotices?.at(-1)).toMatch(/📊 .*月報（2026\/11）已讀入/);
   });
 
-  it('asks the admin to add next year\'s holiday table 45 days ahead', async () => {
+  it('reminds the admin for one week from December 1 to add next year\'s holiday table, then daily once the year has started', async () => {
     const codes = await allCodes();
-    const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
-    const { line, push } = fakeLine();
-    const fetchNavs = async (cs: string[]) => navsFor(cs, '2028/12/01');
-    // 2028/11/30（四）：45 天後是 2029 年，假日表還沒有
-    await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: new Date('2028-11-30T12:30:00+08:00'), log: () => {}, scanEveryDays: 0 });
-    expect(push.mock.calls[0][1].at(-1)).toContain('請補 2029 年假日表');
+    const run = async (now: string, navDate: string) => {
+      const { store } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+      const { line, push } = fakeLine();
+      const fetchNavs = async (cs: string[]) => navsFor(cs, navDate);
+      await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: new Date(`${now}T12:30:00+08:00`), log: () => {}, scanEveryDays: 0 });
+      return (push.mock.calls[0]?.[1] ?? []).join('\n');
+    };
+    // 2028/11/30（四）還不提醒；12/1（五）～12/7 提醒 2029；12/8（五）停
+    expect(await run('2028-11-30', '2028/11/28')).not.toContain('假日表');
+    expect(await run('2028-12-01', '2028/11/29')).toContain('請補 2029 年（民國 118 年）假日表');
+    expect(await run('2028-12-07', '2028/12/05')).toContain('請補 2029 年（民國 118 年）假日表');
+    expect(await run('2028-12-08', '2028/12/06')).not.toContain('假日表');
+    // 過了年還沒補：每天提醒
+    expect(await run('2029-01-02', '2028/12/29')).toContain('請補 2029 年（民國 118 年）假日表');
   });
 
   it('keeps old values for failed funds, warns the admin next day when all fail, and PERF=1 forces a run', async () => {
