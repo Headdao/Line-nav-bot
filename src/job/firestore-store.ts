@@ -111,6 +111,14 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
         return next;
       });
     },
+    async markCrashNotified(date) {
+      const ref = db.doc(`runs/${date}`);
+      return db.runTransaction(async (tx) => {
+        if ((await tx.get(ref)).get('crashNotified')) return false;
+        tx.set(ref, { crashNotified: true }, { merge: true });
+        return true;
+      });
+    },
     async saveRun(date, state) {
       await db.doc(`runs/${date}`).set(state);
     },

@@ -6,7 +6,7 @@ import { buildCatalog, catalogToJSON } from '../src/core/report.js';
 import { mergeHistory, type NavHistory } from '../src/core/history.js';
 import { DEFAULT_APP_CONFIG } from '../src/core/app-config.js';
 import type { NavPoint } from '../src/core/types.js';
-import { runScrapeJob, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
+import { errorText, runScrapeJob, staleLine, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
 import type { FundPerf, PerfDistPages } from '../src/core/perf.js';
 import { parseProductPage } from '../src/scraper/parse.js';
@@ -47,6 +47,11 @@ function memoryStore(initial: Record<string, NavPoint> = {}) {
       return (runs[date] = cur ? { ...cur, status: 'running', lockedAt: now } : { attempts: 0, pushed: false, status: 'running', lockedAt: now });
     },
     saveRun: async (d, s) => void (runs[d] = { ...s }),
+    markCrashNotified: async (d) => {
+      if (runs[d]?.crashNotified) return false;
+      runs[d] = { attempts: 0, pushed: false, status: 'running', lockedAt: 0, ...runs[d], crashNotified: true };
+      return true;
+    },
     getUserSubs: async () => undefined,
     evaluateAlerts: vi.fn(async (_navs: Record<string, NavPoint>) => 0),
     getAppConfig: async () => DEFAULT_APP_CONFIG,
@@ -311,6 +316,43 @@ describe('scrape job', () => {
     const r = await runScrapeJob({ store, fetchProduct, fetchNavs, line, adminUserId: 'U1', now: at('13:30'), log: () => {}, scanEveryDays: 0 });
     expect(r).toMatchObject({ status: 'failed', pushed: 'failure-notice' });
     expect(push.mock.calls[0][1][0]).toContain('抓取未完成');
+    expect(push.mock.calls[0][1][0]).toContain(`未更新：${codes.slice(0, 30).join('、')}`);
+  });
+
+  it('appends the cause to crash reasons', () => {
+    const cause = Object.assign(new Error('getaddrinfo ENOTFOUND cardif.moneydj.com'), { code: 'ENOTFOUND' });
+    expect(errorText(new TypeError('fetch failed', { cause }))).toBe('fetch failed：getaddrinfo ENOTFOUND cardif.moneydj.com (ENOTFOUND)');
+    expect(errorText(new Error('plain'))).toBe('plain');
+    expect(errorText('x')).toBe('x');
+  });
+
+  it('caps the stale code list at 30', () => {
+    const many = Array.from({ length: 35 }, (_, i) => `DMA${String(i + 1).padStart(3, '0')}`);
+    expect(staleLine(many)).toBe(`未更新：${many.slice(0, 30).join('、')} 等 35 檔`);
+    expect(staleLine(['DMA001', 'DMA002'])).toBe('未更新：DMA001、DMA002');
+  });
+
+  it('pushes a crash notice once a day when the job throws, and rethrows', async () => {
+    const { store, runs } = memoryStore();
+    const { line, push } = fakeLine();
+    const broken = async (c: string) => ({ ...(await fetchProduct(c)), funds: [], others: 0 });
+    const run = (hhmm: string) => runScrapeJob({ store, fetchProduct: broken, fetchNavs: vi.fn(), line, adminUserId: 'U1', now: at(hhmm), log: () => {}, scanEveryDays: 0 });
+    await expect(run('12:15')).rejects.toThrow(/保單頁沒有任何標的/);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][1][0]).toMatch(/^⚠️ 法巴淨值排程出錯（2026-12-14 12:15）\n保單頁沒有任何標的/);
+    expect(push.mock.calls[0][1][0]).toContain('13:30 前每 15 分鐘會自動重試');
+    // 鎖過期後重試仍出錯：不再推
+    await expect(run('12:30')).rejects.toThrow();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(runs['2026-12-14']?.crashNotified).toBe(true);
+  });
+
+  it('does not push a crash notice on manual FORCE runs', async () => {
+    const { store } = memoryStore();
+    const { line, push } = fakeLine();
+    const broken = async (c: string) => ({ ...(await fetchProduct(c)), funds: [], others: 0 });
+    await expect(runScrapeJob({ store, fetchProduct: broken, fetchNavs: vi.fn(), line, adminUserId: 'U1', force: true, log: () => {}, scanEveryDays: 0 })).rejects.toThrow();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('does not push when the monthly quota is used up', async () => {
