@@ -313,9 +313,9 @@ export async function runScrapeJob(deps: JobDeps): Promise<JobResult> {
         const f = catalog.funds.get(c);
         return f ? defaultShortName(f) : c;
       };
-      // 先補聚焦清單（每月一次），補進的帳戶這次就一起抓月報
+      // 先輪替聚焦清單（每月一次），換上的帳戶這次就一起抓月報
       const focus = await reviewFocus(deps.monthly, catalog, date, { nameOf });
-      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf });
+      const r = await updateMonthly(deps.monthly, catalog, date, { force: deps.monthlyNow, log, nameOf, focusChanged: focus.removed.length > 0 });
       run.monthlyDone = true;
       if (!deps.force) await deps.store.saveRun(date, run);
       const notices = [...focus.notices, ...r.notices];

@@ -146,7 +146,7 @@ describe('focus list', () => {
     expect(ranking.some((r) => r.code === 'DMA999')).toBe(false);
   });
 
-  it('adds the top subscribed accounts once a month from the 15th, never removes, and reports them', async () => {
+  it('fills the list up to its size once a month from the 15th and reports it', async () => {
     let focus = ['DMA112'];
     let reviewed: string | undefined;
     const d: MonthlyDeps = {
@@ -165,12 +165,68 @@ describe('focus list', () => {
     };
     expect((await reviewFocus(d, catalog, '2026-12-14')).added).toEqual([]);
     const r = await reviewFocus(d, catalog, '2026-12-15', { nameOf: (c) => `名${c}` });
-    // 前 2 名：DMA118（2 人）、DMA083／DMA112（1 人，依代號）→ DMA112 已在清單，補 DMA118、DMA083 中的前 2 名以內
-    expect(r.added).toEqual([{ code: 'DMA118', count: 2 }, { code: 'DMA083', count: 1 }]);
-    expect(focus).toEqual(['DMA112', 'DMA118', 'DMA083']);
-    expect(r.notices[0]).toBe('⭐ 聚焦標的新增 2 檔（訂閱人數前 2 名）：名DMA118（2 人）、名DMA083（1 人）');
+    // 固定 2 檔：DMA118（2 人）補滿；DMA083（1 人）沒有超過 DMA112（DMA113 訂閱算進同帳戶，1 人），不換
+    expect(r.added).toEqual([{ code: 'DMA118', count: 2 }]);
+    expect(r.removed).toEqual([]);
+    expect(focus).toEqual(['DMA112', 'DMA118']);
+    expect(r.notices[0]).toBe('⭐ 聚焦標的輪替（固定 2 檔，依單檔訂閱人數）：換上 名DMA118（2 人）');
     // 同月不再檢查
     expect((await reviewFocus(d, catalog, '2026-12-20')).added).toEqual([]);
+  });
+
+  it('rotates out the least subscribed account when another has more (比爾 2026/12/17), ties stay', async () => {
+    let focus = ['DMA112', 'DMA118', 'DMA083'];
+    const subs = (code: string, n: number) => Array.from({ length: n }, () => ({ codes: [code], series: [] as string[] }));
+    const d: MonthlyDeps = {
+      fetchPdf: async () => new Uint8Array(),
+      parsePdf: async () => undefined,
+      getFocus: async () => focus,
+      getMonthly: async () => ({}),
+      saveMonthly: async () => {},
+      getFocusMeta: async () => ({ topN: 3 }),
+      saveFocus: async (codes) => void (focus = codes),
+      // DMA112 5 人、DMA118 0 人、DMA083 3 人；清單外 DMA071 4 人、DMA052 3 人（跟 DMA083 並列，不換）
+      getAllSubs: async () => [...subs('DMA112', 5), ...subs('DMA071', 4), ...subs('DMA083', 3), ...subs('DMA052', 3)],
+    };
+    const r = await reviewFocus(d, catalog, '2026-12-15', { nameOf: (c) => `名${c}` });
+    expect(r.added).toEqual([{ code: 'DMA071', count: 4 }]);
+    expect(r.removed).toEqual([{ code: 'DMA118', count: 0 }]);
+    expect(focus).toEqual(['DMA112', 'DMA071', 'DMA083']);
+    expect(r.notices[0]).toBe('⭐ 聚焦標的輪替（固定 3 檔，依單檔訂閱人數）：換上 名DMA071（4 人）；換下 名DMA118（0 人）');
+  });
+
+  it('trims a list longer than its size, dropping the later of tied accounts first', async () => {
+    let focus = ['DMA112', 'DMA118', 'DMA083', 'DMA052'];
+    const d: MonthlyDeps = {
+      fetchPdf: async () => new Uint8Array(),
+      parsePdf: async () => undefined,
+      getFocus: async () => focus,
+      getMonthly: async () => ({}),
+      saveMonthly: async () => {},
+      getFocusMeta: async () => ({ topN: 2 }),
+      saveFocus: async (codes) => void (focus = codes),
+      getAllSubs: async () => [{ codes: ['DMA118'], series: [] }],
+    };
+    const r = await reviewFocus(d, catalog, '2026-12-15');
+    expect(r.removed.map((x) => x.code)).toEqual(['DMA052', 'DMA083']);
+    expect(focus).toEqual(['DMA112', 'DMA118']);
+  });
+
+  it('rewrites the focus index after a rotation even when no new report was read', async () => {
+    let index: Record<string, unknown> | undefined;
+    const old = { account: 'DMA112', codes: ['DMA112', 'DMA113'], report: { reportDate: '2026/11/30', vol1y: 8, allocation: [], holdings: [], dists: [] }, pdfUrl: '', pdfHash: 'h', parsedAt: '2026-12-15' };
+    const deps: MonthlyDeps = {
+      fetchPdf: async () => new TextEncoder().encode('h'),
+      parsePdf: async () => undefined,
+      getFocus: async () => ['DMA112'],
+      getMonthly: async () => ({ DMA112: old }),
+      saveMonthly: async () => {},
+      saveFocusIndex: async (i) => void (index = i),
+    };
+    await updateMonthly(deps, catalog, '2026-12-20', { log: () => {} });
+    expect(index).toBeUndefined();
+    await updateMonthly(deps, catalog, '2026-12-20', { log: () => {}, focusChanged: true });
+    expect(Object.keys(index ?? {})).toEqual(['DMA112', 'DMA113']);
   });
 
   it('does not add accounts with fewer subscribers than minCount (default 3)', async () => {
@@ -190,6 +246,7 @@ describe('focus list', () => {
       ],
     };
     const r = await reviewFocus(d, catalog, '2026-12-17');
+    // 清單未滿也要至少 3 人才補
     expect(r.added).toEqual([{ code: 'DMA118', count: 3 }]);
     expect(focus).toEqual(['DMA112', 'DMA118']);
   });
