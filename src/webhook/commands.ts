@@ -25,6 +25,8 @@ export interface BotData {
   profileIndex?: Record<string, ProfileIndexEntry>;
   /** 台北今天 YYYY-MM-DD（推算下一次基準日用；測試可固定） */
   today?: string;
+  /** snapshots/latest.focusIndex：聚焦帳戶各代號的一年波動與辣度（計畫 PR 12） */
+  focusIndex?: Record<string, { account: string; vol1y?: number; spice?: string }>;
 }
 
 /**
@@ -149,13 +151,17 @@ export function perfBlock(data: BotData, head: string): string {
         : `💰 當次撥回每單位 ${d.amount}${cur}（${c}，基準日 ${d.baseDate}，${navLabel}待更新）`;
     break;
   }
+  // 聚焦標的：加一行辣度（SPEC §3.11.2，不附 LIFF 連結）
+  const fi = data.focusIndex?.[head];
+  const spiceLine = fi?.spice && fi.vol1y != null ? `🌶️ 辣度：${fi.spice}（一年波動 ${fi.vol1y.toFixed(1)}%）` : '';
   const base = baseDateOf(data, head);
   const baseLine = base && (base.next ? `📅 下一次撥回基準日 ${base.next}（${base.rule}）` : `📅 撥回基準日：${base.rule}`);
-  if (!lines.length && !dist && !baseLine) return '';
+  if (!lines.length && !dist && !baseLine && !spiceLine) return '';
   // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
   const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
   return [
     ...(perfLines.length ? [`📈 ${displayName(data, head)} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : []),
+    ...(spiceLine ? [spiceLine] : []),
     ...(dist ? [dist] : []),
     ...(baseLine ? [baseLine] : []),
     ...(dist || baseLine ? [data.distNote ?? '撥回來源可能為本金，撥回率與撥回金額非固定。'] : []),

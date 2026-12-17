@@ -463,6 +463,10 @@ interface InsurerAdapter {
 
 - 月報原始全文另存 Cloud Storage（`reports/{account}/{yyyy-mm}.pdf`），供日後核對。
 
+**實作（計畫 PR 12，2026/12/17）**：標示不另存 `labels/{account}.label`，而是 API 讀取時用 `labels/{account}.monthly`（月報）＋ `profiles/{code}`（投資帳戶介紹）＋ `labelOverrides/{account}` 即時組出來（`src/core/label.ts`），欄位與上面相同。好處是比爾改覆寫或規則表調整後立刻生效，不必重跑排程。辣度另存在 `snapshots/latest.focusIndex`，文字單檔查詢用。
+
+覆寫文件 `labelOverrides/{account}` 可寫的欄位：`name`、`allocation`、`method`、`control {kind, note}`、`distribution[]`、`risks`、`badgesAdd[]`、`badgesRemove[]`。「覆寫值與月報數字差太多時提醒」尚未實作；月報 PDF 存檔到 Cloud Storage 也尚未接上。
+
 ---
 
 ### 3.12 Rich Menu（第一階段）

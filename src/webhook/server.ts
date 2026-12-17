@@ -27,6 +27,8 @@ import { firestoreAlertStore } from './alert-store.js';
 import { handlePostback, handleText, welcome, withAlertHits, type BotData, type OutMessage, type UserStore } from './commands.js';
 import { handleBaseDateCommand, parseBaseDateCommand } from './base-date.js';
 import { firestoreProfiles } from '../job/profile-store.js';
+import { firestoreMonthly } from '../job/monthly-store.js';
+import { focusLabelOf, focusLabels, type FocusStore } from '../api/focus.js';
 import { taipeiNow } from '../core/calendar.js';
 import type { ProfileIndexEntry } from '../job/profiles.js';
 
@@ -39,6 +41,13 @@ const stats = statsStore(db, token);
 const cards = process.env.CARDS_BUCKET ? cardStore(process.env.CARDS_BUCKET) : undefined;
 const alerts = firestoreAlertStore(db);
 const profiles = firestoreProfiles(db);
+const monthly = firestoreMonthly(db);
+const focusStore: FocusStore = {
+  getFocus: monthly.getFocus,
+  getMonthly: monthly.getMonthly,
+  getOverrides: monthly.getOverrides,
+  getProfiles: profiles.getProfiles,
+};
 
 // 設定快取 60 秒
 let configCache: { at: number; config: AppConfig } | undefined;
@@ -69,6 +78,7 @@ async function loadData(): Promise<ApiData> {
     perfPeriods: config.perfPeriods,
     distNote: config.disclaimers.dist,
     profileIndex: s.get('profileIndex') as Record<string, ProfileIndexEntry> | undefined,
+    focusIndex: s.get('focusIndex') as ApiData['focusIndex'],
   };
   cache = { at: Date.now(), data };
   return data;
@@ -188,6 +198,8 @@ createServer(async (req, res) => {
           getConfig,
           getHistory: async (code) => (await db.doc(`history/${code}`).get()).data() as NavHistory | undefined,
           getProfile: profiles.getProfile,
+          focusLabels: (data) => focusLabels(focusStore, data.catalog),
+          focusLabelOf: (data, code) => focusLabelOf(focusStore, data.catalog, code),
           users,
           verify,
           ensureUser,

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Routes_ } from '../src/App';
 import { AppProvider } from '../src/lib/context';
 import { formatCodes, headlineDate } from '../src/lib/format';
-import { MOCK_HITS, mockApi } from '../src/lib/mock';
+import { MOCK_FOCUS, MOCK_HITS, mockApi } from '../src/lib/mock';
+import { filterLabels, readFilter, spiceRange } from '../src/lib/focus';
 import { mockPlatform, type Platform } from '../src/lib/platform';
 
 afterEach(cleanup);
@@ -87,14 +88,10 @@ describe('我的標的', () => {
 });
 
 describe('other pages', () => {
-  it('has a help page and placeholders instead of 404s', async () => {
+  it('has a help page and a not-found page', async () => {
     renderAt('/help');
     expect(screen.getByRole('heading', { name: '使用說明' })).toBeTruthy();
     expect(screen.getByText('聚焦標的')).toBeTruthy();
-    cleanup();
-    renderAt('/focus');
-    expect(screen.getByRole('heading', { name: '聚焦標的' })).toBeTruthy();
-    expect(screen.getByText('這一頁準備中。')).toBeTruthy();
     cleanup();
     renderAt('/nope');
     expect(screen.getByRole('heading', { name: '找不到這一頁' })).toBeTruthy();
@@ -152,8 +149,8 @@ describe('單檔頁', () => {
     expect(screen.getByText('DMA112 月撥現｜DMA113 轉投入｜美元｜RR3')).toBeTruthy();
     expect(screen.getByText('2027/01/04')).toBeTruthy(); // 下一次基準日
     expect(screen.getByText('規則：每月第一個資產評價日')).toBeTruthy();
-    expect(screen.getByText('貝萊德證券投資信託股份有限公司')).toBeTruthy(); // 帳戶基本資料摘要
-    expect(screen.getAllByRole('link', { name: /顯示全部/ }).some((a) => a.getAttribute('href') === '/fund/DMA112/profile')).toBe(true);
+    // DMA112 是聚焦帳戶：帳戶基本資料收在標示子頁（另有測試），這裡是標示摘要卡
+    expect(screen.getAllByRole('link', { name: /顯示全部/ }).some((a) => a.getAttribute('href') === '/fund/DMA112/label')).toBe(true);
     expect(screen.getByText('10.12', { selector: '.fund-nav-num' })).toBeTruthy();
     expect(screen.getByText('+0.03', { selector: '.fund-change' })).toBeTruthy();
     expect(screen.getByText('0.415%')).toBeTruthy();
@@ -567,5 +564,86 @@ describe('分享圖卡', () => {
     expect(open).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/svg/));
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('聚焦標的', () => {
+  it('filter helpers: badges are AND, spice is one level, unknown values are dropped', () => {
+    const f = readFilter(new URLSearchParams('b=風控機制,不存在,風控機制&s=大辣'), MOCK_FOCUS.badges);
+    expect(f).toEqual({ badges: ['風控機制'], spice: '大辣' });
+    expect(filterLabels(MOCK_FOCUS.labels, f).map((l) => l.account)).toEqual(['DMA083']);
+    expect(filterLabels(MOCK_FOCUS.labels, { badges: ['風控機制', 'ETF 組合'], spice: null }).map((l) => l.account)).toEqual(['DMA112']);
+    expect(readFilter(new URLSearchParams('s=超辣'), MOCK_FOCUS.badges).spice).toBeNull();
+    expect(MOCK_FOCUS.spiceLevels.map((l) => spiceRange(MOCK_FOCUS.spiceLevels, l.spice))).toEqual(['7% 以下', '7–10%', '10–18%', '18% 以上']);
+  });
+
+  it('lists focus cards with spice, badges (是／否), risks and a link to the full label', async () => {
+    renderAt('/focus');
+    expect(await screen.findByRole('heading', { name: '貝萊德趨勢得利' })).toBeTruthy();
+    expect(screen.getByText(/資料截至 2026\/11\/28 月報/)).toBeTruthy();
+    expect(screen.getByText('共 2 檔')).toBeTruthy();
+    const card = screen.getByRole('article', { name: '台新台灣金贊' });
+    expect(card.querySelector('[aria-label="台股：是"]')).toBeTruthy();
+    expect(card.querySelector('[aria-label="美元計價：否"]')).toBeTruthy();
+    expect(card.querySelector('[aria-label="辣度：大辣，一年波動 33.4%"]')).toBeTruthy();
+    expect(card.textContent).toContain('DMA083／084／127');
+    expect(card.textContent).toContain('台股集中');
+    expect(card.querySelector('a[href="/fund/DMA083/label"]')).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
+    expect(screen.getByText('標示怎麼看？')).toBeTruthy();
+  });
+
+  it('filters by badges and spice, keeps them in the URL, and can clear them', async () => {
+    renderAt('/focus');
+    await screen.findByRole('heading', { name: '貝萊德趨勢得利' });
+    fireEvent.click(screen.getByRole('button', { name: 'ETF 組合' }));
+    expect(screen.getByText('符合 1 檔，共 2 檔')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '台新台灣金贊' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '大辣' }));
+    expect(screen.getByText('符合 0 檔，共 2 檔')).toBeTruthy();
+    expect(screen.getByText(/沒有同時符合/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '清除篩選' }));
+    expect(screen.getByText('共 2 檔')).toBeTruthy();
+    cleanup();
+    renderAt('/focus?b=台股&s=大辣');
+    expect(await screen.findByRole('heading', { name: '台新台灣金贊' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '貝萊德趨勢得利' })).toBeNull();
+    expect(screen.getByRole('button', { name: '台股' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows an empty state before any monthly report is read', async () => {
+    renderAt('/focus', mockApi(undefined, { focus: { ...MOCK_FOCUS, reportDate: null, labels: [] } }));
+    expect(await screen.findByText(/聚焦標的的標示準備中/)).toBeTruthy();
+  });
+
+  it('fund page shows a label summary and folds 帳戶基本資料 into the label page', async () => {
+    renderAt('/fund/DMA112');
+    const sec = await screen.findByRole('region', { name: '類全委標示' });
+    expect(sec.textContent).toContain('過敏原');
+    expect(sec.textContent).toContain('撥回可能含本金');
+    expect(sec.querySelector('a[href="/fund/DMA112/label"]')).toBeTruthy();
+    // 聚焦帳戶沒有獨立的帳戶基本資料卡
+    expect(screen.queryByRole('region', { name: '帳戶基本資料' })).toBeNull();
+    cleanup();
+    renderAt('/fund/DMA112/label');
+    const label = await screen.findByRole('region', { name: '類全委標示' });
+    for (const k of ['品名', '代號', '製造商', '產地', '淨重', '成份表', '辣度', '料理方式', '保存方式', '撥回方式', '過敏原', '標示日期']) expect(label.textContent).toContain(k);
+    expect(label.textContent).toContain('依月報圓餅圖估算');
+    expect(label.textContent).toContain('恆溫：目標年化波動率10%');
+    expect(screen.getByText('帳戶基本資料（正式版）')).toBeTruthy();
+    expect(screen.getByText('內容同上方標示，這裡是官方用語原文。')).toBeTruthy();
+    expect(screen.getByRole('list', { name: '特色' }).querySelectorAll('li').length).toBe(8);
+    expect(screen.getByText('貝萊德證券投資信託股份有限公司')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /全部欄位與註/ }).getAttribute('href')).toBe('/fund/DMA112/profile');
+  });
+
+  it('non-focus funds keep 帳戶基本資料 as a plain card and have no label', async () => {
+    const api = mockApi();
+    const base = api.fund;
+    api.fund = async (c) => ({ ...(await base(c)), label: null });
+    renderAt('/fund/DMA112', api);
+    expect(await screen.findByRole('region', { name: '帳戶基本資料' })).toBeTruthy();
+    expect(screen.getByText('貝萊德證券投資信託股份有限公司')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '類全委標示' })).toBeNull();
   });
 });

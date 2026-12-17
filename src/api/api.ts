@@ -2,7 +2,7 @@
  * LIFF 用的 REST API（SPEC §3.3），跟 webhook 同一個 Cloud Run 服務的 /api/** 路由。
  * 這裡是純邏輯：輸入請求、回傳狀態碼與 JSON，Firestore 和 LINE 由 deps 提供，方便測試。
  *
- * 公開（不需登入，CDN 可快取 5 分鐘）：GET /api/config、GET /api/funds、GET /api/funds/:code
+ * 公開（不需登入，CDN 可快取 5 分鐘）：GET /api/config、GET /api/funds、GET /api/funds/:code、GET /api/focus
  * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened、
  *   GET /api/me/cards/:code、PUT /api/me/alerts/:code、POST /api/me/alert-hits/clear
  */
@@ -16,6 +16,7 @@ import { cardAvailability, cardKey, cardView, type CardView } from '../cardgen/v
 import { hitSentence, MAX_ALERTS, parseThreshold, setAlerts, type Alert, type AlertHit } from '../core/alerts.js';
 import { baseDateOf, nameWithCodes } from '../webhook/commands.js';
 import type { FundProfile } from '../core/profile.js';
+import { BADGES, SPICE_LEVELS, type FundLabel } from '../core/label.js';
 
 export interface ApiRequest {
   method: string;
@@ -52,6 +53,9 @@ export interface ApiDeps {
   cards?: CardStore;
   /** profiles/{code}（計畫 PR 10）：帳戶基本資料、引用的註；未提供時單檔頁不顯示 */
   getProfile?(code: string): Promise<FundProfile | undefined>;
+  /** 聚焦標的的類全委標示（計畫 PR 12）；未提供時 /api/focus 回空清單、單檔頁不顯示標示 */
+  focusLabels?(data: ApiData): Promise<FundLabel[]>;
+  focusLabelOf?(data: ApiData, code: string): Promise<FundLabel | undefined>;
 }
 
 /** 單檔頁用的基本資料：不送 PDF 雜湊這類內部欄位 */
@@ -221,12 +225,31 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       PUBLIC_CACHE,
     );
   }
+  if (path === '/api/focus' && method === 'GET') {
+    const data = await deps.loadData();
+    const labels = deps.focusLabels ? await deps.focusLabels(data) : [];
+    const reportDate = labels.map((l) => l.reportDate).sort().at(-1) ?? null;
+    return json(
+      200,
+      {
+        reportDate,
+        labels,
+        badges: BADGES,
+        spiceLevels: SPICE_LEVELS.map((l) => ({ spice: l.spice, max: Number.isFinite(l.max) ? l.max : null })),
+      },
+      PUBLIC_CACHE,
+    );
+  }
   const m = /^\/api\/funds\/(DMA\d{3})$/i.exec(path);
   if (m && method === 'GET') {
     const code = m[1].toUpperCase();
     const data = await deps.loadData();
     if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的', PUBLIC_CACHE);
-    const [h, profile] = await Promise.all([deps.getHistory(code), deps.getProfile?.(code).catch(() => undefined)]);
+    const [h, profile, label] = await Promise.all([
+      deps.getHistory(code),
+      deps.getProfile?.(code).catch(() => undefined),
+      deps.focusLabelOf?.(data, code).catch(() => undefined),
+    ]);
     const group = siblings(data.catalog, code);
     return json(
       200,
@@ -247,6 +270,8 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
         /** 撥回基準日規則與下一次日期（同組第一個有撥回的代號），累積型或還沒資料時 null */
         baseDate: baseDateOf(data, code) ?? null,
         profile: profileView(profile),
+        /** 聚焦標的的類全委標示；不是聚焦帳戶時 null（單檔頁把帳戶基本資料顯示成一般卡片） */
+        label: label ?? null,
       },
       PUBLIC_CACHE,
     );

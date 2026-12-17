@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Catalog } from '../core/report.js';
-import { accountCodes, diffMonthly, monthlyDue, monthlyUrl, previousMonth, volExpected, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
+import { accountCodes, diffMonthly, monthlyDue, monthlyUrl, previousMonth, spiceOf, subscriberRanking, volExpected, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
 
 export interface MonthlyDeps {
   fetchPdf(url: string): Promise<Uint8Array>;
@@ -15,6 +15,43 @@ export interface MonthlyDeps {
   saveMonthly(items: Record<string, StoredMonthly>): Promise<void>;
   /** 存 PDF 原檔備查（reports/{account}/{yyyy-mm}.pdf）；未提供時不存 */
   archivePdf?(account: string, month: string, bytes: Uint8Array): Promise<void>;
+  /** 速報快照的 focusIndex（每個代號 → 帳戶、一年波動、辣度），單檔文字查詢用；未提供時不寫 */
+  saveFocusIndex?(index: Record<string, FocusIndexEntry>): Promise<void>;
+  /** 聚焦清單每月增補（計畫 PR 12）；三個都提供時才做 */
+  getFocusMeta?(): Promise<{ reviewedMonth?: string; topN?: number }>;
+  saveFocus?(codes: string[], reviewedMonth: string): Promise<void>;
+  getAllSubs?(): Promise<{ codes: string[]; series: string[] }[]>;
+}
+
+export interface FocusIndexEntry {
+  account: string;
+  vol1y?: number;
+  spice?: string;
+}
+
+/**
+ * 聚焦清單每月增補（SPEC §3.11 規則 2～5）：每月 15 日以後第一次執行時，訂閱人數前 N 名（預設 8）還不在清單裡的帳戶補進去；
+ * 清單只增不減。回傳補進的帳戶，通知附在比爾的速報。
+ */
+export async function reviewFocus(
+  deps: MonthlyDeps,
+  catalog: Catalog,
+  date: string,
+  opts: { force?: boolean; nameOf?: (code: string) => string } = {},
+): Promise<{ added: { code: string; count: number }[]; notices: string[] }> {
+  if (!deps.getFocusMeta || !deps.saveFocus || !deps.getAllSubs) return { added: [], notices: [] };
+  const month = date.slice(0, 7);
+  if (!opts.force && Number(date.slice(8, 10)) < 15) return { added: [], notices: [] };
+  const meta = await deps.getFocusMeta();
+  if (!opts.force && meta.reviewedMonth === month) return { added: [], notices: [] };
+  const focus = await deps.getFocus();
+  const top = subscriberRanking(catalog, await deps.getAllSubs()).slice(0, meta.topN ?? 8);
+  const covered = (c: string) => focus.some((f) => catalog.funds.has(f) && accountCodes(catalog, f).includes(c)) || focus.includes(c);
+  const added = top.filter((t) => !covered(t.code));
+  await deps.saveFocus([...focus, ...added.map((a) => a.code)], month);
+  const nameOf = opts.nameOf ?? ((c: string) => c);
+  const notices = added.length ? [`⭐ 聚焦標的新增 ${added.length} 檔（訂閱人數前 ${meta.topN ?? 8} 名）：${added.map((a) => `${nameOf(a.code)}（${a.count} 人）`).join('、')}`] : [];
+  return { added, notices };
 }
 
 export async function updateMonthly(
@@ -80,6 +117,15 @@ export async function updateMonthly(
   }
 
   if (Object.keys(next).length) await deps.saveMonthly(next);
+  if (deps.saveFocusIndex && (Object.keys(next).length || opts.force)) {
+    const index: Record<string, FocusIndexEntry> = {};
+    for (const a of focus) {
+      const m = next[a] ?? prev[a];
+      if (!m) continue;
+      for (const c of m.codes) index[c] ??= JSON.parse(JSON.stringify({ account: a, vol1y: m.report.vol1y, spice: spiceOf(m.report.vol1y) }));
+    }
+    await deps.saveFocusIndex(index);
+  }
   if (due.length) log(`帳戶月報：檢查 ${due.length} 檔，更新 ${updated.length} 檔，失敗 ${failed.length} 檔`);
   // 月底（28 日起每個交易日）還沒有上個月月報的帳戶才通知：下載或解析失敗，或官網還放著舊的那份；平常每天重試即可
   const lastDays = Number(date.slice(8, 10)) >= 28;
