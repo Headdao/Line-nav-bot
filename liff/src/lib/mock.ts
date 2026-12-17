@@ -102,6 +102,36 @@ const history = (navs: number[]) => {
   return navs.map((nav, i) => ({ date: dates[i], nav }));
 };
 
+/**
+ * 走勢假資料：2023/06/26 起每個工作天一筆、每月第一個工作天撥回 0.042，最後 6 筆跟 history 一樣。
+ * 只用來看畫面（本機 VITE_MOCK 與測試），數字不是真的。
+ */
+export function mockTrend(recent: { date: string; nav: number }[]): NonNullable<FundDetail['trend']> {
+  const dates: string[] = [];
+  const navs: number[] = [];
+  const dists: { baseDate: string; amount: number }[] = [];
+  const fmt = (d: Date) => `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
+  const end = recent[recent.length - 1].date;
+  let month = '';
+  for (let d = new Date(Date.UTC(2023, 5, 26)), k = 0; fmt(d) < end; d.setUTCDate(d.getUTCDate() + 1)) {
+    if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;
+    const day = fmt(d);
+    dates.push(day);
+    navs.push(+(10 + 0.5 * Math.sin(k / 70) + 0.25 * Math.sin(k / 13) - k * 0.0002).toFixed(2));
+    if (day.slice(0, 7) !== month) {
+      if (month) dists.push({ baseDate: day, amount: 0.042 });
+      month = day.slice(0, 7);
+    }
+    k++;
+  }
+  for (const r of [...recent].reverse()) {
+    const i = dates.indexOf(r.date);
+    if (i >= 0) navs[i] = r.nav;
+    else (dates.push(r.date), navs.push(r.nav));
+  }
+  return { dates, navs, dists };
+}
+
 /** 單檔頁假資料：DMA112（兩個商品、月撥現和轉投入績效不同）、DMA118（績效還沒抓到）、其他代號 404。 */
 export function mockFund(code: string): FundDetail {
   const c = code.toUpperCase();
@@ -128,6 +158,7 @@ export function mockFund(code: string): FundDetail {
       navUrl: `https://n.headdao.tw/${c}`,
       change: { prevDate: '2026/12/11', prev: 10.09, diff: 0.03, pct: 0.2973 },
       history: h,
+      trend: mockTrend(h),
       perf: null,
       perfs: {
         DMA112: perf('2026/12/11', [0.85, 1.92, 3.1, 4.25, 4.61, 15.4, 18.72, 16.3], [0.42, 0.64, 0.58, -0.48, -1.35, 4.12, 1.03, -2.2], {
