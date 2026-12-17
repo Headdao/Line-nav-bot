@@ -101,8 +101,9 @@ export async function updateProfiles(
     if (!bytes && !basic) return void failed.push(...group);
     const hash = bytes ? createHash('sha256').update(bytes).digest('hex') : undefined;
     const old = prev[head];
-    // PDF 沒變、而且這組每個代號都已經有資料，才略過解析
-    const same = !!hash && old?.pdfHash === hash && group.every((c) => prev[c]);
+    // PDF 沒變、而且這組每個代號都已經有資料，才略過解析。強制重抓（PROFILES=1、profiles:local --all）一律重新解析，
+    // 解析程式修好之後（例如 DMA118 以後的版面，2026/12/17）PDF 沒變也要重跑
+    const same = !opts.force && !!hash && old?.pdfHash === hash && group.every((c) => prev[c]);
     const pdf = bytes && !same ? await deps.parsePdf(bytes).catch(() => undefined) : undefined;
     const basicFields = basic && { ...basic, fields: Object.fromEntries(Object.entries(basic.fields).filter(([k]) => k !== '標的代碼' && k !== '帳戶名稱')) };
     for (const code of group) {

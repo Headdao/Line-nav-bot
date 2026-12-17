@@ -43,6 +43,29 @@ describe('投資帳戶介紹 PDF', () => {
     expect(p.fields.DMA083['投資帳戶委託人']).toBe('法商法國巴黎人壽保險股份有限公司台灣分公司');
   });
 
+  it('reads values that start left of centred code headers (DMA118／119, 比爾 2026/12/17)', async () => {
+    const p = await parse('118-119');
+    expect(p.codes).toEqual(['DMA118', 'DMA119']);
+    const f = p.fields.DMA118;
+    expect(f['適合之客戶風險屬性']).toBe('依本公司投資風險屬性評估結果，適合屬性為穩健型/成長型/積極型之客戶。');
+    expect(f['投資範圍']).toBe('投資於基金與指數股票型基金(ETF)');
+    expect(f['投資策略']).toMatch(/^雙核心股票部位，雙風控股債防護\n．Alpha增益:十全十美選股法/);
+    expect(f['投資策略']).toMatch(/即時調節相關曝險部位。$/);
+    expect(f['提減（撥回）基準日或頻率']).toBe('每月第16日，如遇假日遞延');
+    expect(f['加碼機制']).toBe('每日比價，當NAV>10.25，每月加碼撥回0.8%(年化9.6%)，每月以一次為限。');
+    expect(p.fields.DMA119).toEqual(f);
+    // 欄位名不能是值的一部分
+    expect(Object.keys(f).some((k) => /穩健型|ETF|雙風控|Alpha|十全/.test(k))).toBe(false);
+  });
+
+  it('keeps per-class columns in the centred-header layout (DMA124 月撥現 / DMA125 累積)', async () => {
+    const p = await parse('124-125');
+    expect(p.fields.DMA124['提減（撥回）基準日或頻率']).toBe('每月第16日，如非營業日則順延至次一營業日');
+    expect(p.fields.DMA125['提減（撥回）基準日或頻率']).toBe('無');
+    expect(p.fields.DMA125['加碼機制']).toBe('無');
+    expect(p.fields.DMA125['投資範圍']).toBe('投資於境內基金與指數股票型基金(ETF)');
+  });
+
   it('handles a code split into pieces (「DMA1」「27」) and RR in the PDF', async () => {
     const p = await parse('127');
     expect(p.codes).toEqual(['DMA127']);
@@ -214,6 +237,11 @@ describe('monthly update job', () => {
     expect(d.parsePdf).not.toHaveBeenCalled();
     expect(d.store.DMA112.distRule).toBe('每月 16 日');
     expect(d.store.DMA112.checkedAt).toBe('2027-01-04');
+
+    // 強制重抓（解析程式修好之後）：PDF 沒變也重新解析；手動規則一樣保留
+    await updateProfiles(d, catalog, '2027-01-05', { force: true, log: () => {} });
+    expect(d.parsePdf).toHaveBeenCalled();
+    expect(d.store.DMA112.distRule).toBe('每月 16 日');
   });
 
   it('notifies when a rule changes or cannot be recognised', async () => {
