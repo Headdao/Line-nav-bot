@@ -181,7 +181,7 @@ export async function updateMonthly(
     }
     // 版面改了的徵兆：配置或績效讀不到就請比爾看一下（不猜）
     // 成立未滿一年的帳戶月報寫 0.00%（解析成沒有），不算讀不到
-    const missing = [!report.allocation.length && '資產配置', !report.aum && '規模', report.vol1y == null && volExpected(report) && '一年波動'].filter(Boolean);
+    const missing = [!report.allocation.length && !report.allocationInImage && '資產配置', !report.aum && '規模', report.vol1y == null && volExpected(report) && '一年波動'].filter(Boolean);
     // 同一份月報重讀（只為了補其他代號）時不重複通知
     if (missing.length && old?.pdfHash !== hash) notices.push(`⚠️ ${nameOf(account)} 月報讀不到：${missing.join('、')}（${url}），可能是版面改了。`);
   }

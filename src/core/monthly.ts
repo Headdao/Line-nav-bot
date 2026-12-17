@@ -41,6 +41,8 @@ export interface MonthlyReport {
   house?: string;
   /** 資產配置是由圓餅圖的數字大小對圖例推得（貝萊德），不是表格直接寫的 */
   allocationFromChart?: boolean;
+  /** 月報的資產配置只有圖片（中國信託）：讀不到不通知，標示請看原檔 */
+  allocationInImage?: boolean;
 }
 
 /** 存在 labels/{account}.monthly 的一筆月報，含來源與檢查資訊 */

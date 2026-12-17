@@ -88,12 +88,12 @@ function sums(r: MonthlyReport) {
 
 /** 成份表：大類加總，由大到小，不到 1% 的不列；股票最大的區域放括號 */
 export function allocationLine(r: MonthlyReport): string {
-  if (!r.allocation.length) return '—';
+  if (!r.allocation.length) return r.allocationInImage ? '月報以圖表呈現，請看月報原檔' : '—';
   const s = sums(r);
   const eq = r.allocation.filter((a) => assetClass(a.name) === 'equity').sort((a, b) => b.pct - a.pct);
   const top = eq[0];
   // 括號裡放最大的股票區域；分類名只有「股票」（沒有區域）時不放，避免「股票 50（股票 50）」
-  const region = top?.name.replace(/股票$/, '').trim();
+  const region = top?.name.replace(/型?股票(基金)?$/, '').trim();
   const parts: [string, number][] = [
     [`股票 ${r0(s.equity)}${region && s.equity >= 20 ? `（${region} ${r0(top.pct)}）` : ''}`, s.equity],
     [`債券 ${r0(s.bond)}`, s.bond],
