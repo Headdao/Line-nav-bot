@@ -1,5 +1,6 @@
 import { FieldValue, Firestore } from '@google-cloud/firestore';
 import { resolveAppConfig } from '../core/app-config.js';
+import type { DistHistory } from '../core/dists.js';
 import { mergeHistory, type NavHistory } from '../core/history.js';
 import { evaluateAlerts, mergeHits, type Alert, type AlertHit } from '../core/alerts.js';
 import type { NavPoint } from '../core/types.js';
@@ -39,6 +40,19 @@ export async function evaluateEach(userIds: string[], one: (userId: string) => P
 
 export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: true })): Store {
   const snapshotRef = db.doc('snapshots/latest');
+  // 整份寫入 {collection}/{code}，400 筆一個 batch
+  const writeAll = async (collection: string, docs: Record<string, object>) => {
+    let batch = db.batch();
+    let n = 0;
+    for (const [code, data] of Object.entries(docs)) {
+      batch.set(db.doc(`${collection}/${code}`), { ...data, updatedAt: FieldValue.serverTimestamp() });
+      if (++n % 400 === 0) {
+        await batch.commit();
+        batch = db.batch();
+      }
+    }
+    if (n % 400) await batch.commit();
+  };
   return {
     async getSnapshot() {
       const s = await snapshotRef.get();
@@ -53,6 +67,7 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
         lastScanDate: s.get('lastScanDate'),
         autoProducts: s.get('autoProducts'),
         reportedSkipped: s.get('reportedSkipped'),
+        backfilled: s.get('backfilled'),
       };
     },
     async saveSnapshot(funds, meta) {
@@ -91,6 +106,20 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
     async savePerf(perf) {
       // 只寫 perf，funds、catalog 等其他欄位不動
       await snapshotRef.set({ perf }, { mergeFields: ['perf'] });
+    },
+    async getDists(codes) {
+      if (!codes.length) return {};
+      const docs = await db.getAll(...codes.map((c) => db.doc(`dists/${c}`)));
+      return Object.fromEntries(docs.filter((d) => d.exists).map((d) => [d.id, d.data() as DistHistory]));
+    },
+    async saveDists(docs) {
+      await writeAll('dists', docs);
+    },
+    async saveHistoryDocs(docs) {
+      await writeAll('history', docs);
+    },
+    async markBackfilled(codes) {
+      if (codes.length) await snapshotRef.set({ backfilled: FieldValue.arrayUnion(...codes) }, { mergeFields: ['backfilled'] });
     },
     async getHistories(codes) {
       if (!codes.length) return {};

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>投資帳戶-資產撥回公告</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta http-equiv="Cache-Control" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=big5">
+<meta HTTP-EQUIV="PRAGMA" CONTENT="NO-CACHE">
+<script src="/JustPlugin/modernizr/GetJustPlugin.djjs?a=40"></script>
+<script src="/JustPlugin/js/polyFill.js"></script>
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=10"></script>
+<script type="text/JavaScript" src="/w/js/wtfund.js"></script>
+<script src="/JustPlugin/bs/3.3.7/js/GetJustPlugin.djjs?a=1"></script>
+<link rel="stylesheet" href="/JustPlugin/bs/3.3.7/css/GetJustPlugin.djcss?a=2">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djjs?a=5.1"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/1.10.12/GetJustPlugin.djcss?a=6">
+<script type="text/javascript" src="/JustPlugin/dataTables/1.10.12/just.dataTables.extend.js"></script>
+<script type="text/javascript" src="/JustPlugin/dataTables/responsive/GetJustPlugin.djjs?a=7"></script>
+<link rel="stylesheet" type="text/css" href="/JustPlugin/dataTables/responsive/GetJustPlugin.djcss?a=8">
+<script type="text/JavaScript" src="/w/js/jsFunction.djjs"></script>
+<link rel="stylesheet" href="/w/css/wfund.css" type="text/css">
+<script src="/JustPlugin/jquery-plugin/GetJustPlugin.djjs?a=12"></script>
+<script src="/JustPlugin/js/output.js"></script>
+<script src="/JustPlugin/js/common.js"></script>
+<link rel="stylesheet" href="/JustPlugin/css/common.min.css" type="text/css">
+<link rel="stylesheet" href="/JustPlugin/bs/checkbox/GetJustPlugin.djcss?a=53" type="text/css">
+</head>
+<body>
+<script type="text/javascript" src="/w/js/SU.js"></script>
+<div id="SysJustIFRAMEDIV" class="container-fluid">
+<div class="page-header">
+<h3>法國巴黎人壽新臺幣台灣金贊投資帳戶(委託台新投信運用操作)-累積<br/>
+</h3>
+</div>
+
+	<script type="text/javascript">
+		$(document).ready(function() {
+			var mlist = $('.dj-pills').find('ul')
+			,	li_h = mlist.find('li').outerHeight()
+			,	scrollerR = $('.scroller-right')
+			,	scrollerL = $('.scroller-left')
+			,	is_scrollerL_done = true
+			,	is_scrollerR_done = true
+			,	resizerTimer;
+
+			$(window)
+				.on('resize', function(e) {
+					reAdjust();
+				}).trigger('resize');
+
+			// 當螢幕寬度變化時，重新調整
+			function reAdjust() {
+				clearTimeout(resizerTimer);
+
+				if ( mlist.outerHeight() == li_h) {
+					scrollerR.fadeOut('slow');
+					scrollerL.fadeOut('slow');
+				} else {
+					scrollerR.fadeIn('slow');
+					scrollerL.fadeIn('slow');
+				}
+
+				resizerTimer = setTimeout( function() {
+					mlist.animate({
+						top: '-' + mlist.find('.active').position().top  + "px"
+					}, 'slow', function() {
+						scrollerR_status();
+						scrollerL_status();
+					});
+				}, 250);
+			}
+
+			// 控制左側按鈕是否顯示
+			function scrollerL_status(fn) {
+				if ( mlist.position().top == 0 )
+					scrollerL.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerL.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 控制右側按鈕是否顯示
+			function scrollerR_status(fn) {
+				if ( mlist.position().top * -1 == mlist.outerHeight() - li_h )
+					scrollerR.addClass('disable').animate({ color: "#eeeeee"}, 1000, fn);
+				else
+					scrollerR.removeClass('disable').animate({ color: "#000000"}, 1000, fn);
+			}
+
+			// 左側按鈕點擊事件
+			scrollerL.on('click', function() {
+				if ( !is_scrollerL_done || scrollerL.hasClass('disable') ) return;
+
+				is_scrollerL_done = false;
+				mlist.animate({
+					top: "+=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerR_status()
+					scrollerL_status( function() {
+						is_scrollerL_done = true;
+					});
+				});
+			});
+
+			// 右側按鈕點擊事件
+			scrollerR.on('click', function() {
+				if ( !is_scrollerR_done || scrollerR.hasClass('disable') ) return;
+
+				is_scrollerR_done = false;
+
+				mlist.animate({
+					top: "-=" + li_h + "px"
+				}, 'slow', 'swing', function() {
+					scrollerL_status();
+					scrollerR_status( function() {
+						is_scrollerR_done = true;
+					});
+
+				});
+			});
+		});
+	</script>
+<div class="dj-pills">
+<div class="scroller scroller-left"><i class="glyphicon glyphicon-chevron-up"></i></div>
+<div class="scroller scroller-right"><i class="glyphicon glyphicon-chevron-down"></i></div>
+<div class="pills-wrapper">
+<ul class="nav nav-pills list" >
+<li class=""><a href="/w/mcp/mcp01.djhtm?a=DMA084 ">基本資料</a></li>
+<li class=""><a href="/w/mcp/mcp02.djhtm?a=DMA084 ">淨值</a></li>
+<li class=""><a href="/w/mcp/mcp03.djhtm?a=DMA084 ">績效</a></li>
+<li class="active"><a href="/w/mcp/mcp04.djhtm?a=DMA084 ">資產撥回公告</a></li>
+</ul>
+</div>
+</div>
+<div class="top10"></div>
+<table class="table table-bordered flexbox1 just-tb-v-4">
+<tr>
+<th>標的代碼</th>
+<td colspan="3">DMA084</td></tr>
+<tr>
+<th>帳戶名稱</th><td colspan="3">法國巴黎人壽新臺幣台灣金贊投資帳戶(委託台新投信運用操作)-累積</td>
+</tr>
+<tr>
+<th>資產撥回方式</th><td colspan="3">無</td>
+</tr>
+<tr>
+<th>資產撥回頻率</th><td colspan="3">無</td>
+</tr>
+</table>
+<table class="table-bordered display simple-dt-responsive just-tb-h" style="width:100%">
+<thead>
+<tr>
+<th data-col-classname="text-center text-nowrap" data-priority="1">資產撥回<br>基準日</th>
+<th data-col-classname="text-center text-nowrap" data-priority="2">資產撥回日</th>
+<th data-col-classname="text-center text-nowrap">資產撥回<br>實際分配日</th>
+<th data-col-classname="text-center">資產撥回日<br>淨值</th>
+<th data-col-classname="text-right text-nowrap">每單位資產撥回<br>金額(新台幣)</th>
+<th data-col-classname="text-right text-nowrap">年化資產<br>撥回率</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table>
+</div>
+<script language="javascript" src="/w/js/SD.js"></script>
+</body></html>

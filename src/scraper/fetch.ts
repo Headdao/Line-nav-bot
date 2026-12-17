@@ -43,6 +43,25 @@ export async function fetchProduct(ua: string): Promise<ProductPage> {
   return parseProductPage(ua, await fetchBig5(productUrl(ua)));
 }
 
+/**
+ * 淨值頁的自訂區間（SPEC-v2 §3.14.1）：起日 2000-1-1 會回傳成立以來每一天。日期格式 YYYY-M-D。
+ * to 用 YYYY-MM-DD 或 YYYY/MM/DD 皆可。
+ */
+export const navRangeUrl = (dma: string, to: string) => {
+  const [y, m, d] = to.split(/[-/]/).map(Number);
+  return `${BASE_URL}/w/mcp/mcp02_${dma}_0_2000-1-1_${y}-${m}-${d}.djhtm`;
+};
+
+/** 成立以來每日淨值，由新到舊。這裡不重試（moneydj 連續請求會回 404，由呼叫端放慢、重試）。 */
+export async function fetchNavRange(dma: string, to: string): Promise<NavPoint[]> {
+  return parseNavPage(await fetchBig5(navRangeUrl(dma, to), 0));
+}
+
+/** 資產撥回公告頁（成立以來全部撥回）；頁面不對回傳 undefined。這裡不重試。 */
+export async function fetchDistPage(dma: string) {
+  return parseDistPage(await fetchBig5(distUrl(dma), 0));
+}
+
 export async function fetchNav(dma: string): Promise<NavPoint | undefined> {
   return parseNavPage(await fetchBig5(navUrl(dma)))[0];
 }

@@ -1,0 +1,160 @@
+import { readFileSync } from 'node:fs';
+import iconv from 'iconv-lite';
+import { describe, expect, it, vi } from 'vitest';
+import { distHistoryFromPage, sameDistHistory } from '../src/core/dists.js';
+import type { NavHistory } from '../src/core/history.js';
+import { minusMonths, periodReturn, rangeStart, trendSeries, type TrendRange } from '../src/core/trend.js';
+import { backfillCodes, pendingBackfill, type BackfillDeps } from '../src/job/backfill.js';
+import { parseDistPage } from '../src/scraper/dist.js';
+import { navRangeUrl } from '../src/scraper/fetch.js';
+import { parseNavPage } from '../src/scraper/parse.js';
+import { parsePerfPage } from '../src/scraper/perf.js';
+
+const big5 = (f: string) => iconv.decode(readFileSync(new URL(`./fixtures/trend/${f}`, import.meta.url)), 'big5');
+
+// DMA112 實際資料（2026/12/17 抓）：自訂區間成立以來淨值、撥回公告、官網績效頁
+const navs = parseNavPage(big5('mcp02-range-DMA112.html'));
+const hist: NavHistory = {
+  dates: navs.map((p) => p.date).reverse(),
+  navs: navs.map((p) => Number(p.nav)).reverse(),
+};
+const dist = distHistoryFromPage(parseDistPage(big5('mcp04-DMA112.html'))!);
+const official = parsePerfPage(big5('mcp03-DMA112.html'))!;
+
+describe('moneydj custom-range NAV page', () => {
+  it('reads both half tables: every day since inception, newest first', () => {
+    expect(navs).toHaveLength(809);
+    expect(navs[0]).toEqual({ date: '2026/12/16', nav: '10.17' });
+    expect(navs.at(-1)).toEqual({ date: '2023/06/26', nav: '10.00' });
+  });
+
+  it('builds the range url', () => {
+    expect(navRangeUrl('DMA112', '2026/12/17')).toBe('https://cardif.moneydj.com/w/mcp/mcp02_DMA112_0_2000-1-1_2026-12-17.djhtm');
+    expect(navRangeUrl('DMA112', '2027-01-05')).toBe('https://cardif.moneydj.com/w/mcp/mcp02_DMA112_0_2000-1-1_2027-1-5.djhtm');
+  });
+});
+
+describe('distribution history', () => {
+  it('stores the full list oldest first, null for a missing NAV', () => {
+    expect(dist.baseDates).toHaveLength(39);
+    expect(dist.baseDates[0] < dist.baseDates[38]).toBe(true);
+    expect(dist.baseDates.at(-1)).toBe('2026/12/01');
+    expect(dist.amounts.at(-1)).toBe(0.09918);
+    expect(distHistoryFromPage({ records: [{ baseDate: '2026/01/02', amount: 0.1 }] }).navs).toEqual([null]);
+  });
+
+  it('accumulation accounts have none; 轉投入 has its own table', () => {
+    expect(distHistoryFromPage(parseDistPage(big5('mcp04-DMA084.html'))!)).toEqual({ baseDates: [], amounts: [], navs: [] });
+    expect(distHistoryFromPage(parseDistPage(big5('mcp04-DMA113.html'))!).baseDates).toHaveLength(39);
+  });
+
+  it('compares lists', () => {
+    expect(sameDistHistory(undefined, dist)).toBe(false);
+    expect(sameDistHistory(structuredClone(dist), dist)).toBe(true);
+    expect(sameDistHistory({ ...dist, amounts: [...dist.amounts.slice(0, -1), 0.1] }, dist)).toBe(false);
+  });
+});
+
+describe('trend returns match the official performance page (DMA112)', () => {
+  const pairs: [TrendRange, string][] = [
+    ['ytd', '今年以來'],
+    ['3m', '三個月'],
+    ['6m', '六個月'],
+    ['1y', '一年'],
+    ['2y', '二年'],
+    ['all', '成立以來'],
+  ];
+  it.each(pairs)('%s = 官網「%s」', (range, key) => {
+    const p = periodReturn(hist, dist, range)!;
+    expect(p.date).toBe('2026/12/16');
+    expect(Number(p.withDist.toFixed(2))).toBe(official.withDist[key]);
+    expect(Number(p.withoutDist.toFixed(2))).toBe(official.withoutDist[key]);
+  });
+
+  it('series starts at 0 and accumulates distributions after the start date only', () => {
+    const i = rangeStart(hist, '1y')!;
+    expect(hist.dates[i]).toBe('2025/12/16');
+    const s = trendSeries(hist, dist, i);
+    expect(s[0]).toMatchObject({ withDist: 0, withoutDist: 0, cumDist: 0 });
+    expect(s.at(-1)!.cumDist).toBeCloseTo(1.2628, 4);
+  });
+});
+
+describe('period start', () => {
+  it('clamps to the month end instead of overflowing', () => {
+    expect(minusMonths('2026/08/31', 6)).toBe('2026/02/28');
+    expect(minusMonths('2028/08/31', 6)).toBe('2028/02/29');
+    expect(minusMonths('2026/03/31', 1)).toBe('2026/02/28');
+    expect(minusMonths('2026/12/16', 12)).toBe('2025/12/16');
+    expect(minusMonths('2026/01/15', 24)).toBe('2024/01/15');
+  });
+
+  it('hides ranges the history does not reach', () => {
+    const young: NavHistory = { dates: ['2026/03/02', '2026/06/20', '2026/12/16'], navs: [10, 10.5, 11] };
+    expect(rangeStart(young, 'ytd')).toBeUndefined();
+    expect(rangeStart(young, '1y')).toBeUndefined();
+    expect(rangeStart(young, '6m')).toBe(1);
+    expect(rangeStart(young, 'all')).toBe(0);
+    expect(periodReturn(young, undefined, 'all')).toMatchObject({ withDist: 10, withoutDist: 10 });
+    expect(rangeStart({ dates: [], navs: [] }, 'all')).toBeUndefined();
+  });
+});
+
+describe('backfill', () => {
+  const deps = (over: Partial<BackfillDeps> = {}): BackfillDeps & { saved: Record<string, unknown> } => {
+    const saved: Record<string, unknown> = {};
+    return {
+      fetchNavRange: async () => [
+        { date: '2026/12/16', nav: '10.17' },
+        { date: '2026/12/15', nav: '10.15' },
+      ],
+      fetchDistPage: async () => ({ records: [{ baseDate: '2026/12/01', amount: 0.1, nav: 10.8 }] }),
+      getHistories: async () => ({ DMA112: { dates: ['2026/12/15', '2026/12/16'], navs: [10.15, 10.2] } }),
+      getDists: async () => ({}),
+      saveHistoryDocs: async (d) => void Object.assign(saved, { history: d }),
+      saveDists: async (d) => void Object.assign(saved, { dists: d }),
+      sleep: async () => {},
+      log: () => {},
+      saved,
+      ...over,
+    };
+  };
+
+  it('merges by date, the newly read value wins, and only writes with write: true', async () => {
+    const d = deps();
+    const dry = await backfillCodes(d, ['DMA112'], { to: '2026/12/17' });
+    expect(dry.done[0]).toMatchObject({ code: 'DMA112', count: 2, first: '2026/12/15', last: '2026/12/16', added: 0, dists: 1 });
+    expect(d.saved).toEqual({});
+    await backfillCodes(d, ['DMA112'], { to: '2026/12/17', write: true });
+    expect(d.saved.history).toEqual({ DMA112: { dates: ['2026/12/15', '2026/12/16'], navs: [10.15, 10.17] } });
+    expect(d.saved.dists).toEqual({ DMA112: { baseDates: ['2026/12/01'], amounts: [0.1], navs: [10.8] } });
+  });
+
+  it('waits between requests and retries a 404 or an empty table', async () => {
+    const sleep = vi.fn(async () => {});
+    let n = 0;
+    const fetchNavRange = vi.fn(async () => {
+      if (++n === 1) throw new Error('HTTP 404');
+      if (n === 2) return [];
+      return [{ date: '2026/12/16', nav: '10.17' }];
+    });
+    const r = await backfillCodes(deps({ sleep, fetchNavRange }), ['DMA112'], { to: '2026/12/17' });
+    expect(r.done).toHaveLength(1);
+    expect(fetchNavRange).toHaveBeenCalledTimes(3);
+    // 第一個請求不等；重試兩次各等 10 秒；撥回頁等 3 秒
+    expect(sleep.mock.calls.map((c) => (c as unknown as number[])[0])).toEqual([10_000, 10_000, 3000]);
+  });
+
+  it('gives up after the retries and lists the code as failed', async () => {
+    const r = await backfillCodes(deps({ fetchDistPage: async () => undefined }), ['DMA112', 'DMA113'], { to: '2026/12/17', write: true });
+    expect(r.done).toEqual([]);
+    expect(r.failed.map((f) => f.code)).toEqual(['DMA112', 'DMA113']);
+    expect(r.failed[0].reason).toMatch(/撥回公告是空的/);
+  });
+
+  it('picks codes not yet backfilled, at most 10 a day', () => {
+    const codes = Array.from({ length: 15 }, (_, i) => `DMA${String(i + 1).padStart(3, '0')}`);
+    expect(pendingBackfill(codes, ['DMA001', 'DMA003'])).toEqual(codes.filter((c) => c !== 'DMA001' && c !== 'DMA003').slice(0, 10));
+    expect(pendingBackfill(codes, codes)).toEqual([]);
+  });
+});
