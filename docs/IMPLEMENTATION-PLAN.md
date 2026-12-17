@@ -17,7 +17,7 @@
    - Endpoint URL 填 `https://line-nav-bot.web.app`
    - 建好後把 LIFF ID 和 Login Channel ID 給我
 3. **開啟 Firebase Hosting**：在 `line-nav-bot` 專案開啟即可。PR 5 之前，Mac 上要裝好 `firebase-tools` 並完成 `firebase login`。
-4. **提供警語條文**：從 `/Users/apple/compliance/outputs` 的檢核表挑出要用的條文，貼給我或放進 repo。對外文字一律不寫「個人整理」「非官方」。
+4. ~~提供警語條文~~：比爾 12/17 依合規檢核表給了統一警語（`UNIFIED_DISCLAIMER`）。對外文字一律不寫「個人整理」「非官方」。
 5. **在 Mac 上跑實測腳本**：這個 container 連不到 cardif.moneydj.com 和 life.cardif.com.tw，所以實測要在你的 Mac 上跑。PR 1、PR 10、PR 11 各附一支腳本，跑完把 fixture 檔 commit 上來即可。
 6. ~~確認起始 8 檔聚焦標的~~：比爾 12/16 定案沿用示意稿 8 檔（第 4 節第 8 點），不需另外提供。
 
@@ -208,7 +208,7 @@
 - `alerts`、每日評估、跨回門檻另一側才重新啟用、單檔頁提醒設定、我的標的頁頂的提醒卡。
 
 ### 正式上線檢查清單（PR 13 驗收後，比爾說上線才做）
-1. 跑 `deploy/rich-menu.sh launch`：四格選單設為所有人的預設選單，刪除舊的 API 選單。
+1. 跑 `LIFF_ID=2013230733-FeEiBPhA bash deploy/rich-menu.sh launch`：四格選單設為所有人的預設選單，刪除舊的 API 選單。
 2. 到 LINE Official Account Manager 停用 v1 選單。
 3. 把 `config/app.v2Launched` 打開，切換成新版歡迎訊息。
 4. 解除比爾一人限定的測試綁定。
@@ -261,7 +261,7 @@
 | 5 | LIFF 骨架與「我的標的」 | #21 | 已合併、已部署 |
 | 6 | 單檔頁 | #22 | 已合併、已部署 |
 | 7 | 搜尋訂閱 | #23 | 已合併、已部署 |
-| 8 | Rich Menu（只綁比爾）、歡迎訊息開關 | #24 | 已合併 |
+| 8 | Rich Menu（只綁比爾）、歡迎訊息開關 | #24 | 已合併；要跑過 `rich-menu.sh test` 才算綁好（見 6.2 第 5 點） |
 | 9 | 分享圖卡 | #25 | 已合併、已部署、比爾實測 OK |
 | 10 | 投資帳戶介紹 PDF、配息基準日 | #29、#30（403 備援） | 已合併、已部署；雲端被擋，Mac 跑 105/105 |
 | 11 | 帳戶月報解析 | #31 | 已合併、**待部署** |
@@ -274,12 +274,12 @@
 2. **驗收聚焦標的**：LIFF「聚焦標的」應有 8 張卡；看每張的成份表、徽章、過敏原是否合理。不對的用 `labelOverrides/{帳戶}` 覆寫，或告訴我改規則表。月報讀不到的欄位會出現在你的速報通知裡。
 3. ~~警語條文~~：比爾 12/17 給了統一警語，已改進程式預設值；部署後跑 `npm run admin -- disclaimers --write` 把 Firestore 的設定也改成同一段。
 4. **淨值歷史回補（選擇性）**：`scripts/backfill-history.ts` 先不加 `--write` 看一次，再加 `--write` 寫入；不跑的話淨值紀錄從上線日起算。
-5. **走一次比爾帳號的完整流程**：四格選單 → 我的標的 → 單檔頁（撥回、績效、標示、淨值紀錄、到價提醒、分享圖卡）→ 搜尋訂閱 → 聚焦標的。
+5. **走一次比爾帳號的完整流程**：還沒跑過的話先 `LIFF_ID=2013230733-FeEiBPhA bash deploy/rich-menu.sh test`，把四格選單綁到自己帳號；再走四格選單 → 我的標的 → 單檔頁（撥回、績效、標示、淨值紀錄、到價提醒、分享圖卡）→ 搜尋訂閱 → 聚焦標的。
 6. 確認以上都 OK 後說「上線」。
 
 ### 6.3 正式上線（比爾說「上線」才做，第 3 節清單）
 
-1. `deploy/rich-menu.sh launch`：四格選單設為所有人的預設選單，刪除舊的 API 選單。
+1. `LIFF_ID=2013230733-FeEiBPhA bash deploy/rich-menu.sh launch`：四格選單設為所有人的預設選單，刪除舊的 API 選單。
 2. LINE Official Account Manager 停用 v1 選單。
 3. 打開 `config/app.v2Launched`，切換成新版歡迎訊息。
 4. 解除比爾一人限定的測試綁定。
@@ -306,9 +306,15 @@
 | 標示覆寫的介面 | 目前只能在 Firestore 主控台改 `labelOverrides`，沒有 LINE 指令或後台頁 | PR 32 |
 | 2028 年假日表 | `src/core/calendar.ts` 只到 2027；2027 年底前要補，缺年份時會告警 | PR 10 |
 
+---
+
+## 修訂紀錄
+
 
 ### r3（2026-12-17）
 - 13 個計劃 PR 全部合併；新增第 6 節：PR 對照、上線前比爾待辦、上線清單、每月例行、延後項目。
+- 依比爾審查：補回「修訂紀錄」標題；`rich-menu.sh` 指令補 `LIFF_ID`；PR 8 註明要跑過 test 模式；警語本機路徑改成文字描述。
+- 統一警語定稿、聚焦排行只算單檔訂閱（DMA085 事件）。
 
 ### r2（2026-12-16，依比爾貼上的 PR 17 審查意見）
 - PR 8：歡迎訊息不在 PR 8 切換，改用 `config/app.v2Launched` 開關；`rich-menu.sh` 分 `test`／`launch` 兩種模式。
