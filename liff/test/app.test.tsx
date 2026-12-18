@@ -77,6 +77,16 @@ describe('我的標的', () => {
     expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
   });
 
+  it('cancels a whole product right from the list, without edit mode or a confirm', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/', api);
+    await screen.findByRole('heading', { name: '豐收富利' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: [], placement: {}, excluded: {} });
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '豐收富利' })).toBeNull());
+  });
+
   it('shows an empty state and errors', async () => {
     renderAt('/', mockApi({ codes: [], series: [], placement: {} }));
     expect(await screen.findByText(/還沒有訂閱任何標的/)).toBeTruthy();
@@ -477,6 +487,15 @@ describe('搜尋訂閱', () => {
     expect(searchFunds(data, '好利成彰').map((f) => f.code)).toEqual(['DMA112']);
     expect(searchProducts(data, '豐收').map((x) => x.name)).toEqual(['豐收富利']);
     expect(searchProducts(data, '112')).toEqual([]);
+  });
+
+  it('the fund page of a whole-product fund can cancel the whole product, no confirm', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/fund/DMA118', api);
+    expect(await screen.findByText('已訂閱整個商品')).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個「豐收富利」' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: [], placement: {}, excluded: {} });
   });
 
   it('subscribes a whole complete product; others can only be browsed', async () => {

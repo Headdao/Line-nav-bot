@@ -29,6 +29,7 @@ import {
   withFund,
   withoutFund,
   withPlacement,
+  withoutProduct,
 } from '../lib/fund';
 import type { AlertItem, FundDetail, FundPerf, Me, Subs } from '../lib/types';
 import { BADGES } from '../lib/focus';
@@ -171,6 +172,7 @@ function FundMain({ fund, me, busy, save }: Props) {
   const product = currentProduct(me, fund);
   const multi = fund.products.length > 1;
   const base = `/fund/${fund.code}`;
+
   const back = useBack();
   const trend = trendData(fund);
   const ranges = availableRanges(trend);
@@ -363,11 +365,15 @@ function FundMain({ fund, me, busy, save }: Props) {
                 <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutFund(me, fund))}>
                   從「{product}」移除這檔
                 </button>
+                <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutProduct(me, product))}>
+                  取消訂閱整個「{product}」
+                </button>
                 <p className="set-note">
                   這檔是整個「{product}」訂閱的一部分。移除後「{product}」照樣訂閱、之後新上架的標的照樣加入，這檔會列在 <Link to="/">我的標的</Link> 的「已移除」，隨時可以加回。
                 </p>
               </>
             )}
+
           </div>
         </section>
       )}

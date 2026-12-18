@@ -18,6 +18,7 @@ export function Mine() {
   // 左滑打開的那一列（同時只開一列）
   const [swiped, setSwiped] = useState<string | null>(null);
 
+
   useEffect(() => {
     api.me().then(setMe, (e: Error) => setError(e.message));
   }, [api]);
@@ -200,7 +201,8 @@ export function Mine() {
               ))}
             </div>
           )}
-          {editing && g.whole && (
+          {/* 整個商品的組底下一直有取消鈕，不用先進編輯（比爾 2026/12/18） */}
+          {g.whole && (
             <button type="button" className="link-danger" disabled={busy} onClick={() => removeWhole(g.name)}>
               取消訂閱整個商品
             </button>
