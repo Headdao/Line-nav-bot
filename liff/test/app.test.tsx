@@ -70,7 +70,16 @@ describe('我的標的', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 中信-Shiller全球多元' })));
     expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: {} });
     await waitFor(() => expect(screen.queryByText('中信-Shiller全球多元')).toBeNull());
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' })));
+    // 先跳確認；按「保留」什麼都不改
+    const calls = put.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('取消訂閱整個「豐收富利」？');
+    expect(screen.getByRole('alertdialog').textContent).toContain('這個商品的 3 檔都會從我的標的拿掉');
+    fireEvent.click(screen.getByRole('button', { name: '保留' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(put.mock.calls.length).toBe(calls);
+    fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' }));
+    await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '取消訂閱整個商品' }).at(-1)!));
     expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {}, excluded: {} });
     await waitFor(() => expect(screen.queryByRole('heading', { name: '豐收富利' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
@@ -477,6 +486,29 @@ describe('搜尋訂閱', () => {
     expect(searchFunds(data, '好利成彰').map((f) => f.code)).toEqual(['DMA112']);
     expect(searchProducts(data, '豐收').map((x) => x.name)).toEqual(['豐收富利']);
     expect(searchProducts(data, '112')).toEqual([]);
+  });
+
+  it('cancelling a whole product from search asks first', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/search', api);
+    fireEvent.click(await screen.findByRole('button', { name: '已訂閱整個豐收富利，按一下取消' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('取消訂閱整個「豐收富利」？');
+    fireEvent.click(document.querySelector('.sheet-backdrop')!); // 點背景＝保留
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '已訂閱整個豐收富利，按一下取消' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: [], placement: {}, excluded: {} });
+  });
+
+  it('the fund page of a whole-product fund can cancel the whole product, after confirming', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/fund/DMA118', api);
+    fireEvent.click(await screen.findByRole('button', { name: '取消訂閱整個「豐收富利」' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: [], placement: {}, excluded: {} });
   });
 
   it('subscribes a whole complete product; others can only be browsed', async () => {

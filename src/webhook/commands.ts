@@ -307,6 +307,25 @@ async function setSeries(users: UserStore, userId: string, name: string, on: boo
   return [text(on ? `✅ 已訂閱整個《${name}》商品。\n輸入「淨值」即可查看。` : `已取消訂閱《${name}》。`)];
 }
 
+/** 取消整個商品前先確認（一次拿掉整個商品，已移除清單也會清空）：回覆說明加「確定取消／保留」按鈕 */
+async function askCancelSeries(data: BotData, users: UserStore, userId: string, name: string): Promise<OutMessage[]> {
+  const cur = await users.getSubs(userId);
+  if (!cur.series.includes(name)) return [text(`你沒有訂閱《${name}》。`)];
+  const s = data.catalog.series.find((x) => x.name === name);
+  const ex = new Set(cur.excluded?.[name] ?? []);
+  const heads = new Set((s?.codes ?? []).filter((c) => data.catalog.funds.has(c) && !ex.has(c)).map((c) => siblings(data.catalog, c)[0]));
+  return [
+    text(
+      `要取消訂閱整個《${name}》嗎？
+${heads.size ? `這個商品的 ${heads.size} 檔都會從你的訂閱拿掉，` : ''}之後新上架的標的也不會再自動加入。`,
+      [
+        { label: '確定取消', data: `unseries-ok:${name}`, displayText: `確定取消訂閱 ${name}` },
+        { label: '保留', data: `keep:${name}`, displayText: '保留' },
+      ],
+    ),
+  ];
+}
+
 async function myFunds(data: BotData, users: UserStore, userId: string): Promise<OutMessage[]> {
   const { sub, notice } = await pruneSubs(data, users, userId);
   const pre = notice ? [notice] : [];
@@ -344,7 +363,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
   let m = msg.match(/^取消訂閱\s*(.+)$/);
   if (m) {
     const s = completeSeries(data, m[1]);
-    return s ? setSeries(users, userId, s.name, false) : unsubscribe(data, users, userId, parseCodes(m[1]));
+    return s ? askCancelSeries(data, users, userId, s.name) : unsubscribe(data, users, userId, parseCodes(m[1]));
   }
 
   m = msg.match(/^訂閱\s*(.+)$/);
@@ -416,7 +435,9 @@ export async function handlePostback(postback: string, userId: string, data: Bot
   if (action === 'place' && code && arg) return place(data, users, userId, code, arg);
   if (action === 'sub' && code) return subscribe(data, users, userId, [code]);
   if (action === 'unsub' && code) return unsubscribe(data, users, userId, [code]);
-  if (action === 'unseries' && code) return setSeries(users, userId, code, false);
+  if (action === 'unseries' && code) return askCancelSeries(data, users, userId, code);
+  if (action === 'unseries-ok' && code) return setSeries(users, userId, code, false);
+  if (action === 'keep' && code) return [text(`好的，保留《${code}》。`)];
   return [];
 }
 

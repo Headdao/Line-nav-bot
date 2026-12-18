@@ -1,4 +1,4 @@
-import { baseSubs, coveringProducts, removeGroup, subscribeGroup } from './subs';
+import { baseSubs, clearExcluded, coveringProducts, removeGroup, subscribeGroup } from './subs';
 import type { FundProfile, AlertItem, AlertSetting, FundDetail, FundPerf, Me, Subs } from './types';
 
 /** 帶正負號的數字：+0.03、-0.05、0.00 */
@@ -141,6 +141,12 @@ export function withFund(me: Me, fund: FundDetail): Subs {
 /** 取消整組，並清掉這組的商品設定；整個商品訂閱涵蓋的，記進那些商品的移除清單。 */
 export function withoutFund(me: Me, fund: FundDetail): Subs {
   return removeGroup(base(me), fund.group, coveringProducts(me, fund.products, fund.code));
+}
+
+/** 取消整個商品（連同它的移除清單） */
+export function withoutProduct(me: Me, product: string): Subs {
+  const b = clearExcluded(base(me), product);
+  return { ...b, series: b.series.filter((s) => s !== product) };
 }
 
 /** 選擇排在哪個商品底下（placement 以同組第一個代號為鍵，跟文字指令「放在」一致）。 */

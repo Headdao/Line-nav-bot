@@ -190,7 +190,14 @@ describe('complete series', () => {
     expect(t.indexOf('DMA118/119')).toBeLessThan(t.indexOf('《好利成彰》'));
     const list = await handleText('我的標的', 'U1', data, users);
     expect(list[0].text).toContain('《好利成彰》整個商品');
-    await handlePostback('unseries:好利成彰', 'U1', data, users);
+    // 先問一次；按「保留」不動，「確定取消」才取消
+    const ask = await handlePostback('unseries:好利成彰', 'U1', data, users);
+    expect(ask[0].text).toMatch(/^要取消訂閱整個《好利成彰》嗎？\n這個商品的 \d+ 檔都會從你的訂閱拿掉/);
+    expect(ask[0].quickReply!.items.map((i) => i.action.data)).toEqual(['unseries-ok:好利成彰', 'keep:好利成彰']);
+    expect(users.db.U1.series).toEqual(['好利成彰']);
+    expect((await handlePostback('keep:好利成彰', 'U1', data, users))[0].text).toBe('好的，保留《好利成彰》。');
+    expect(users.db.U1.series).toEqual(['好利成彰']);
+    await handlePostback('unseries-ok:好利成彰', 'U1', data, users);
     expect(users.db.U1.series).toEqual([]);
   });
 
@@ -276,7 +283,7 @@ describe('removing one fund from a whole-product subscription', () => {
     expect(users.db.U1.codes).toEqual([]);
     [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
     expect(t).toContain('DMA094/095');
-    await handleText('取消訂閱 好利成彰', 'U1', data, users);
+    await handlePostback('unseries-ok:好利成彰', 'U1', data, users);
     expect(users.db.U1.codes).toEqual([]);
     expect(users.db.U1.series).toEqual([]);
   });
@@ -284,8 +291,12 @@ describe('removing one fund from a whole-product subscription', () => {
   it('cancelling or re-subscribing the whole product clears its removed list', async () => {
     const users = memUsers();
     users.db.U1 = { codes: [], series: ['好利成彰'], excluded: { 好利成彰: ['DMA094', 'DMA095'] } };
-    await handleText('取消訂閱 好利成彰', 'U1', data, users);
+    const ask = await handleText('取消訂閱 好利成彰', 'U1', data, users);
+    expect(ask[0].text).toContain('要取消訂閱整個《好利成彰》嗎？');
+    expect(users.db.U1.series).toEqual(['好利成彰']);
+    await handlePostback('unseries-ok:好利成彰', 'U1', data, users);
     expect(users.db.U1.excluded).toEqual({});
+    expect((await handleText('取消訂閱 好利成彰', 'U1', data, users))[0].text).toBe('你沒有訂閱《好利成彰》。');
   });
 });
 

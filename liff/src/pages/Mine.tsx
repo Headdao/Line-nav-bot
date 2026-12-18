@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Chevron, MinusCircle } from '../components/Icon';
+import { ConfirmSheet, wholeCancelText } from '../components/ConfirmSheet';
 import { SwipeRow } from '../components/SwipeRow';
 import { TabBar } from '../components/TabBar';
 import { Disclaimer, useApp } from '../lib/context';
@@ -17,6 +18,8 @@ export function Mine() {
   const [busy, setBusy] = useState(false);
   // 左滑打開的那一列（同時只開一列）
   const [swiped, setSwiped] = useState<string | null>(null);
+  // 取消整個商品前的確認（一次拿掉幾十檔，加上已移除清單也會清空）
+  const [confirmWhole, setConfirmWhole] = useState<string | null>(null);
 
   useEffect(() => {
     api.me().then(setMe, (e: Error) => setError(e.message));
@@ -201,12 +204,24 @@ export function Mine() {
             </div>
           )}
           {editing && g.whole && (
-            <button type="button" className="link-danger" disabled={busy} onClick={() => removeWhole(g.name)}>
+            <button type="button" className="link-danger" disabled={busy} onClick={() => setConfirmWhole(g.name)}>
               取消訂閱整個商品
             </button>
           )}
         </section>
       ))}
+
+      {me && confirmWhole && (
+        <ConfirmSheet
+          {...wholeCancelText(me, confirmWhole)}
+          onConfirm={() => {
+            const name = confirmWhole;
+            setConfirmWhole(null);
+            removeWhole(name);
+          }}
+          onCancel={() => setConfirmWhole(null)}
+        />
+      )}
 
       <Link to="/help" className="cell-link">
         使用說明
