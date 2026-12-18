@@ -223,10 +223,14 @@ async function subscribe(data: BotData, users: UserStore, userId: string, codes:
   const known = codes.filter((c) => data.catalog.funds.has(c));
   const unknown = codes.filter((c) => !data.catalog.funds.has(c));
   if (!known.length) return [text(`找不到 ${unknown.join('、')}，請確認代號。`)];
-  const add = known.flatMap((c) => siblings(data.catalog, c));
   let cur = await users.getSubs(userId);
-  // 之前從整個商品移除過的，一併加回
-  for (const c of known) cur = unexclude(data.catalog, cur, c).sub;
+  // 之前從整個商品移除過的，只加回那個商品（由商品涵蓋），不另記單檔，免得日後取消商品時留下來
+  const add: string[] = [];
+  for (const c of known) {
+    const r = unexclude(data.catalog, cur, c);
+    cur = r.sub;
+    if (!r.restored.some((s) => cur.series.includes(s))) add.push(...siblings(data.catalog, c));
+  }
   await users.setSubs(userId, { ...cur, codes: [...new Set([...cur.codes, ...add])].sort() });
   const names = [...new Set(known.map((c) => fundItem(data, c)))];
   const done = text(`✅ 已訂閱：\n${names.join('\n')}${unknown.length ? `\n找不到：${unknown.join('、')}` : ''}\n\n輸入「淨值」即可查看。`);

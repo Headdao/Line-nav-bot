@@ -1,4 +1,4 @@
-import { addBack, baseSubs, coveringProducts, removeGroup } from './subs';
+import { baseSubs, coveringProducts, removeGroup, subscribeGroup } from './subs';
 import type { FundProfile, AlertItem, AlertSetting, FundDetail, FundPerf, Me, Subs } from './types';
 
 /** 帶正負號的數字：+0.03、-0.05、0.00 */
@@ -135,8 +135,7 @@ const base = baseSubs;
 
 /** 訂閱整組（跟文字指令「訂閱 DMA112」一樣，同組代號一起）；之前從整個商品移除過的一併加回。 */
 export function withFund(me: Me, fund: FundDetail): Subs {
-  const b = addBack(base(me), fund.group);
-  return { ...b, codes: [...b.codes, ...fund.group.filter((c) => !b.codes.includes(c))] };
+  return subscribeGroup(base(me), fund.group);
 }
 
 /** 取消整組，並清掉這組的商品設定；整個商品訂閱涵蓋的，記進那些商品的移除清單。 */

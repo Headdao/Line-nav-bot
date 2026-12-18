@@ -272,8 +272,13 @@ describe('removing one fund from a whole-product subscription', () => {
     // 訂閱：加回
     await handleText('訂閱 DMA094', 'U1', data, users);
     expect(users.db.U1.excluded).toEqual({});
+    // 只是加回商品，不另記單檔：我的標的不多一列，日後取消商品也不會留下來
+    expect(users.db.U1.codes).toEqual([]);
     [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
     expect(t).toContain('DMA094/095');
+    await handleText('取消訂閱 好利成彰', 'U1', data, users);
+    expect(users.db.U1.codes).toEqual([]);
+    expect(users.db.U1.series).toEqual([]);
   });
 
   it('cancelling or re-subscribing the whole product clears its removed list', async () => {

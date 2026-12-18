@@ -157,9 +157,27 @@ describe('左滑移除', () => {
     swipe(track('摩根-豐收富利PLUS'), -20, 80);
     expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
     swipe(track('摩根-豐收富利PLUS'), -120);
+    // 放手後瀏覽器補的 click 只吞掉，不能把剛滑開的列收回
     fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
-    expect(screen.getByRole('heading', { name: '豐收富利' })).toBeTruthy(); // 沒跳到單檔頁
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('translateX(-88px)');
+    expect(screen.getByRole('heading', { name: '豐收富利' })).toBeTruthy();
+    // 之後再點一下列：收回，不跳到單檔頁
+    fireEvent.pointerDown(track('摩根-豐收富利PLUS'), { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.pointerUp(track('摩根-豐收富利PLUS'), { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
+    expect(screen.getByRole('heading', { name: '豐收富利' })).toBeTruthy();
     expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    // 第二指放開不打斷第一指的手勢
+    const t = track('摩根-豐收富利PLUS');
+    fireEvent.pointerDown(t, { pointerId: 3, pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerMove(t, { pointerId: 3, pointerType: 'touch', clientX: 250, clientY: 100 });
+    fireEvent.pointerUp(t, { pointerId: 4, pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.pointerCancel(t, { pointerId: 4, pointerType: 'touch' });
+    fireEvent.pointerMove(t, { pointerId: 3, pointerType: 'touch', clientX: 180, clientY: 100 });
+    fireEvent.pointerUp(t, { pointerId: 3, pointerType: 'touch', clientX: 180, clientY: 100 });
+    expect(t.style.transform).toBe('translateX(-88px)');
+    fireEvent.pointerDown(t, { pointerId: 5, pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
     // 只開一列：滑開另一列，前一列收回
     swipe(track('摩根-豐收富利PLUS'), -120);
     swipe(track('中信-Shiller全球多元'), -120);
@@ -256,7 +274,8 @@ describe('單檔頁', () => {
     expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA118', 'DMA119'] } });
     const on = await screen.findByRole('button', { name: '訂閱' });
     await act(async () => fireEvent.click(on));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129', 'DMA118', 'DMA119'], series: ['豐收富利'], placement: {}, excluded: {} });
+    // 只加回商品，不另記單檔（不然取消整個商品時會留下來）
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: {} });
   });
 
   it('unsubscribes and subscribes the whole group', async () => {
@@ -403,6 +422,16 @@ describe('搜尋 helpers', () => {
     expect(toggleFund({ ...me, series: [] }, f, true).codes).toEqual(['DMA112', 'DMA113']);
     expect(toggleFund({ ...me, codes: ['DMA112', 'DMA113', 'DMA128'], placement: { DMA112: '好利成彰' } }, f, false)).toMatchObject({ codes: ['DMA128'], placement: {} });
     expect(toggleProduct(me, '好利成彰', false).series).toEqual([]);
+    // 從整個商品移除過的，搜尋頁按訂閱只加回商品，不另記單檔
+    const removed = { ...me, excluded: { 好利成彰: ['DMA112', 'DMA113'] } };
+    expect(toggleFund(removed, f, true)).toMatchObject({ codes: [], excluded: {} });
+  });
+
+  it('加回 under one product leaves an overlapping product alone', async () => {
+    const { addBack } = await import('../src/lib/subs');
+    const b = { codes: [], series: ['A', 'B'], placement: {}, excluded: { A: ['DMA112', 'DMA113'], B: ['DMA112', 'DMA113', 'DMA128'] } };
+    expect(addBack(b, ['DMA112', 'DMA113'], 'A').excluded).toEqual({ B: ['DMA112', 'DMA113', 'DMA128'] });
+    expect(addBack(b, ['DMA112', 'DMA113']).excluded).toEqual({ B: ['DMA128'] });
   });
 });
 

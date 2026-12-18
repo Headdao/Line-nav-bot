@@ -55,7 +55,7 @@ export function Mine() {
 
   // 整個商品的列：只從這個商品移除（記進移除清單，商品照樣訂閱）；單檔的列：取消訂閱
   const removeRow = (g: MyGroup, row: MyRow) => me && save(removeGroup(baseSubs(me), row.codes, g.whole ? [g.name] : []));
-  const addBackRow = (codes: string[]) => me && save(addBack(baseSubs(me), codes));
+  const addBackRow = (g: MyGroup, codes: string[]) => me && save(addBack(baseSubs(me), codes, g.name));
   const removeWhole = (name: string) => {
     if (!me) return;
     const b = clearExcluded(baseSubs(me), name);
@@ -194,7 +194,7 @@ export function Mine() {
             <div className="excluded" aria-label={`${g.name} 已移除的標的`}>
               <span className="excluded-head">已移除：{g.excluded.map((x) => x.name).join('、')}</span>
               {g.excluded.map((x) => (
-                <button key={x.codes.join(',')} type="button" className="excluded-add" disabled={busy} aria-label={`加回 ${x.name}`} onClick={() => addBackRow(x.codes)}>
+                <button key={x.codes.join(',')} type="button" className="excluded-add" disabled={busy} aria-label={`加回 ${x.name}`} onClick={() => addBackRow(g, x.codes)}>
                   加回 {x.name}
                 </button>
               ))}

@@ -107,17 +107,24 @@ export function SwipeRow({
           // 最多拉到鈕寬再多一點點，往右不超過原位
           setDrag(Math.min(0, Math.max(-SWIPE_ACTION_WIDTH * 1.25, gesture.base + dx)));
         }}
-        onPointerUp={end}
-        onPointerCancel={() => {
+        // 滑鼠拖連結會變成瀏覽器的拖放，手勢就斷了（電腦版 LINE）
+        onDragStart={(e) => e.preventDefault()}
+        onPointerUp={(e) => g.current?.id === e.pointerId && end()}
+        onPointerCancel={(e) => {
+          if (g.current?.id !== e.pointerId) return; // 第二指不打斷手勢
           g.current = null;
           setDrag(null);
         }}
         onClickCapture={(e) => {
-          if (swallowClick.current || open) {
+          // 滑完放手後瀏覽器會補一個 click：只吞掉，不能當成「點列收回」，不然剛滑開就又關上
+          if (swallowClick.current) {
             e.preventDefault();
             e.stopPropagation();
             swallowClick.current = false;
-            if (open) onOpenChange(false);
+          } else if (open) {
+            e.preventDefault();
+            e.stopPropagation();
+            onOpenChange(false);
           }
         }}
       >

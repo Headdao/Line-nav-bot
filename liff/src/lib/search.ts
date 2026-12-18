@@ -1,4 +1,4 @@
-import { addBack, baseSubs, clearExcluded, coveringProducts } from './subs';
+import { baseSubs, clearExcluded, coveringProducts, subscribeGroup } from './subs';
 import type { FundList, FundSummary, Me, ProductInfo, Subs } from './types';
 
 /** 同組代號只列一次，一律用同組第一個代號（group[0]）那筆，跟 searchFunds 一致，不受清單順序影響。 */
@@ -55,10 +55,7 @@ const base = baseSubs;
 
 export function toggleFund(me: Me, f: FundSummary, on: boolean): Subs {
   const b = base(me);
-  if (on) {
-    const a = addBack(b, f.group);
-    return { ...a, codes: [...a.codes, ...f.group.filter((c) => !a.codes.includes(c))] };
-  }
+  if (on) return subscribeGroup(b, f.group);
   const placement = Object.fromEntries(Object.entries(b.placement).filter(([k]) => !f.group.includes(k)));
   return { ...b, codes: b.codes.filter((c) => !f.group.includes(c)), placement };
 }
