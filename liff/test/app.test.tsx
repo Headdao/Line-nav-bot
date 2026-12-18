@@ -122,6 +122,55 @@ describe('編輯模式邊界', () => {
   });
 });
 
+describe('左滑移除', () => {
+  const track = (name: string) => screen.getByText(name).closest('.swipe-track') as HTMLElement;
+  const swipe = (el: HTMLElement, dx: number, dy = 0) => {
+    fireEvent.pointerDown(el, { pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerMove(el, { pointerId: 1, pointerType: 'touch', clientX: 300 + dx / 2, clientY: 100 + dy / 2 });
+    fireEvent.pointerMove(el, { pointerId: 1, pointerType: 'touch', clientX: 300 + dx, clientY: 100 + dy });
+    fireEvent.pointerUp(el, { pointerId: 1, pointerType: 'touch', clientX: 300 + dx, clientY: 100 + dy });
+  };
+
+  it('swipe left shows the trash button for whole-product and single funds alike', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/', api);
+    await screen.findByRole('heading', { name: '豐收富利' });
+    // 沒滑開時垃圾桶藏著，螢幕閱讀器也讀不到
+    expect(screen.queryByRole('button', { name: '移除 摩根-豐收富利PLUS' })).toBeNull();
+    swipe(track('摩根-豐收富利PLUS'), -120);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('translateX(-88px)');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 摩根-豐收富利PLUS' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA114', 'DMA115'] } });
+    expect(await screen.findByText('已移除：摩根-豐收富利PLUS')).toBeTruthy();
+    // 單檔訂閱同樣可以左滑
+    swipe(track('中信-Shiller全球多元'), -120);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 中信-Shiller全球多元' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA114', 'DMA115'] } });
+  });
+
+  it('a short swipe or a vertical scroll does not open; tapping an open row closes it without leaving', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { name: '豐收富利' });
+    swipe(track('摩根-豐收富利PLUS'), -30);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    swipe(track('摩根-豐收富利PLUS'), -20, 80);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    swipe(track('摩根-豐收富利PLUS'), -120);
+    fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
+    expect(screen.getByRole('heading', { name: '豐收富利' })).toBeTruthy(); // 沒跳到單檔頁
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    // 只開一列：滑開另一列，前一列收回
+    swipe(track('摩根-豐收富利PLUS'), -120);
+    swipe(track('中信-Shiller全球多元'), -120);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    expect(track('中信-Shiller全球多元').style.transform).toBe('translateX(-88px)');
+    // 進編輯模式收回，改用減號
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    expect(document.querySelector('.swipe-track')).toBeNull();
+  });
+});
+
 describe('單檔頁 helpers', () => {
   it('formats signs, period order and the distribution rate', async () => {
     const { signed, pct, periodOrder, perfsDiffer, distOf, navRows } = await import('../src/lib/fund');

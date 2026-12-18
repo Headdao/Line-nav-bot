@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Chevron, MinusCircle } from '../components/Icon';
+import { SwipeRow } from '../components/SwipeRow';
 import { TabBar } from '../components/TabBar';
 import { Disclaimer, useApp } from '../lib/context';
 import { formatCodes, headlineDate } from '../lib/format';
@@ -14,6 +15,8 @@ export function Mine() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 左滑打開的那一列（同時只開一列）
+  const [swiped, setSwiped] = useState<string | null>(null);
 
   useEffect(() => {
     api.me().then(setMe, (e: Error) => setError(e.message));
@@ -66,7 +69,14 @@ export function Mine() {
     <div className="page">
       <header className="hero">
         {me && me.groups.length > 0 && (
-          <button type="button" className={`hero-action${editing ? ' done' : ''}`} onClick={() => setEditing(!editing)}>
+          <button
+            type="button"
+            className={`hero-action${editing ? ' done' : ''}`}
+            onClick={() => {
+              setSwiped(null);
+              setEditing(!editing);
+            }}
+          >
             {editing ? '完成' : '編輯'}
           </button>
         )}
@@ -126,14 +136,9 @@ export function Mine() {
           </div>
           {g.rows.length > 0 && (
             <div className="card">
-              {g.rows.map((r) => (
-                <div key={r.codes.join(',')} className="row">
-                  {editing && r.removable && (
-                    <button type="button" className="row-remove" aria-label={`移除 ${r.name}`} disabled={busy} onClick={() => removeRow(g, r)}>
-                      <MinusCircle />
-                    </button>
-                  )}
-                  {/* 編輯時不跳頁，避免要按減號卻誤觸進單檔頁 */}
+              {g.rows.map((r) => {
+                const key = `${g.name}|${r.codes.join(',')}`;
+                const link = (
                   <Link
                     to={`/fund/${r.codes[0]}`}
                     className="row-link"
@@ -154,8 +159,35 @@ export function Mine() {
                     </div>
                     {!editing && <Chevron />}
                   </Link>
-                </div>
-              ))}
+                );
+                // 平常可左滑移除（整個商品內的標的與單檔都一樣，比爾 2026/12/18）；編輯模式用左邊的減號
+                if (!editing && r.removable) {
+                  return (
+                    <SwipeRow
+                      key={key}
+                      label={r.name}
+                      open={swiped === key}
+                      disabled={busy}
+                      onStart={() => swiped && swiped !== key && setSwiped(null)}
+                      onOpenChange={(o) => setSwiped(o ? key : null)}
+                      onRemove={() => removeRow(g, r)}
+                    >
+                      {link}
+                    </SwipeRow>
+                  );
+                }
+                return (
+                  <div key={key} className="row">
+                    {editing && r.removable && (
+                      <button type="button" className="row-remove" aria-label={`移除 ${r.name}`} disabled={busy} onClick={() => removeRow(g, r)}>
+                        <MinusCircle />
+                      </button>
+                    )}
+                    {/* 編輯時不跳頁，避免要按減號卻誤觸進單檔頁 */}
+                    {link}
+                  </div>
+                );
+              })}
             </div>
           )}
           {g.excluded && g.excluded.length > 0 && (
