@@ -25,14 +25,25 @@ export function searchFunds(data: FundList, query: string): FundSummary[] {
   const q = normalize(query);
   if (!q) return [];
   const code = /^(?:dma)?(\d{1,3})$/.exec(q);
+  // 商品名以商品清單為準（不只靠每檔帶的 series），商品裡有的帳戶都算
+  const inProducts = new Map<string, string[]>();
+  for (const s of data.series) for (const c of s.codes) inProducts.set(c, [...(inProducts.get(c) ?? []), s.name]);
   const hit = (f: FundSummary) => {
     if (code) return f.group.some((c) => c === `DMA${code[1].padStart(3, '0')}` || (code[1].length >= 2 && c.endsWith(code[1])));
-    const hay = normalize([f.name, f.rawName, f.manager ?? '', ...f.series, ...f.group].join(' '));
+    const products = f.group.flatMap((c) => inProducts.get(c) ?? []);
+    const hay = normalize([f.name, f.rawName, f.manager ?? '', ...f.series, ...products, ...f.group].join(' '));
     return hay.includes(q);
   };
   const byHead = new Map(data.funds.map((f) => [f.code, f]));
   const found = new Set(data.funds.filter(hit).map((f) => f.group[0] ?? f.code));
   return [...found].sort().map((c) => byHead.get(c)!).filter(Boolean);
+}
+
+/** 名稱符合的商品（打代號時不比對） */
+export function searchProducts(data: FundList, query: string): ProductInfo[] {
+  const q = normalize(query);
+  if (!q || /^(?:dma)?\d{1,3}$/.test(q)) return [];
+  return data.series.filter((s) => normalize(s.name).includes(q));
 }
 
 /** 某商品裡的帳戶（同組只列一次）。 */

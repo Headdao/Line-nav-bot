@@ -4,7 +4,7 @@ import { Chevron, Icon } from '../components/Icon';
 import { TabBar } from '../components/TabBar';
 import { Disclaimer, useApp } from '../lib/context';
 import { formatCodes } from '../lib/format';
-import { productFunds, rowState, searchFunds, toggleFund, toggleProduct, type RowState } from '../lib/search';
+import { productFunds, rowState, searchFunds, searchProducts, toggleFund, toggleProduct, type RowState } from '../lib/search';
 import type { FundList, FundSummary, Me, ProductInfo, Subs } from '../lib/types';
 
 /** 結果太多時只列前面這些，請使用者再縮小範圍 */
@@ -75,6 +75,7 @@ export function Search() {
   }
 
   const results = useMemo(() => (data && query ? searchFunds(data, query) : []), [data, query]);
+  const products = useMemo(() => (data && query ? searchProducts(data, query) : []), [data, query]);
   // 正在打字時以搜尋結果為主，商品瀏覽等網址同步後自然清掉
   const product = query ? null : (data?.series.find((s) => s.name === p) ?? null);
   const productList = data && product ? productFunds(data, product) : [];
@@ -101,9 +102,9 @@ export function Search() {
         </h1>
         <label className="search-box">
           <Icon name="search" size={18} color="#A1A1A6" />
-          <input type="search" aria-label="搜尋帳戶或商品" placeholder="名稱、代號或投信" value={input} onChange={(e) => onInput(e.target.value)} enterKeyHint="search" />
+          <input type="search" aria-label="搜尋帳戶或商品" placeholder="名稱、代號、投信或商品" value={input} onChange={(e) => onInput(e.target.value)} enterKeyHint="search" />
         </label>
-        <p className="hero-hint">可輸入名稱、代號（DMA112）或投信。</p>
+        <p className="hero-hint">可輸入名稱、代號（DMA112）、投信或商品名。</p>
       </header>
 
       {error && (
@@ -139,6 +140,20 @@ export function Search() {
         </section>
       )}
 
+      {data && !product && query && products.length > 0 && (
+        <section className="group" aria-label="符合的商品">
+          <div className="group-head col">
+            <h2>商品</h2>
+            <span>整個商品訂閱後，之後新增的帳戶會自動加入。點商品名可看裡面的帳戶。</span>
+          </div>
+          {/* 點進商品時清掉關鍵字，不然畫面仍停在搜尋結果 */}
+          <ProductRows list={products} data={data} me={me} busy={busy} save={save} onOpen={() => {
+            clearTimeout(timer.current);
+            setInput('');
+          }} />
+        </section>
+      )}
+
       {data && !product && query && (
         <section className="group" aria-label="搜尋結果">
           <div className="group-head">
@@ -156,28 +171,13 @@ export function Search() {
         </section>
       )}
 
-      {data && !product && (
+      {data && !product && !query && (
         <section className="group" aria-label="依商品訂閱">
           <div className="group-head col">
             <h2>依商品訂閱</h2>
             <span>整個商品訂閱後，之後新增的帳戶會自動加入。點商品名可看裡面的帳戶。</span>
           </div>
-          <div className="card">
-            {data.series.map((s) => (
-              <div key={s.name} className="row">
-                <Link to={`/search?p=${encodeURIComponent(s.name)}`} className="row-link">
-                  <div className="row-main">
-                    <span className="row-name">{s.name}</span>
-                    <span className="row-sub">
-                      {productFunds(data, s).length} 個帳戶{s.complete ? '' : '・逐檔訂閱'}
-                    </span>
-                  </div>
-                  {!(s.complete && me) && <Chevron />}
-                </Link>
-                {s.complete && me && <ProductButton me={me} product={s} busy={busy} save={save} />}
-              </div>
-            ))}
-          </div>
+          <ProductRows list={data.series} data={data} me={me} busy={busy} save={save} />
         </section>
       )}
 
@@ -188,6 +188,41 @@ export function Search() {
       <Disclaimer />
       <div className="spacer" />
       <TabBar />
+    </div>
+  );
+}
+
+function ProductRows({
+  list,
+  data,
+  me,
+  busy,
+  save,
+  onOpen,
+}: {
+  list: ProductInfo[];
+  data: FundList;
+  me: Me | null;
+  busy: boolean;
+  save: (s: Subs) => void;
+  onOpen?: () => void;
+}) {
+  return (
+    <div className="card">
+      {list.map((s) => (
+        <div key={s.name} className="row">
+          <Link to={`/search?p=${encodeURIComponent(s.name)}`} className="row-link" onClick={onOpen}>
+            <div className="row-main">
+              <span className="row-name">{s.name}</span>
+              <span className="row-sub">
+                {productFunds(data, s).length} 個帳戶{s.complete ? '' : '・逐檔訂閱'}
+              </span>
+            </div>
+            {!(s.complete && me) && <Chevron />}
+          </Link>
+          {s.complete && me && <ProductButton me={me} product={s} busy={busy} save={save} />}
+        </div>
+      ))}
     </div>
   );
 }
