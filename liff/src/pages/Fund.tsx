@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { ConfirmSheet, wholeCancelText } from '../components/ConfirmSheet';
 import { Icon } from '../components/Icon';
 import { SubHead } from '../components/SubHead';
 import { ApiError } from '../lib/api';
@@ -173,7 +172,7 @@ function FundMain({ fund, me, busy, save }: Props) {
   const product = currentProduct(me, fund);
   const multi = fund.products.length > 1;
   const base = `/fund/${fund.code}`;
-  const [confirmWhole, setConfirmWhole] = useState(false);
+
   const back = useBack();
   const trend = trendData(fund);
   const ranges = availableRanges(trend);
@@ -366,7 +365,7 @@ function FundMain({ fund, me, busy, save }: Props) {
                 <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutFund(me, fund))}>
                   從「{product}」移除這檔
                 </button>
-                <button type="button" className="set-row set-danger" disabled={busy} onClick={() => setConfirmWhole(true)}>
+                <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutProduct(me, product))}>
                   取消訂閱整個「{product}」
                 </button>
                 <p className="set-note">
@@ -374,16 +373,7 @@ function FundMain({ fund, me, busy, save }: Props) {
                 </p>
               </>
             )}
-            {confirmWhole && (
-              <ConfirmSheet
-                {...wholeCancelText(me, product)}
-                onConfirm={() => {
-                  setConfirmWhole(false);
-                  save(withoutProduct(me, product));
-                }}
-                onCancel={() => setConfirmWhole(false)}
-              />
-            )}
+
           </div>
         </section>
       )}

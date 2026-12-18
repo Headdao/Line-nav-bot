@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ConfirmSheet, wholeCancelText } from '../components/ConfirmSheet';
 import { Chevron, Icon } from '../components/Icon';
 import { TabBar } from '../components/TabBar';
 import { Disclaimer, useApp } from '../lib/context';
@@ -230,27 +229,14 @@ function ProductRows({
 
 function ProductButton({ me, product, busy, save, wide }: { me: Me; product: ProductInfo; busy: boolean; save: (s: Subs) => void; wide?: boolean }) {
   const on = me.series.includes(product.name);
-  const [confirm, setConfirm] = useState(false);
   return (
-    <>
-    {confirm && (
-      <ConfirmSheet
-        {...wholeCancelText(me, product.name)}
-        onConfirm={() => {
-          setConfirm(false);
-          save(toggleProduct(me, product.name, false));
-        }}
-        onCancel={() => setConfirm(false)}
-      />
-    )}
     <button
       type="button"
       className={`sub-btn${on ? ' on' : ''}${wide ? ' wide' : ''}`}
       disabled={busy}
       aria-pressed={on}
       aria-label={on ? `已訂閱整個${product.name}，按一下取消` : `訂閱整個${product.name}`}
-      // 取消整個商品先確認；訂閱直接做
-      onClick={() => (on ? setConfirm(true) : save(toggleProduct(me, product.name, true)))}
+      onClick={() => save(toggleProduct(me, product.name, !on))}
     >
       {on ? (
         <>
@@ -263,7 +249,6 @@ function ProductButton({ me, product, busy, save, wide }: { me: Me; product: Pro
         '訂閱全部'
       )}
     </button>
-    </>
   );
 }
 
