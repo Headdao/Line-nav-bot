@@ -45,6 +45,17 @@ export interface Subscription {
   series: string[];
   /** 單檔訂閱要放在哪個商品下：組內第一個代號 → 商品名稱。未指定時用主要商品。 */
   placement?: Record<string, string>;
+  /**
+   * 整個商品訂閱裡移除的標的：商品名稱 → 代號（同組代號都列）。商品之後新上架的標的照樣自動加入，
+   * 只有這裡列的不顯示（比爾 2026/12/18）。
+   */
+  excluded?: Record<string, string[]>;
+}
+
+/** 整個商品訂閱實際顯示的代號（扣掉移除的） */
+export function seriesCodes(sub: Subscription, s: { name: string; codes: string[] }): string[] {
+  const ex = new Set(sub.excluded?.[s.name] ?? []);
+  return s.codes.filter((c) => !ex.has(c));
 }
 
 export const catalogToJSON = (c: Catalog) => ({ funds: Object.fromEntries(c.funds), series: c.series });
@@ -123,7 +134,7 @@ export function buildSubscriptionLines(
   opts: ReportOptions = {},
 ): ReportLine[] {
   const subSeries = catalog.series.filter((s) => s.complete && sub.series.includes(s.name));
-  const covered = new Set(subSeries.flatMap((s) => s.codes));
+  const covered = new Set(subSeries.flatMap((s) => seriesCodes(sub, s)));
   // 單檔訂閱依使用者指定的商品分組，未指定或已無該商品時用主要商品
   const byTarget = new Map<string, string[]>();
   for (const c of sub.codes.filter((x) => !covered.has(x))) {
@@ -137,7 +148,7 @@ export function buildSubscriptionLines(
     const s = catalog.series.find((x) => x.name === target);
     lines.push(...buildLines(s ? withSeries(catalog, s) : catalog, navs, cs, opts));
   }
-  for (const s of subSeries) lines.push(...buildLines(withSeries(catalog, s), navs, s.codes, opts));
+  for (const s of subSeries) lines.push(...buildLines(withSeries(catalog, s), navs, seriesCodes(sub, s), opts));
   const seenClosed = new Set<string>();
   const seenLine = new Set<string>();
   return lines

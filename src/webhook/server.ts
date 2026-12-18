@@ -93,15 +93,16 @@ const users: UserStore = {
       codes: (s.get('codes') as string[] | undefined) ?? [],
       series: (s.get('series') as string[] | undefined) ?? [],
       placement: (s.get('placement') as Record<string, string> | undefined) ?? {},
+      excluded: (s.get('excluded') as Record<string, string[]> | undefined) ?? {},
     };
   },
   async setSubs(userId, sub) {
-    // 這四欄整欄取代（取消的 placement 會真的刪掉），displayName、shortId 等其他欄位保留
+    // 這五欄整欄取代（取消的 placement、加回的 excluded 會真的刪掉），displayName、shortId 等其他欄位保留
     await db
       .doc(`users/${userId}`)
       .set(
-        { codes: sub.codes, series: sub.series, placement: sub.placement ?? {}, updatedAt: new Date().toISOString() },
-        { mergeFields: ['codes', 'series', 'placement', 'updatedAt'] },
+        { codes: sub.codes, series: sub.series, placement: sub.placement ?? {}, excluded: sub.excluded ?? {}, updatedAt: new Date().toISOString() },
+        { mergeFields: ['codes', 'series', 'placement', 'excluded', 'updatedAt'] },
       );
   },
 };

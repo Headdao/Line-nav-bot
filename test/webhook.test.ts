@@ -252,6 +252,43 @@ describe('complete series', () => {
   });
 });
 
+describe('removing one fund from a whole-product subscription', () => {
+  it('keeps the product, hides the fund, and 訂閱 adds it back', async () => {
+    const users = memUsers();
+    await handleText('訂閱 好利成彰', 'U1', data, users);
+    let [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t).toContain('DMA094/095');
+    const out = await handleText('取消訂閱 DMA094', 'U1', data, users);
+    expect(out[0].text).toContain('已取消訂閱 DMA094/095。');
+    expect(out[0].text).toContain('《好利成彰》其他標的照常顯示；要加回，輸入「訂閱 DMA094」。');
+    expect(users.db.U1.series).toEqual(['好利成彰']);
+    expect(users.db.U1.excluded).toEqual({ 好利成彰: ['DMA094', 'DMA095'] });
+    [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t).toContain('《好利成彰》');
+    expect(t).not.toContain('DMA094/095');
+    expect((await handleText('我的標的', 'U1', data, users))[0].text).toMatch(/《好利成彰》整個商品（已移除：.+）/);
+    // 再取消一次：已經移除了
+    expect((await handleText('取消訂閱 DMA094', 'U1', data, users))[0].text).toBe('你沒有訂閱這檔標的。');
+    // 訂閱：加回
+    await handleText('訂閱 DMA094', 'U1', data, users);
+    expect(users.db.U1.excluded).toEqual({});
+    // 只是加回商品，不另記單檔：我的標的不多一列，日後取消商品也不會留下來
+    expect(users.db.U1.codes).toEqual([]);
+    [t] = (await handleText('淨值', 'U1', data, users)).map((m) => m.text);
+    expect(t).toContain('DMA094/095');
+    await handleText('取消訂閱 好利成彰', 'U1', data, users);
+    expect(users.db.U1.codes).toEqual([]);
+    expect(users.db.U1.series).toEqual([]);
+  });
+
+  it('cancelling or re-subscribing the whole product clears its removed list', async () => {
+    const users = memUsers();
+    users.db.U1 = { codes: [], series: ['好利成彰'], excluded: { 好利成彰: ['DMA094', 'DMA095'] } };
+    await handleText('取消訂閱 好利成彰', 'U1', data, users);
+    expect(users.db.U1.excluded).toEqual({});
+  });
+});
+
 describe('delisted subscriptions', () => {
   it('removes delisted codes and series and tells the user', async () => {
     const users = memUsers();

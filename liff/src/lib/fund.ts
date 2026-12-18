@@ -1,3 +1,4 @@
+import { baseSubs, coveringProducts, removeGroup, subscribeGroup } from './subs';
 import type { FundProfile, AlertItem, AlertSetting, FundDetail, FundPerf, Me, Subs } from './types';
 
 /** 帶正負號的數字：+0.03、-0.05、0.00 */
@@ -115,7 +116,7 @@ export type SubState = 'none' | 'single' | 'whole';
  */
 export function subState(me: Me | null, fund: FundDetail): SubState {
   if (!me) return 'none';
-  if (fund.products.some((p) => me.series.includes(p))) return 'whole';
+  if (coveringProducts(me, fund.products, fund.code).length) return 'whole';
   if (fund.group.some((c) => me.codes.includes(c))) return 'single';
   return 'none';
 }
@@ -124,25 +125,22 @@ export function subState(me: Me | null, fund: FundDetail): SubState {
 export function currentProduct(me: Me | null, fund: FundDetail): string {
   const g = me?.groups.find((x) => x.rows.some((r) => r.codes.includes(fund.code)));
   if (g) return g.name;
-  const whole = fund.products.find((p) => me?.series.includes(p));
+  const whole = me ? coveringProducts(me, fund.products, fund.code)[0] : undefined;
   if (whole) return whole;
   const want = me?.placement[fund.group[0]];
   return want && fund.products.includes(want) ? want : fund.primarySeries;
 }
 
-const base = (me: Me): Subs => ({ codes: me.codes, series: me.series, placement: me.placement });
+const base = baseSubs;
 
-/** 訂閱整組（跟文字指令「訂閱 DMA112」一樣，同組代號一起）。 */
+/** 訂閱整組（跟文字指令「訂閱 DMA112」一樣，同組代號一起）；之前從整個商品移除過的一併加回。 */
 export function withFund(me: Me, fund: FundDetail): Subs {
-  const b = base(me);
-  return { ...b, codes: [...b.codes, ...fund.group.filter((c) => !b.codes.includes(c))] };
+  return subscribeGroup(base(me), fund.group);
 }
 
-/** 取消整組，並清掉這組的商品設定。 */
+/** 取消整組，並清掉這組的商品設定；整個商品訂閱涵蓋的，記進那些商品的移除清單。 */
 export function withoutFund(me: Me, fund: FundDetail): Subs {
-  const b = base(me);
-  const placement = Object.fromEntries(Object.entries(b.placement).filter(([k]) => !fund.group.includes(k)));
-  return { ...b, codes: b.codes.filter((c) => !fund.group.includes(c)), placement };
+  return removeGroup(base(me), fund.group, coveringProducts(me, fund.products, fund.code));
 }
 
 /** 選擇排在哪個商品底下（placement 以同組第一個代號為鍵，跟文字指令「放在」一致）。 */

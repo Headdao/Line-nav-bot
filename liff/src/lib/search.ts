@@ -1,3 +1,4 @@
+import { baseSubs, clearExcluded, coveringProducts, subscribeGroup } from './subs';
 import type { FundList, FundSummary, Me, ProductInfo, Subs } from './types';
 
 /** 同組代號只列一次，一律用同組第一個代號（group[0]）那筆，跟 searchFunds 一致，不受清單順序影響。 */
@@ -45,21 +46,21 @@ export type RowState = 'none' | 'single' | 'whole';
 /** 跟單檔頁同規則：整個商品訂閱涵蓋優先，再看單檔訂閱。 */
 export function rowState(me: Me | null, f: FundSummary, products: ProductInfo[]): RowState {
   if (!me) return 'none';
-  const covering = products.filter((p) => p.complete && me.series.includes(p.name) && p.codes.includes(f.code));
+  const covering = products.filter((p) => p.complete && p.codes.includes(f.code) && coveringProducts(me, [p.name], f.code).length);
   if (covering.length) return 'whole';
   return f.group.some((c) => me.codes.includes(c)) ? 'single' : 'none';
 }
 
-const base = (me: Me): Subs => ({ codes: me.codes, series: me.series, placement: me.placement });
+const base = baseSubs;
 
 export function toggleFund(me: Me, f: FundSummary, on: boolean): Subs {
   const b = base(me);
-  if (on) return { ...b, codes: [...b.codes, ...f.group.filter((c) => !b.codes.includes(c))] };
+  if (on) return subscribeGroup(b, f.group);
   const placement = Object.fromEntries(Object.entries(b.placement).filter(([k]) => !f.group.includes(k)));
   return { ...b, codes: b.codes.filter((c) => !f.group.includes(c)), placement };
 }
 
 export function toggleProduct(me: Me, name: string, on: boolean): Subs {
-  const b = base(me);
+  const b = clearExcluded(base(me), name);
   return { ...b, series: on ? [...b.series.filter((s) => s !== name), name] : b.series.filter((s) => s !== name) };
 }

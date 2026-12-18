@@ -147,7 +147,7 @@ describe('personal API', () => {
   it('creates the user on first /api/me and returns subscriptions', async () => {
     const { d, ensured } = deps();
     const r = await call(d, 'GET', '/api/me', undefined, 'good');
-    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {}, groups: [], alerts: [], hits: [] });
+    expect(JSON.parse(r.body)).toEqual({ codes: [], series: [], placement: {}, excluded: {}, groups: [], alerts: [], hits: [] });
     expect(r.headers['Cache-Control']).toBe(PRIVATE_CACHE);
     expect(ensured).toEqual(['U1']);
   });
@@ -163,25 +163,42 @@ describe('personal API', () => {
     expect(db.U1.codes).not.toContain('DMA999');
     expect(db.U1.series).toEqual(['好利成彰']);
     expect(db.U1.placement).toEqual({ [multi]: other });
-    // 分組跟「淨值」速報同一套：整個商品的組 whole，單獨訂閱的列可移除
+    // 分組跟「淨值」速報同一套：整個商品的組 whole；每一列都可移除（整個商品的列移除時記進 excluded）
     const groups = JSON.parse(r.body).groups;
     const whole = groups.find((g: any) => g.name === '好利成彰');
     expect(whole.whole).toBe(true);
     const row118 = groups.flatMap((g: any) => g.rows).find((x: any) => x.codes.includes('DMA118'));
     expect(row118).toMatchObject({ codes: ['DMA118', 'DMA119'], removable: true, nav: '9.31' });
-    expect(whole.rows.every((x: any) => !x.removable)).toBe(true);
+    expect(whole.rows.every((x: any) => x.removable)).toBe(true);
     // 文字指令看到同一份
     const mine = await handleText('我的標的', 'U1', data, d.users);
     expect(mine[0].text).toContain('DMA118/119');
   });
 
-  it('does not offer to remove a single fund that a whole-product subscription also covers', async () => {
-    const { d } = deps();
-    const inSeries = catalog.series.find((s) => s.name === '好利成彰')!.codes[0];
-    const r = await call(d, 'PUT', '/api/me/subs', { codes: [inSeries], series: ['好利成彰'] }, 'good');
-    const rows = JSON.parse(r.body).groups.flatMap((g: any) => g.rows);
-    const row = rows.find((x: any) => x.codes.includes(inSeries));
-    expect(row.removable).toBe(false);
+  it('removes one fund from a whole-product subscription and lists it under the product to add back', async () => {
+    const { d, db } = deps();
+    const s = catalog.series.find((x) => x.name === '好利成彰')!;
+    const one = s.codes[0];
+    const group = siblings(catalog, one);
+    // 只給一個代號、小寫：同組補齊；沒訂閱的商品、不在商品裡的代號都丟掉
+    const r = await call(d, 'PUT', '/api/me/subs', { codes: [], series: ['好利成彰'], excluded: { 好利成彰: [one.toLowerCase(), 'DMA999'], 豐收富利: ['DMA118'] } }, 'good');
+    expect(r.status).toBe(200);
+    expect(db.U1.excluded).toEqual({ 好利成彰: group });
+    const body = JSON.parse(r.body);
+    expect(body.excluded).toEqual({ 好利成彰: group });
+    const g = body.groups.find((x: any) => x.name === '好利成彰');
+    expect(g.rows.some((x: any) => x.codes.includes(one))).toBe(false);
+    expect(g.rows.length).toBeGreaterThan(0);
+    expect(g.excluded).toEqual([{ codes: group, name: expect.any(String) }]);
+    // 文字指令「我的標的」也看得到
+    const mine = await handleText('我的標的', 'U1', data, d.users);
+    expect(mine[0].text).toMatch(/《好利成彰》整個商品（已移除：.+）/);
+    // 全部移除：組還在，可加回或取消整個商品
+    const all = await call(d, 'PUT', '/api/me/subs', { codes: [], series: ['好利成彰'], excluded: { 好利成彰: s.codes } }, 'good');
+    const g2 = JSON.parse(all.body).groups.find((x: any) => x.name === '好利成彰');
+    expect(g2.rows).toEqual([]);
+    expect(g2.whole).toBe(true);
+    expect((await call(d, 'PUT', '/api/me/subs', { codes: [], series: [], excluded: { a: 'x' } }, 'good')).status).toBe(400);
   });
 
   it('rejects malformed bodies and records LIFF opens', async () => {

@@ -59,13 +59,19 @@ describe('我的標的', () => {
     renderAt('/', api);
     fireEvent.click(await screen.findByRole('button', { name: '編輯' }));
     expect(screen.queryByRole('navigation', { name: '頁面' })).toBeNull();
-    // 整個商品裡的列不能單獨移除
-    expect(screen.queryByRole('button', { name: '移除 摩根-豐收富利PLUS' })).toBeNull();
+    // 整個商品裡的列也能移除：記進移除清單，商品照樣訂閱，列在組底下可加回（比爾 2026/12/18）
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 摩根-豐收富利PLUS' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA114', 'DMA115'] } });
+    expect(await screen.findByText('已移除：摩根-豐收富利PLUS')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /摩根-豐收富利PLUS/ })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '加回 摩根-豐收富利PLUS' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: {} });
+    await waitFor(() => expect(screen.queryByText(/已移除/)).toBeNull());
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 中信-Shiller全球多元' })));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: {} });
     await waitFor(() => expect(screen.queryByText('中信-Shiller全球多元')).toBeNull());
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' })));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {}, excluded: {} });
     await waitFor(() => expect(screen.queryByRole('heading', { name: '豐收富利' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
@@ -113,6 +119,73 @@ describe('編輯模式邊界', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 貝萊德-趨勢得利' })));
     expect(await screen.findByText(/還沒有訂閱任何標的/)).toBeTruthy();
     expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
+  });
+});
+
+describe('左滑移除', () => {
+  const track = (name: string) => screen.getByText(name).closest('.swipe-track') as HTMLElement;
+  const swipe = (el: HTMLElement, dx: number, dy = 0) => {
+    fireEvent.pointerDown(el, { pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerMove(el, { pointerId: 1, pointerType: 'touch', clientX: 300 + dx / 2, clientY: 100 + dy / 2 });
+    fireEvent.pointerMove(el, { pointerId: 1, pointerType: 'touch', clientX: 300 + dx, clientY: 100 + dy });
+    fireEvent.pointerUp(el, { pointerId: 1, pointerType: 'touch', clientX: 300 + dx, clientY: 100 + dy });
+  };
+
+  it('swipe left shows the trash button for whole-product and single funds alike', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/', api);
+    await screen.findByRole('heading', { name: '豐收富利' });
+    // 沒滑開時垃圾桶藏著，螢幕閱讀器也讀不到
+    expect(screen.queryByRole('button', { name: '移除 摩根-豐收富利PLUS' })).toBeNull();
+    swipe(track('摩根-豐收富利PLUS'), -120);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('translateX(-88px)');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 摩根-豐收富利PLUS' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA114', 'DMA115'] } });
+    expect(await screen.findByText('已移除：摩根-豐收富利PLUS')).toBeTruthy();
+    // 單檔訂閱同樣可以左滑
+    swipe(track('中信-Shiller全球多元'), -120);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 中信-Shiller全球多元' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA114', 'DMA115'] } });
+  });
+
+  it('a short swipe or a vertical scroll does not open; tapping an open row closes it without leaving', async () => {
+    renderAt('/');
+    await screen.findByRole('heading', { name: '豐收富利' });
+    swipe(track('摩根-豐收富利PLUS'), -30);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    swipe(track('摩根-豐收富利PLUS'), -20, 80);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    swipe(track('摩根-豐收富利PLUS'), -120);
+    // 放手後瀏覽器補的 click 只吞掉，不能把剛滑開的列收回
+    fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('translateX(-88px)');
+    expect(screen.getByRole('heading', { name: '豐收富利' })).toBeTruthy();
+    // 之後再點一下列：收回，不跳到單檔頁
+    fireEvent.pointerDown(track('摩根-豐收富利PLUS'), { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.pointerUp(track('摩根-豐收富利PLUS'), { pointerId: 2, pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
+    expect(screen.getByRole('heading', { name: '豐收富利' })).toBeTruthy();
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    // 第二指放開不打斷第一指的手勢
+    const t = track('摩根-豐收富利PLUS');
+    fireEvent.pointerDown(t, { pointerId: 3, pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerMove(t, { pointerId: 3, pointerType: 'touch', clientX: 250, clientY: 100 });
+    fireEvent.pointerUp(t, { pointerId: 4, pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.pointerCancel(t, { pointerId: 4, pointerType: 'touch' });
+    fireEvent.pointerMove(t, { pointerId: 3, pointerType: 'touch', clientX: 180, clientY: 100 });
+    fireEvent.pointerUp(t, { pointerId: 3, pointerType: 'touch', clientX: 180, clientY: 100 });
+    expect(t.style.transform).toBe('translateX(-88px)');
+    fireEvent.pointerDown(t, { pointerId: 5, pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.click(screen.getByText('摩根-豐收富利PLUS'));
+    // 只開一列：滑開另一列，前一列收回
+    swipe(track('摩根-豐收富利PLUS'), -120);
+    swipe(track('中信-Shiller全球多元'), -120);
+    expect(track('摩根-豐收富利PLUS').style.transform).toBe('');
+    expect(track('中信-Shiller全球多元').style.transform).toBe('translateX(-88px)');
+    // 進編輯模式收回，改用減號
+    fireEvent.click(screen.getByRole('button', { name: '編輯' }));
+    expect(document.querySelector('.swipe-track')).toBeNull();
   });
 });
 
@@ -182,7 +255,7 @@ describe('單檔頁', () => {
     expect(screen.getByRole('link', { name: 'PDF' }).getAttribute('href')).toMatch(/112-113\.pdf$/);
   });
 
-  it('says data is pending, and a whole-product fund cannot be removed here', async () => {
+  it('says data is pending, and a whole-product fund offers removal from the product instead of 取消訂閱', async () => {
     renderAt('/fund/DMA118');
     expect(await screen.findByText(/績效資料準備中/)).toBeTruthy();
     expect(screen.getByText('撥回資料準備中。')).toBeTruthy();
@@ -191,16 +264,30 @@ describe('單檔頁', () => {
     expect(screen.getByText(/整個「豐收富利」訂閱的一部分/)).toBeTruthy();
   });
 
+  it('removes a fund covered by a whole product from the fund page, and 訂閱 adds it back', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/fund/DMA118', api);
+    expect(await screen.findByText('已訂閱整個商品')).toBeTruthy();
+    expect(screen.getByText(/移除後「豐收富利」照樣訂閱/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '從「豐收富利」移除這檔' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA118', 'DMA119'] } });
+    const on = await screen.findByRole('button', { name: '訂閱' });
+    await act(async () => fireEvent.click(on));
+    // 只加回商品，不另記單檔（不然取消整個商品時會留下來）
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: {} });
+  });
+
   it('unsubscribes and subscribes the whole group', async () => {
     const api = mockApi();
     const put = vi.spyOn(api, 'putSubs');
     renderAt('/fund/DMA112', api);
     const off = await screen.findByRole('button', { name: '取消訂閱' });
     await act(async () => fireEvent.click(off));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129'], series: ['豐收富利'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: {} });
     const on = await screen.findByRole('button', { name: '訂閱' });
     await act(async () => fireEvent.click(on));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129', 'DMA112', 'DMA113'], series: ['豐收富利'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129', 'DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: {} });
     expect(await screen.findByText('已訂閱')).toBeTruthy();
   });
 
@@ -247,7 +334,7 @@ describe('單檔頁', () => {
     const radio = await screen.findByRole('radio', { name: '好利成彰' });
     await waitFor(() => expect((screen.getByRole('radio', { name: /鑫動100/ }) as HTMLInputElement).checked).toBe(true));
     await act(async () => fireEvent.click(radio));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: { DMA112: '好利成彰' } });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: { DMA112: '好利成彰' }, excluded: {} });
     await waitFor(() => expect((screen.getByRole('radio', { name: '好利成彰' }) as HTMLInputElement).checked).toBe(true));
   });
 
@@ -335,6 +422,16 @@ describe('搜尋 helpers', () => {
     expect(toggleFund({ ...me, series: [] }, f, true).codes).toEqual(['DMA112', 'DMA113']);
     expect(toggleFund({ ...me, codes: ['DMA112', 'DMA113', 'DMA128'], placement: { DMA112: '好利成彰' } }, f, false)).toMatchObject({ codes: ['DMA128'], placement: {} });
     expect(toggleProduct(me, '好利成彰', false).series).toEqual([]);
+    // 從整個商品移除過的，搜尋頁按訂閱只加回商品，不另記單檔
+    const removed = { ...me, excluded: { 好利成彰: ['DMA112', 'DMA113'] } };
+    expect(toggleFund(removed, f, true)).toMatchObject({ codes: [], excluded: {} });
+  });
+
+  it('加回 under one product leaves an overlapping product alone', async () => {
+    const { addBack } = await import('../src/lib/subs');
+    const b = { codes: [], series: ['A', 'B'], placement: {}, excluded: { A: ['DMA112', 'DMA113'], B: ['DMA112', 'DMA113', 'DMA128'] } };
+    expect(addBack(b, ['DMA112', 'DMA113'], 'A').excluded).toEqual({ B: ['DMA112', 'DMA113', 'DMA128'] });
+    expect(addBack(b, ['DMA112', 'DMA113']).excluded).toEqual({ B: ['DMA128'] });
   });
 });
 
@@ -349,10 +446,10 @@ describe('搜尋訂閱', () => {
     expect(screen.getByText('DMA112／113｜鑫動100')).toBeTruthy();
     const btn = await screen.findByRole('button', { name: '訂閱 貝萊德-趨勢得利' });
     await act(async () => fireEvent.click(btn));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {}, excluded: {} });
     const off = await screen.findByRole('button', { name: '已訂閱 貝萊德-趨勢得利，按一下取消' });
     await act(async () => fireEvent.click(off));
-    expect(put).toHaveBeenLastCalledWith({ codes: [], series: [], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: [], placement: {}, excluded: {} });
     expect(screen.getByRole('link', { name: /貝萊德-趨勢得利/ }).getAttribute('href')).toBe('/fund/DMA112');
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
@@ -365,7 +462,7 @@ describe('搜尋訂閱', () => {
     expect(screen.queryByRole('button', { name: '訂閱整個價值大師' })).toBeNull();
     expect(screen.getAllByText('1 個帳戶・逐檔訂閱').length).toBe(2); // 價值大師、鑫動100
     await act(async () => fireEvent.click(all));
-    expect(put).toHaveBeenLastCalledWith({ codes: [], series: ['好利成彰'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: ['好利成彰'], placement: {}, excluded: {} });
     expect(await screen.findByRole('button', { name: '已訂閱整個好利成彰，按一下取消' })).toBeTruthy();
   });
 
