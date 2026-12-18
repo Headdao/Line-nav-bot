@@ -296,3 +296,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .trend-row { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
 .trend-row span { color: var(--sub); }
 .trend-row b { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* 整個商品訂閱裡移除的標的（2026/12/18） */
+.excluded { margin: 8px 4px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.excluded-head { flex-basis: 100%; font-size: 13px; line-height: 1.5; color: var(--sub); }
+.excluded-add { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 15px; font-weight: 600; cursor: pointer; }

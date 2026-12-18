@@ -18,7 +18,7 @@ export interface MyRow {
   nav: string;
   date: string;
   closed: boolean;
-  /** 單獨訂閱的列可在編輯模式移除；只因整個商品訂閱而出現的列不行 */
+  /** 編輯模式可移除（整個商品的列移除時記進 excluded，2026/12/18 起都是 true） */
   removable: boolean;
 }
 
@@ -27,6 +27,8 @@ export interface MyGroup {
   /** 整個商品訂閱 */
   whole: boolean;
   rows: MyRow[];
+  /** 整個商品訂閱裡移除的標的（可加回） */
+  excluded?: { codes: string[]; name: string }[];
 }
 
 export type AlertType = 'navAbove' | 'navBelow';
@@ -57,6 +59,8 @@ export interface Me {
   codes: string[];
   series: string[];
   placement: Record<string, string>;
+  /** 整個商品訂閱裡移除的標的：商品 → 代號 */
+  excluded?: Record<string, string[]>;
   groups: MyGroup[];
   alerts: AlertItem[];
   hits: AlertHitView[];
@@ -66,6 +70,7 @@ export interface Subs {
   codes: string[];
   series: string[];
   placement: Record<string, string>;
+  excluded?: Record<string, string[]>;
 }
 
 /** snapshots/latest.perf 的一筆（SPEC §2.1）。數字是百分比，例如 4.61 = 4.61%。 */

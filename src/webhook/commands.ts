@@ -8,6 +8,7 @@ import { nextBaseDate } from '../core/dist-rule.js';
 import { taipeiNow } from '../core/calendar.js';
 import type { ProfileIndexEntry } from '../job/profiles.js';
 import { UNIFIED_DISCLAIMER } from '../core/app-config.js';
+import { normalizeExcluded, removeFund, unexclude } from '../core/subs.js';
 
 export interface BotData {
   catalog: Catalog;
@@ -223,7 +224,9 @@ async function subscribe(data: BotData, users: UserStore, userId: string, codes:
   const unknown = codes.filter((c) => !data.catalog.funds.has(c));
   if (!known.length) return [text(`找不到 ${unknown.join('、')}，請確認代號。`)];
   const add = known.flatMap((c) => siblings(data.catalog, c));
-  const cur = await users.getSubs(userId);
+  let cur = await users.getSubs(userId);
+  // 之前從整個商品移除過的，一併加回
+  for (const c of known) cur = unexclude(data.catalog, cur, c).sub;
   await users.setSubs(userId, { ...cur, codes: [...new Set([...cur.codes, ...add])].sort() });
   const names = [...new Set(known.map((c) => fundItem(data, c)))];
   const done = text(`✅ 已訂閱：\n${names.join('\n')}${unknown.length ? `\n找不到：${unknown.join('、')}` : ''}\n\n輸入「淨值」即可查看。`);
@@ -258,12 +261,21 @@ async function place(data: BotData, users: UserStore, userId: string, code: stri
 }
 
 async function unsubscribe(data: BotData, users: UserStore, userId: string, codes: string[]): Promise<OutMessage[]> {
-  const remove = new Set(codes.flatMap((c) => (data.catalog.funds.has(c) ? siblings(data.catalog, c) : [c])));
-  const cur = await users.getSubs(userId);
-  const next = cur.codes.filter((c) => !remove.has(c));
-  const placement = Object.fromEntries(Object.entries(cur.placement ?? {}).filter(([k]) => !remove.has(k)));
-  await users.setSubs(userId, { ...cur, codes: next, placement });
-  return [text(next.length === cur.codes.length ? '你沒有訂閱這檔標的。' : `已取消訂閱 ${formatCodes([...remove])}。`)];
+  let cur = await users.getSubs(userId);
+  let single = false;
+  const from = new Set<string>();
+  for (const c of codes) {
+    const r = removeFund(data.catalog, cur, c);
+    cur = r.sub;
+    single ||= r.single;
+    r.from.forEach((s) => from.add(s));
+  }
+  if (!single && !from.size) return [text('你沒有訂閱這檔標的。')];
+  await users.setSubs(userId, cur);
+  const shown = formatCodes([...new Set(codes.flatMap((c) => (data.catalog.funds.has(c) ? siblings(data.catalog, c) : [c])))]);
+  // 整個商品訂閱裡的標的：商品照樣訂閱（之後新上架的照樣加入），只是不再顯示這檔（比爾 2026/12/18）
+  const note = from.size ? `\n《${[...from].join('》《')}》其他標的照常顯示；要加回，輸入「訂閱 ${codes[0]}」。` : '';
+  return [text(`已取消訂閱 ${shown}。${note}`)];
 }
 
 /** 移除已下架的訂閱，回傳整理後的訂閱與提示（沒有下架時提示為 undefined）。 */
@@ -273,7 +285,8 @@ async function pruneSubs(data: BotData, users: UserStore, userId: string): Promi
   const liveSeries = new Set(data.catalog.series.filter((s) => s.complete).map((s) => s.name));
   const goneSeries = sub.series.filter((s) => !liveSeries.has(s));
   if (!goneCodes.length && !goneSeries.length) return { sub };
-  const next = { ...sub, codes: sub.codes.filter((c) => !goneCodes.includes(c)), series: sub.series.filter((s) => liveSeries.has(s)) };
+  const series = sub.series.filter((s) => liveSeries.has(s));
+  const next = { ...sub, codes: sub.codes.filter((c) => !goneCodes.includes(c)), series, ...(sub.excluded ? { excluded: normalizeExcluded(data.catalog, series, sub.excluded) } : {}) };
   await users.setSubs(userId, next);
   const items = [...goneSeries.map((s) => `《${s}》`), ...(goneCodes.length ? [formatCodes(goneCodes)] : [])];
   return { sub: next, notice: text(`⚠️ 你訂閱的 ${items.join('、')} 已從官網下架，已自動移除。`) };
@@ -284,7 +297,9 @@ async function setSeries(users: UserStore, userId: string, name: string, on: boo
   const has = cur.series.includes(name);
   if (on === has) return [text(on ? `你已經訂閱《${name}》了。` : `你沒有訂閱《${name}》。`)];
   const series = on ? [...cur.series, name] : cur.series.filter((s) => s !== name);
-  await users.setSubs(userId, { ...cur, series });
+  // 重新訂閱或取消整個商品：之前移除的清單一併清掉
+  const excluded = Object.fromEntries(Object.entries(cur.excluded ?? {}).filter(([k]) => k !== name));
+  await users.setSubs(userId, { ...cur, series, excluded });
   return [text(on ? `✅ 已訂閱整個《${name}》商品。\n輸入「淨值」即可查看。` : `已取消訂閱《${name}》。`)];
 }
 
@@ -295,7 +310,10 @@ async function myFunds(data: BotData, users: UserStore, userId: string): Promise
   if (!codes.length && !sub.series.length) return [...pre, text('你還沒有訂閱任何標的。\n輸入「訂閱 豐收」或「訂閱 DMA118」開始訂閱。')];
   const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
   const lines = [
-    ...sub.series.map((s) => `• 《${s}》整個商品`),
+    ...sub.series.map((s) => {
+      const ex = [...new Set((sub.excluded?.[s] ?? []).filter((c) => data.catalog.funds.has(c)).map((c) => siblings(data.catalog, c)[0]))];
+      return `• 《${s}》整個商品${ex.length ? `（已移除：${ex.map((h) => displayName(data, h)).join('、')}）` : ''}`;
+    }),
     ...heads.map((h) => `• ${fundItem(data, h)}`),
   ];
   const buttons = [
@@ -415,7 +433,7 @@ export function normalizeSubs(data: BotData, sub: Subscription): Subscription {
     const head = siblings(data.catalog, code)[0];
     if (productNames(data, head).includes(v)) placement[head] = v;
   }
-  return { codes, series, placement };
+  return { codes, series, placement, excluded: normalizeExcluded(data.catalog, series, sub.excluded) };
 }
 
 /** v2 歡迎訊息（SPEC §3.12）：引導點四格選單，不放 LIFF 連結，也不列全部文字指令（打「說明」看）。 */

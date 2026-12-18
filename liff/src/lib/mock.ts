@@ -12,29 +12,36 @@ export const MOCK_CONFIG: AppConfig = {
   liffId: null,
 };
 
-const row = (codes: string[], name: string, nav: string, removable = true) => ({ codes, name, nav, date: '2026/12/12', closed: false, removable });
+const row = (codes: string[], name: string, nav: string) => ({ codes, name, nav, date: '2026/12/12', closed: false, removable: true });
+
+/** 整個商品「豐收富利」的三列（只靠整個商品訂閱出現）；其他兩組是單檔訂閱 */
+const WHOLE_ROWS = [
+  row(['DMA114', 'DMA115'], '摩根-豐收富利PLUS', '9.48'),
+  row(['DMA116', 'DMA117'], '安聯-豐收富利2 主題趨勢 PLUS', '9.38'),
+  row(['DMA118', 'DMA119'], '中信-豐收富利3 AB雙核心', '9.31'),
+];
 
 export function mockGroups(subs: Subs): MyGroup[] {
-  const all: MyGroup[] = [
-    {
+  const ex = subs.excluded?.['豐收富利'] ?? [];
+  const groups: MyGroup[] = [];
+  if (subs.series.includes('豐收富利')) {
+    const removed = WHOLE_ROWS.filter((r) => r.codes.some((c) => ex.includes(c)));
+    groups.push({
       name: '豐收富利',
       whole: true,
-      rows: [
-        row(['DMA114', 'DMA115'], '摩根-豐收富利PLUS', '9.48', false),
-        row(['DMA116', 'DMA117'], '安聯-豐收富利2 主題趨勢 PLUS', '9.38', false),
-        row(['DMA118', 'DMA119'], '中信-豐收富利3 AB雙核心', '9.31', false),
-      ],
-    },
-    { name: '價值大師', whole: false, rows: [row(['DMA128', 'DMA129'], '中信-Shiller全球多元', '9.94')] },
-    { name: subs.placement.DMA112 ?? '鑫動100', whole: false, rows: [row(['DMA112', 'DMA113'], '貝萊德-趨勢得利', '10.12')] },
+      rows: WHOLE_ROWS.filter((r) => !removed.includes(r)),
+      ...(removed.length ? { excluded: removed.map((r) => ({ codes: r.codes, name: r.name })) } : {}),
+    });
+  }
+  const singles = [
+    { name: '價值大師', rows: [row(['DMA128', 'DMA129'], '中信-Shiller全球多元', '9.94')] },
+    { name: subs.placement.DMA112 ?? '鑫動100', rows: [row(['DMA112', 'DMA113'], '貝萊德-趨勢得利', '10.12')] },
   ];
-  return all
-    .map((g) => ({
-      ...g,
-      whole: subs.series.includes(g.name),
-      rows: g.rows.filter((r) => (subs.series.includes(g.name) && !r.removable) || r.codes.some((c) => subs.codes.includes(c))),
-    }))
-    .filter((g) => g.rows.length);
+  for (const g of singles) {
+    const rows = g.rows.filter((r) => r.codes.some((c) => subs.codes.includes(c)));
+    if (rows.length) groups.push({ name: g.name, whole: false, rows });
+  }
+  return groups;
 }
 
 export const MOCK_HITS: AlertHitView[] = [

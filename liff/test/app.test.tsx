@@ -59,13 +59,19 @@ describe('我的標的', () => {
     renderAt('/', api);
     fireEvent.click(await screen.findByRole('button', { name: '編輯' }));
     expect(screen.queryByRole('navigation', { name: '頁面' })).toBeNull();
-    // 整個商品裡的列不能單獨移除
-    expect(screen.queryByRole('button', { name: '移除 摩根-豐收富利PLUS' })).toBeNull();
+    // 整個商品裡的列也能移除：記進移除清單，商品照樣訂閱，列在組底下可加回（比爾 2026/12/18）
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 摩根-豐收富利PLUS' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA114', 'DMA115'] } });
+    expect(await screen.findByText('已移除：摩根-豐收富利PLUS')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /摩根-豐收富利PLUS/ })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '加回 摩根-豐收富利PLUS' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: {} });
+    await waitFor(() => expect(screen.queryByText(/已移除/)).toBeNull());
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '移除 中信-Shiller全球多元' })));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: {} });
     await waitFor(() => expect(screen.queryByText('中信-Shiller全球多元')).toBeNull());
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '取消訂閱整個商品' })));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {}, excluded: {} });
     await waitFor(() => expect(screen.queryByRole('heading', { name: '豐收富利' })).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(screen.getByRole('navigation', { name: '頁面' })).toBeTruthy();
@@ -182,7 +188,7 @@ describe('單檔頁', () => {
     expect(screen.getByRole('link', { name: 'PDF' }).getAttribute('href')).toMatch(/112-113\.pdf$/);
   });
 
-  it('says data is pending, and a whole-product fund cannot be removed here', async () => {
+  it('says data is pending, and a whole-product fund offers removal from the product instead of 取消訂閱', async () => {
     renderAt('/fund/DMA118');
     expect(await screen.findByText(/績效資料準備中/)).toBeTruthy();
     expect(screen.getByText('撥回資料準備中。')).toBeTruthy();
@@ -191,16 +197,29 @@ describe('單檔頁', () => {
     expect(screen.getByText(/整個「豐收富利」訂閱的一部分/)).toBeTruthy();
   });
 
+  it('removes a fund covered by a whole product from the fund page, and 訂閱 adds it back', async () => {
+    const api = mockApi();
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/fund/DMA118', api);
+    expect(await screen.findByText('已訂閱整個商品')).toBeTruthy();
+    expect(screen.getByText(/移除後「豐收富利」照樣訂閱/)).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '從「豐收富利」移除這檔' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: { 豐收富利: ['DMA118', 'DMA119'] } });
+    const on = await screen.findByRole('button', { name: '訂閱' });
+    await act(async () => fireEvent.click(on));
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129', 'DMA118', 'DMA119'], series: ['豐收富利'], placement: {}, excluded: {} });
+  });
+
   it('unsubscribes and subscribes the whole group', async () => {
     const api = mockApi();
     const put = vi.spyOn(api, 'putSubs');
     renderAt('/fund/DMA112', api);
     const off = await screen.findByRole('button', { name: '取消訂閱' });
     await act(async () => fireEvent.click(off));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129'], series: ['豐收富利'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129'], series: ['豐收富利'], placement: {}, excluded: {} });
     const on = await screen.findByRole('button', { name: '訂閱' });
     await act(async () => fireEvent.click(on));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129', 'DMA112', 'DMA113'], series: ['豐收富利'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA128', 'DMA129', 'DMA112', 'DMA113'], series: ['豐收富利'], placement: {}, excluded: {} });
     expect(await screen.findByText('已訂閱')).toBeTruthy();
   });
 
@@ -247,7 +266,7 @@ describe('單檔頁', () => {
     const radio = await screen.findByRole('radio', { name: '好利成彰' });
     await waitFor(() => expect((screen.getByRole('radio', { name: /鑫動100/ }) as HTMLInputElement).checked).toBe(true));
     await act(async () => fireEvent.click(radio));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: { DMA112: '好利成彰' } });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113', 'DMA128', 'DMA129'], series: ['豐收富利'], placement: { DMA112: '好利成彰' }, excluded: {} });
     await waitFor(() => expect((screen.getByRole('radio', { name: '好利成彰' }) as HTMLInputElement).checked).toBe(true));
   });
 
@@ -349,10 +368,10 @@ describe('搜尋訂閱', () => {
     expect(screen.getByText('DMA112／113｜鑫動100')).toBeTruthy();
     const btn = await screen.findByRole('button', { name: '訂閱 貝萊德-趨勢得利' });
     await act(async () => fireEvent.click(btn));
-    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: ['DMA112', 'DMA113'], series: [], placement: {}, excluded: {} });
     const off = await screen.findByRole('button', { name: '已訂閱 貝萊德-趨勢得利，按一下取消' });
     await act(async () => fireEvent.click(off));
-    expect(put).toHaveBeenLastCalledWith({ codes: [], series: [], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: [], placement: {}, excluded: {} });
     expect(screen.getByRole('link', { name: /貝萊德-趨勢得利/ }).getAttribute('href')).toBe('/fund/DMA112');
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
@@ -365,7 +384,7 @@ describe('搜尋訂閱', () => {
     expect(screen.queryByRole('button', { name: '訂閱整個價值大師' })).toBeNull();
     expect(screen.getAllByText('1 個帳戶・逐檔訂閱').length).toBe(2); // 價值大師、鑫動100
     await act(async () => fireEvent.click(all));
-    expect(put).toHaveBeenLastCalledWith({ codes: [], series: ['好利成彰'], placement: {} });
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: ['好利成彰'], placement: {}, excluded: {} });
     expect(await screen.findByRole('button', { name: '已訂閱整個好利成彰，按一下取消' })).toBeTruthy();
   });
 

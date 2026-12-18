@@ -153,17 +153,26 @@ export function navChange(h: NavHistory | undefined, date: string | undefined) {
 
 /**
  * 「我的標的」的分組：跟「淨值」文字速報同一套邏輯（buildSubscriptionLines），所以 LIFF 和聊天室看到的一致。
- * 每組是一個商品；whole = 整個商品訂閱。每列帶 removable：
- * buildSubscriptionLines 裡整個商品的組只由 sub.series 產生（單檔訂閱被涵蓋時不另列），所以 whole 組的列都不能單獨移除
- * （要取消整個商品）；其他組都由 sub.codes 產生，都可以移除。
+ * 每組是一個商品；whole = 整個商品訂閱。每列都可以在編輯模式移除：單檔組拿掉訂閱，整個商品組記進 excluded
+ * （比爾 2026/12/18）。整個商品組另附 excluded：已移除的標的，LIFF 列在組底下、可加回。
  */
 export function myGroups(data: ApiData, sub: Subscription) {
   const lines = buildSubscriptionLines(data.catalog, data.navs, sub, { nameOverrides: NAME_OVERRIDES });
-  const groups: { name: string; whole: boolean; rows: { codes: string[]; name: string; nav: string; date: string; closed: boolean; removable: boolean }[] }[] = [];
+  type Row = { codes: string[]; name: string; nav: string; date: string; closed: boolean; removable: boolean };
+  const groups: { name: string; whole: boolean; rows: Row[]; excluded?: { codes: string[]; name: string }[] }[] = [];
   for (const l of lines) {
     let g = groups.find((x) => x.name === l.seriesName);
     if (!g) groups.push((g = { name: l.seriesName, whole: sub.series.includes(l.seriesName), rows: [] }));
-    g.rows.push({ codes: l.codes, name: l.name, nav: l.nav, date: l.date, closed: l.closed, removable: !g.whole });
+    g.rows.push({ codes: l.codes, name: l.name, nav: l.nav, date: l.date, closed: l.closed, removable: true });
+  }
+  for (const s of sub.series) {
+    const codes = (sub.excluded?.[s] ?? []).filter((c) => data.catalog.funds.has(c));
+    if (!codes.length) continue;
+    let g = groups.find((x) => x.name === s);
+    // 整個商品裡的標的都移除了：組還在（可加回、可取消整個商品）
+    if (!g) groups.push((g = { name: s, whole: true, rows: [] }));
+    const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
+    g.excluded = heads.map((h) => ({ codes: siblings(data.catalog, h).filter((c) => codes.includes(c)), name: displayName(data, h) }));
   }
   return groups;
 }
@@ -180,6 +189,7 @@ async function meBody(deps: ApiDeps, userId: string, data: ApiData, sub: Subscri
     codes: sub.codes,
     series: sub.series,
     placement: sub.placement ?? {},
+    excluded: sub.excluded ?? {},
     groups: myGroups(data, sub),
     alerts: alertView(alerts),
     hits: hitView(data, hits),
@@ -217,7 +227,9 @@ function parseSubs(body: string | undefined): Subscription | undefined {
     const placement = o?.placement ?? {};
     if (!codes || !series || typeof placement !== 'object' || Array.isArray(placement)) return undefined;
     if (!Object.values(placement).every((v) => typeof v === 'string')) return undefined;
-    return { codes, series, placement: placement as Record<string, string> };
+    const excluded = o?.excluded ?? {};
+    if (typeof excluded !== 'object' || Array.isArray(excluded) || !Object.values(excluded).every((v) => strs(v))) return undefined;
+    return { codes, series, placement: placement as Record<string, string>, excluded: excluded as Record<string, string[]> };
   } catch {
     return undefined;
   }
@@ -316,7 +328,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     if (path === '/api/me/subs' && method === 'PUT') {
       if (Buffer.byteLength(req.body ?? '', 'utf8') > MAX_BODY) return error(413, '資料太大');
       const input = parseSubs(req.body);
-      if (!input) return error(400, '格式不對：需要 { codes: string[], series: string[], placement?: { 代號: 商品 } }');
+      if (!input) return error(400, '格式不對：需要 { codes: string[], series: string[], placement?: { 代號: 商品 }, excluded?: { 商品: 代號[] } }');
       const data = await deps.loadData();
       const sub = normalizeSubs(data, input);
       await deps.users.setSubs(user.userId, sub);

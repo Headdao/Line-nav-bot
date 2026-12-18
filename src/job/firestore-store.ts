@@ -169,7 +169,8 @@ export function firestoreStore(db = new Firestore({ ignoreUndefinedProperties: t
       const codes = (s.get('codes') as string[] | undefined) ?? [];
       const series = (s.get('series') as string[] | undefined) ?? [];
       const placement = (s.get('placement') as Record<string, string> | undefined) ?? {};
-      return codes.length || series.length ? { codes, series, placement } : undefined;
+      const excluded = (s.get('excluded') as Record<string, string[]> | undefined) ?? {};
+      return codes.length || series.length ? { codes, series, placement, excluded } : undefined;
     },
     async evaluateAlerts(navs) {
       // alerts 集合每人一份，不需要掃 users/

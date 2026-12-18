@@ -359,9 +359,14 @@ function FundMain({ fund, me, busy, save }: Props) {
               </button>
             )}
             {state === 'whole' && (
-              <p className="set-note">
-                這檔是整個「{product}」訂閱的一部分。要取消，請到 <Link to="/">我的標的</Link> 按「編輯」取消整個商品。
-              </p>
+              <>
+                <button type="button" className="set-row set-danger" disabled={busy} onClick={() => save(withoutFund(me, fund))}>
+                  從「{product}」移除這檔
+                </button>
+                <p className="set-note">
+                  這檔是整個「{product}」訂閱的一部分。移除後「{product}」照樣訂閱、之後新上架的標的照樣加入，這檔會列在 <Link to="/">我的標的</Link> 的「已移除」，隨時可以加回。
+                </p>
+              </>
             )}
           </div>
         </section>
