@@ -102,7 +102,11 @@ export function SwipeRow({
               g.current = null;
               return;
             }
-            e.currentTarget.setPointerCapture?.(e.pointerId);
+            try {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+              // 指標已經不在（或不是真的觸控）時會丟錯；沒抓到也只是手指滑出列外時手勢斷掉
+            }
           }
           // 最多拉到鈕寬再多一點點，往右不超過原位
           setDrag(Math.min(0, Math.max(-SWIPE_ACTION_WIDTH * 1.25, gesture.base + dx)));

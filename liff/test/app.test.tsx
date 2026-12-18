@@ -454,6 +454,31 @@ describe('搜尋訂閱', () => {
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
 
+  it('finds products by name: a 商品 section with 訂閱整個, its funds, and tapping opens the product', async () => {
+    const api = mockApi({ codes: [], series: [], placement: {} });
+    const put = vi.spyOn(api, 'putSubs');
+    renderAt('/search', api);
+    await screen.findByRole('heading', { name: '依商品訂閱' });
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜尋帳戶或商品' }), { target: { value: '好利' } });
+    expect(await screen.findByRole('heading', { name: '商品' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '依商品訂閱' })).toBeNull();
+    expect(screen.getByRole('link', { name: /貝萊德-趨勢得利/ })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '訂閱整個好利成彰' })));
+    expect(put).toHaveBeenLastCalledWith({ codes: [], series: ['好利成彰'], placement: {}, excluded: {} });
+    fireEvent.click(screen.getByRole('link', { name: /^好利成彰/ }));
+    expect(await screen.findByRole('heading', { name: '好利成彰' })).toBeTruthy();
+    expect(screen.getByText('全部商品')).toBeTruthy();
+  });
+
+  it('matches funds by the product list even when a fund lacks that product in its own series', async () => {
+    const { searchFunds, searchProducts } = await import('../src/lib/search');
+    const { MOCK_FUNDS } = await import('../src/lib/mock');
+    const data = { ...MOCK_FUNDS, funds: MOCK_FUNDS.funds.map((f) => ({ ...f, series: [] })) };
+    expect(searchFunds(data, '好利成彰').map((f) => f.code)).toEqual(['DMA112']);
+    expect(searchProducts(data, '豐收').map((x) => x.name)).toEqual(['豐收富利']);
+    expect(searchProducts(data, '112')).toEqual([]);
+  });
+
   it('subscribes a whole complete product; others can only be browsed', async () => {
     const api = mockApi({ codes: [], series: [], placement: {} });
     const put = vi.spyOn(api, 'putSubs');
