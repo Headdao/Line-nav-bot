@@ -145,6 +145,7 @@ async function handleEvent(ev: any) {
   const data = await loadData();
   let out: OutMessage[] = [];
   let cmd: Command | undefined;
+  let otherText: string | undefined;
   let shownHits: string[] = [];
   if (ev.type === 'follow') {
     out = welcome(data, (await getConfig()).v2Launched);
@@ -162,6 +163,7 @@ async function handleEvent(ev: any) {
     } else {
       out = await handleText(msg, userId, data, users);
       cmd = classifyText(msg) ?? 'other';
+      if (cmd === 'other') otherText = msg;
       // 到價提醒（SPEC §3.6）：只有「淨值」、只有有命中時，速報前多一則
       if (cmd === 'nav') {
         const hits = await alerts.getHits(userId).catch((e) => (console.warn('讀取到價提醒失敗', e), []));
@@ -179,7 +181,7 @@ async function handleEvent(ev: any) {
   if (ok && shownHits.length) await alerts.clearHits(userId, shownHits).catch((e) => console.warn('清除到價提醒失敗', e));
   // 先回覆再記錄，統計不拖慢回應
   if (ev.type === 'follow') await stats.recordFollow(true);
-  if (cmd) await stats.record(userId, cmd);
+  if (cmd) await stats.record(userId, cmd, otherText);
 }
 
 createServer(async (req, res) => {

@@ -20,15 +20,44 @@ export const COMMANDS = {
 } as const;
 export type Command = keyof typeof COMMANDS;
 
+export const OTHER_MAX_LEN = 20;
+export const OTHER_MAX_KEYS = 200;
+export const OTHER_OVERFLOW_KEY = '(其他)';
+
 /** 一天的統計（Firestore stats/{YYYY-MM-DD}）。 */
 export interface DayStats {
   /** 各指令次數 */
   counts?: Partial<Record<Command, number>>;
   /** 每位好友各指令次數 */
   users?: Record<string, Partial<Record<Command, number>>>;
+  /** 「其他」匿名輸入彙總次數（不綁 userId，鍵名經 normalizeOtherText 清理） */
+  otherTexts?: Record<string, number>;
   /** 當天加好友／封鎖次數 */
   follows?: number;
   unfollows?: number;
+}
+
+/**
+ * 清理「其他」輸入以作為 Firestore 匿名計數鍵名：
+ * 移除控制字元與易衝突字元（./~*[]）、連續 4 位以上數字遮罩為 #、避開 __...__ 保留鍵名、壓縮空白並截斷至 20 字。
+ */
+export function normalizeOtherText(input: string): string | undefined {
+  const s = input
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[./~*[\]]/g, ' ')
+    .replace(/\d{4,}/g, '#')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return undefined;
+  const safe = /^__.*__$/.test(s) ? s.replace(/^_+|_+$/g, '').trim() : s;
+  if (!safe) return undefined;
+  return Array.from(safe).slice(0, OTHER_MAX_LEN).join('').trim() || undefined;
+}
+
+/** 決定「其他」計數要寫入哪個鍵：超過每日上限的新鍵統一歸入「(其他)」。 */
+export function resolveOtherKey(existingKeys: string[], key: string, maxKeys = OTHER_MAX_KEYS): string {
+  if (existingKeys.includes(key)) return key;
+  return existingKeys.length >= maxKeys ? OTHER_OVERFLOW_KEY : key;
 }
 
 /** 把一則文字歸類成指令；「統計」本身不記錄，回傳 undefined。 */
@@ -95,6 +124,7 @@ export function formatStats(s: StatsInput): string {
   const totals: Partial<Record<Command, number>> = {};
   const people: Partial<Record<Command, Set<string>>> = {};
   const perUser = new Map<string, Partial<Record<Command, number>>>();
+  const otherCounts = new Map<string, number>();
   let follows = 0;
   let unfollows = 0;
   for (const d of s.docs) {
@@ -102,6 +132,7 @@ export function formatStats(s: StatsInput): string {
     follows += d.follows ?? 0;
     unfollows += d.unfollows ?? 0;
     for (const [c, n] of Object.entries(d.counts ?? {}) as [Command, number][]) totals[c] = (totals[c] ?? 0) + n;
+    for (const [t, n] of Object.entries(d.otherTexts ?? {})) otherCounts.set(t, (otherCounts.get(t) ?? 0) + n);
     for (const [u, cs] of Object.entries(d.users ?? {})) {
       const acc = perUser.get(u) ?? {};
       for (const [c, n] of Object.entries(cs) as [Command, number][]) {
@@ -138,6 +169,14 @@ export function formatStats(s: StatsInput): string {
 
   if (s.topSubs.length) {
     lines.push('', '⭐ 最常被訂閱', ...s.topSubs.map((t, i) => `${i + 1}. ${t.name}：${t.count} 人`));
+  }
+
+  const otherTop = [...otherCounts.entries()]
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 10);
+  if (otherTop.length) {
+    lines.push('', '其他常見輸入（匿名）', ...otherTop.map(([t, n], i) => `${i + 1}. ${t}：${n} 次`));
   }
 
   const rank = [...perUser.entries()]
