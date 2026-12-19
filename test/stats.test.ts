@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { classifyPostback, classifyText, formatStats, parseStatsCommand, statsDates, type DayStats } from '../src/core/stats.js';
+import {
+  classifyPostback,
+  classifyText,
+  formatStats,
+  normalizeOtherText,
+  OTHER_MAX_KEYS,
+  OTHER_OVERFLOW_KEY,
+  parseStatsCommand,
+  resolveOtherKey,
+  statsDates,
+  type DayStats,
+} from '../src/core/stats.js';
 
 describe('usage stats', () => {
   it('classifies commands', () => {
@@ -51,5 +62,67 @@ describe('usage stats', () => {
     expect(text).toContain('1. 王小明：淨值 3 次、訂閱 1 次、商品 1 次');
     expect(text).toContain('比爾（你）：淨值 1 次');
     expect(text).toContain('…2222：淨值 1 次');
+    expect(text).not.toContain('其他常見輸入');
+  });
+
+  it('normalizes other texts safely (masking 4+ digits, full-width, separated, key chars, reserved keys, length)', () => {
+    expect(normalizeOtherText('  貝萊德\n\t趨勢得利  ')).toBe('貝萊德 趨勢得利');
+    expect(normalizeOtherText('0912345678')).toBe('#');
+    expect(normalizeOtherText('０９１２３４５６７８')).toBe('#');
+    expect(normalizeOtherText('A123456789')).toBe('A#');
+    expect(normalizeOtherText('A１２３４５６７８９')).toBe('A#');
+    expect(normalizeOtherText('電話 0912-345-678')).toBe('電話 #');
+    expect(normalizeOtherText('電話 ０９１２－３４５－６７８')).toBe('電話 #');
+    expect(normalizeOtherText('0912 345 678')).toBe('#');
+    expect(normalizeOtherText('02-2345-6789')).toBe('#');
+    expect(normalizeOtherText('0912.345.678')).toBe('#');
+    expect(normalizeOtherText('1 2')).toBe('1 2');
+    expect(normalizeOtherText('鑫動100 DMA112')).toBe('鑫動100 DMA112');
+    expect(normalizeOtherText('a.b/c~d*e[f]')).toBe('a b c d e f');
+    expect(normalizeOtherText('__reserved__')).toBe('reserved');
+    expect(normalizeOtherText('____')).toBeUndefined();
+    expect(normalizeOtherText('...///   ')).toBeUndefined();
+    expect(normalizeOtherText('一二三四五六七八九十一二三四五六七八九十超長')).toBe('一二三四五六七八九十一二三四五六七八九十');
+  });
+
+  it('caps daily otherTexts keys and buckets overflow into (其他)', () => {
+    const keys = Array.from({ length: OTHER_MAX_KEYS }, (_, i) => `字${i}`);
+    expect(resolveOtherKey(keys, '字0')).toBe('字0');
+    expect(resolveOtherKey(keys, '新字')).toBe(OTHER_OVERFLOW_KEY);
+    expect(resolveOtherKey(keys.slice(0, OTHER_MAX_KEYS - 1), '新字')).toBe('新字');
+  });
+
+  it('aggregates otherTexts across days and shows top 10', () => {
+    const d1: DayStats = {
+      counts: { other: 15 },
+      users: { U1: { other: 15 } },
+      otherTexts: {
+        績效: 3,
+        排行: 2,
+        a: 1,
+        b: 1,
+        c: 1,
+        d: 1,
+        e: 1,
+        f: 1,
+        g: 1,
+        h: 1,
+        i: 1,
+        j: 1,
+      },
+    };
+    const d2: DayStats = { counts: { other: 2 }, users: { U2: { other: 2 } }, otherTexts: { 績效: 2 } };
+    const text = formatStats({
+      days: 2,
+      dates: ['2026-12-18', '2026-12-19'],
+      docs: [d1, d2],
+      topSubs: [],
+      names: { U1: '甲', U2: '乙' },
+    });
+    expect(text).toContain('其他常見輸入（匿名）');
+    expect(text).toContain('1. 績效：5 次');
+    expect(text).toContain('2. 排行：2 次');
+    const section = text.split('其他常見輸入（匿名）')[1].split('👥 查詢排行')[0].trim().split('\n');
+    expect(section).toHaveLength(10);
   });
 });

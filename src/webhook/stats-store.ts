@@ -4,12 +4,13 @@
  * 資料：stats/{YYYY-MM-DD}（台北日期）
  *   counts.{指令}: 次數
  *   users.{userId}.{指令}: 次數
+ *   otherTexts.{清理後文字}: 次數（匿名彙總，不綁 userId，每日上限 200 個 key）
  *   follows / unfollows: 加好友、封鎖次數
  */
 import { FieldValue, type Firestore } from '@google-cloud/firestore';
 import { taipeiNow } from '../core/calendar.js';
 import { formatCodes, siblings } from '../core/report.js';
-import { formatStats, statsDates, type Command, type DayStats } from '../core/stats.js';
+import { formatStats, normalizeOtherText, resolveOtherKey, statsDates, type Command, type DayStats } from '../core/stats.js';
 import { displayName, type BotData } from './commands.js';
 
 const API = 'https://api.line.me/v2/bot';
@@ -54,9 +55,30 @@ export function statsStore(db: Firestore, token: string) {
   }
 
   return {
-    /** 記一次指令；失敗只寫 log，不影響回覆。 */
-    async record(userId: string, cmd: Command) {
-      await day()
+    /** 記一次指令；「其他」文字匿名彙總並受每日鍵數上限保護。失敗只寫 log，不影響回覆。 */
+    async record(userId: string, cmd: Command, text?: string) {
+      const ref = day();
+      const key = cmd === 'other' && text ? normalizeOtherText(text) : undefined;
+      if (key) {
+        await db
+          .runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            const existing = Object.keys((snap.data()?.otherTexts as Record<string, number> | undefined) ?? {});
+            const bucket = resolveOtherKey(existing, key);
+            tx.set(
+              ref,
+              {
+                counts: { [cmd]: FieldValue.increment(1) },
+                users: { [userId]: { [cmd]: FieldValue.increment(1) } },
+                otherTexts: { [bucket]: FieldValue.increment(1) },
+              },
+              { merge: true },
+            );
+          })
+          .catch((e) => console.error('stats record failed', e));
+        return;
+      }
+      await ref
         .set({ counts: { [cmd]: FieldValue.increment(1) }, users: { [userId]: { [cmd]: FieldValue.increment(1) } } }, { merge: true })
         .catch((e) => console.error('stats record failed', e));
     },
