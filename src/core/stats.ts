@@ -39,12 +39,14 @@ export interface DayStats {
 
 /**
  * 清理「其他」輸入以作為 Firestore 匿名計數鍵名：
- * 移除控制字元與易衝突字元（./~*[]）、連續 4 位以上數字遮罩為 #、避開 __...__ 保留鍵名、壓縮空白並截斷至 20 字。
+ * 全形數字轉半形、移除控制字元與易衝突字元（./~*[]）、遮罩連續 4 位以上數字（含連字號／空白分隔）為 #、避開 __...__ 保留鍵名、壓縮空白並截斷至 20 字。
  */
 export function normalizeOtherText(input: string): string | undefined {
   const s = input
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/[./~*[\]]/g, ' ')
+    .replace(/\d+(?:[-－–—\s]+\d+)+/g, (m) => (m.replace(/\D/g, '').length >= 4 ? '#' : m))
     .replace(/\d{4,}/g, '#')
     .replace(/\s+/g, ' ')
     .trim();

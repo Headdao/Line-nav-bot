@@ -65,11 +65,18 @@ describe('usage stats', () => {
     expect(text).not.toContain('其他常見輸入');
   });
 
-  it('normalizes other texts safely (masking 4+ digits, key chars, reserved keys, length)', () => {
+  it('normalizes other texts safely (masking 4+ digits, full-width, separated, key chars, reserved keys, length)', () => {
     expect(normalizeOtherText('  貝萊德\n\t趨勢得利  ')).toBe('貝萊德 趨勢得利');
     expect(normalizeOtherText('0912345678')).toBe('#');
+    expect(normalizeOtherText('０９１２３４５６７８')).toBe('#');
     expect(normalizeOtherText('A123456789')).toBe('A#');
-    expect(normalizeOtherText('電話 0912-345-678')).toBe('電話 #-345-678');
+    expect(normalizeOtherText('A１２３４５６７８９')).toBe('A#');
+    expect(normalizeOtherText('電話 0912-345-678')).toBe('電話 #');
+    expect(normalizeOtherText('電話 ０９１２－３４５－６７８')).toBe('電話 #');
+    expect(normalizeOtherText('0912 345 678')).toBe('#');
+    expect(normalizeOtherText('02-2345-6789')).toBe('#');
+    expect(normalizeOtherText('0912.345.678')).toBe('#');
+    expect(normalizeOtherText('1 2')).toBe('1 2');
     expect(normalizeOtherText('鑫動100 DMA112')).toBe('鑫動100 DMA112');
     expect(normalizeOtherText('a.b/c~d*e[f]')).toBe('a b c d e f');
     expect(normalizeOtherText('__reserved__')).toBe('reserved');
