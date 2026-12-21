@@ -7,6 +7,8 @@ import type { DistPage } from '../scraper/dist.js';
  */
 export interface DistHistory {
   baseDates: string[];
+  /** 資產撥回日（官網績效照這天計入）；舊資料沒有這欄，或官網沒列時 null，計算時用基準日的下一個淨值日代替 */
+  payDates?: (string | null)[];
   amounts: number[];
   navs: (number | null)[];
 }
@@ -16,6 +18,7 @@ export function distHistoryFromPage(page: DistPage): DistHistory {
   const recs = [...page.records].sort((a, b) => a.baseDate.localeCompare(b.baseDate));
   return {
     baseDates: recs.map((r) => r.baseDate),
+    payDates: recs.map((r) => r.payDate ?? null),
     amounts: recs.map((r) => r.amount),
     navs: recs.map((r) => r.nav ?? null),
   };
@@ -24,5 +27,5 @@ export function distHistoryFromPage(page: DistPage): DistHistory {
 export function sameDistHistory(a: DistHistory | undefined, b: DistHistory): boolean {
   if (!a) return false;
   const eq = <T>(x: T[] | undefined, y: T[]) => !!x && x.length === y.length && x.every((v, i) => v === y[i]);
-  return eq(a.baseDates, b.baseDates) && eq(a.amounts, b.amounts) && eq(a.navs, b.navs);
+  return eq(a.baseDates, b.baseDates) && eq(a.payDates ?? [], b.payDates ?? []) && eq(a.amounts, b.amounts) && eq(a.navs, b.navs);
 }

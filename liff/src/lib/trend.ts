@@ -19,7 +19,7 @@ export interface TrendData {
 export function trendData(fund: FundDetail): TrendData | null {
   const t = fund.trend;
   if (!t || t.dates.length < 2) return null;
-  const d: DistHistory = { baseDates: t.dists.map((x) => x.baseDate), amounts: t.dists.map((x) => x.amount), navs: t.dists.map(() => null) };
+  const d: DistHistory = { baseDates: t.dists.map((x) => x.baseDate), payDates: t.dists.map((x) => x.payDate ?? null), amounts: t.dists.map((x) => x.amount), navs: t.dists.map(() => null) };
   return { h: { dates: t.dates, navs: t.navs }, d, noDist: t.dists.length === 0 };
 }
 

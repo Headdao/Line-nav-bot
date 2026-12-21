@@ -933,7 +933,9 @@ describe('績效走勢卡', () => {
     // 3 個月前那天剛好有淨值：區間 2 點，可以畫
     const two = { dates: ['2026/09/12', '2026/12/12'], navs: [10, 10.1], dists: [] };
     expect(availableRanges(trendData({ ...f, trend: two }))).toEqual(['3m', 'all']);
-    // 區間期初落在最後一天（中間沒有淨值）：只剩 1 點，不給按鈕
-    expect(availableRanges(trendData({ ...f, trend: { ...two, dates: ['2026/09/11', '2026/12/12'] } }))).toEqual([]);
+    // 3 個月前那天休市：往前找最後一個淨值日（官網口徑），區間仍是 2 點
+    expect(availableRanges(trendData({ ...f, trend: { ...two, dates: ['2026/09/11', '2026/12/12'] } }))).toEqual(['3m', 'all']);
+    // 往前找不到期初（第一筆在 3 個月前那天之後）：不給按鈕
+    expect(availableRanges(trendData({ ...f, trend: { ...two, dates: ['2026/09/13', '2026/12/12'] } }))).toEqual([]);
   });
 });

@@ -299,7 +299,7 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
         trend: {
           dates: h?.dates ?? [],
           navs: h?.navs ?? [],
-          dists: dists ? dists.baseDates.map((d, i) => ({ baseDate: d, amount: dists.amounts[i] })) : [],
+          dists: dists ? dists.baseDates.map((d, i) => ({ baseDate: d, payDate: dists.payDates?.[i] ?? null, amount: dists.amounts[i] })) : [],
         },
         perf: data.perf?.[code] ?? null,
         /** 風險報酬等級（帳戶頁或投資帳戶介紹 PDF），沒有時 null */

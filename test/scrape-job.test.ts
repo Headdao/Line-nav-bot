@@ -210,7 +210,7 @@ describe('scrape job', () => {
     expect(runs['2026-12-14']?.perfDone).toBe(true);
     expect(meta().pendingNotices).toEqual([]);
     // 撥回公告整份存進 dists/{code}；失敗的那檔不寫
-    expect(dists[codes[0]]).toEqual({ baseDates: ['2026/11/16'], amounts: [0.042], navs: [10.12] });
+    expect(dists[codes[0]]).toEqual({ baseDates: ['2026/11/16'], payDates: [null], amounts: [0.042], navs: [10.12] });
     expect(dists[codes[1]]).toBeUndefined();
     // 隔天同樣內容：不重寫
     const saved = (store.saveDists as ReturnType<typeof vi.fn>).mock.calls.length;
@@ -269,7 +269,7 @@ describe('scrape job', () => {
     expect(meta().backfilled).toEqual(first);
     expect(history[first[0]].dates[0]).toBe('2020/01/02');
     expect(history[first[0]].dates.at(-1)).toBe('2026/12/11');
-    expect(dists[first[0]]).toEqual({ baseDates: ['2020/02/01'], amounts: [0.05], navs: [null] });
+    expect(dists[first[0]]).toEqual({ baseDates: ['2020/02/01'], payDates: [null], amounts: [0.05], navs: [null] });
     // 隔天接著補下 10 檔
     await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/14')), now: new Date('2026-12-15T12:30:00+08:00') });
     expect(fetchNavRange.mock.calls.slice(10).map((c) => c[0])).toEqual([...codes].sort().slice(10, 20));

@@ -13,6 +13,8 @@ import * as cheerio from 'cheerio';
 
 export interface DistRecord {
   baseDate: string;
+  /** 資產撥回日（基準日的下一個評價日）。官網績效頁照這一天把撥回算進區間；欄位不在時 undefined */
+  payDate?: string;
   /** 每單位撥回金額 */
   amount: number;
   /** 官網表上的淨值（見 navBasis）；沒有時 undefined */
@@ -76,6 +78,7 @@ export function parseDistPage(html: string): DistPage | undefined {
   const iDate = col(/^資產撥回基準日$/);
   const iAmount = col(/^每單位資產撥回金額/);
   const iNav = col(/^資產撥回(基準)?日淨值$/);
+  const iPay = col(/^資產撥回日$/);
   const iRate = col(/^年化資產撥回率$/);
   if (iDate < 0 || iAmount < 0) return hasBasics ? out : undefined;
   out.currency = /[（(](.+?)[)）]/.exec(head[iAmount])?.[1];
@@ -87,6 +90,8 @@ export function parseDistPage(html: string): DistPage | undefined {
     // 0 保留（有門檻的帳戶某月不撥回可能寫 0）；負數不合理，略過
     if (!date || amount === undefined || amount < 0) continue;
     const rec: DistRecord = { baseDate: date, amount };
+    const pay = iPay >= 0 ? normDate(r[iPay]) : undefined;
+    if (pay) rec.payDate = pay;
     const nav = iNav >= 0 ? num(r[iNav] ?? '') : undefined;
     if (nav !== undefined && nav > 0) rec.nav = nav;
     const rate = iRate >= 0 ? num(r[iRate] ?? '') : undefined;
