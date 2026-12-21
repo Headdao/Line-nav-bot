@@ -53,14 +53,14 @@ describe('distribution page (mcp04)', () => {
     const d = parseDistPage(page('DMA112', 'mcp04'))!;
     expect(d).toMatchObject({ frequency: '月', currency: '美元', navBasis: 'baseDate' });
     expect(d.method).toContain('現金收益');
-    expect(d.records[0]).toEqual({ baseDate: '2026/11/02', amount: 0.1024, nav: 11.17, annualRate: 11 });
+    expect(d.records[0]).toEqual({ baseDate: '2026/11/02', payDate: '2026/11/03', amount: 0.1024, nav: 11.17, annualRate: 11 });
     expect(d.records.length).toBeGreaterThan(30);
   });
 
   it('older accounts give 撥回日淨值; 轉投入 has extra columns', () => {
     const d3 = parseDistPage(page('DMA003', 'mcp04'))!;
     expect(d3).toMatchObject({ frequency: '雙週', navBasis: 'payDate' });
-    expect(d3.records[0]).toEqual({ baseDate: '2026/11/16', amount: 0.025, nav: 6.75, annualRate: 8.89 });
+    expect(d3.records[0]).toEqual({ baseDate: '2026/11/16', payDate: '2026/11/17', amount: 0.025, nav: 6.75, annualRate: 8.89 });
     const d4 = parseDistPage(page('DMA004', 'mcp04'))!;
     expect(d4.method).toContain('再投入');
     expect(d4.records[0]).toMatchObject({ baseDate: '2026/12/01', amount: 0.025, nav: 6.77 });

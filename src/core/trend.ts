@@ -6,10 +6,11 @@ import type { DistHistory } from './dists.js';
  *   含撥回 =（期末淨值 − 期初淨值 ＋ 期間累計每單位撥回金額）÷ 期初淨值
  *   不含撥回 =（期末淨值 − 期初淨值）÷ 期初淨值
  * 不做再投資複利。日期一律 YYYY/MM/DD。
- * 期初與撥回計入規則（2026/12/21 對官網 10 檔各 7 個期間反推）：
+ * 期初與撥回計入規則（2026/12/21 用 11 檔 × 7 個期間對官網反推，75/77 吻合；剩下 2 個是 DMA098 二年、三年）：
  * - 期初 = 「結束日往前 N 個月」那天或之前最後一個淨值日（那天休市就往前找，不是往後）。
- * - 撥回計入：基準日在期初當天（含）之後、該點之前（含）。期初當天就是基準日的那筆也算
- *   （DMA114、DMA068 今年以來，期初 2025/12/31 正好是基準日）；期初那一點本身仍是 0，從下一點起加上。
+ * - 撥回照「資產撥回日」（基準日的下一個評價日）計入：撥回日在期初當天（含）到該點（含）之間。
+ *   所以基準日是期初前一天的那筆也算（DMA058 一年：期初 2025/12/17，基準日 12/16、撥回日 12/17）。
+ *   沒有撥回日（舊資料）就用基準日之後的下一個淨值日代替。期初那一點本身仍是 0，從下一點起加上。
  */
 
 export type TrendRange = 'ytd' | '3m' | '6m' | '1y' | '2y' | 'all';
@@ -66,18 +67,29 @@ export interface TrendPoint {
   cumDist: number;
 }
 
+/** 每筆撥回計入走勢的日期：資產撥回日；沒有就用基準日之後的下一個淨值日（都沒有就用基準日） */
+export function distEffectiveDates(h: NavHistory, d: DistHistory): string[] {
+  let k = 0;
+  return d.baseDates.map((b, i) => {
+    const pay = d.payDates?.[i];
+    if (pay) return pay;
+    while (k < h.dates.length && h.dates[k] <= b) k++;
+    return h.dates[k] ?? b;
+  });
+}
+
 /** 從第 start 筆起每一天的含／不含撥回報酬 */
 export function trendSeries(h: NavHistory, d: DistHistory | undefined, start: number): TrendPoint[] {
   const s = h.navs[start];
   const s0 = h.dates[start];
-  const bases = d?.baseDates ?? [];
-  let j = bases.findIndex((b) => b >= s0);
-  if (j < 0) j = bases.length;
+  const eff = d ? distEffectiveDates(h, d) : [];
+  const order = eff.map((_, i) => i).filter((i) => eff[i] >= s0).sort((x, y) => eff[x].localeCompare(eff[y]));
+  let j = 0;
   let cum = 0;
   const out: TrendPoint[] = [];
   for (let k = start; k < h.dates.length; k++) {
-    // 期初那一點固定是 0；期初當天基準日的撥回從下一點起計入
-    while (k > start && j < bases.length && bases[j] <= h.dates[k]) cum += d!.amounts[j++];
+    // 期初那一點固定是 0；撥回日在期初當天的撥回從下一點起計入
+    while (k > start && j < order.length && eff[order[j]] <= h.dates[k]) cum += d!.amounts[order[j++]];
     const nav = h.navs[k];
     out.push({ date: h.dates[k], nav, withDist: ((nav - s + cum) / s) * 100, withoutDist: ((nav - s) / s) * 100, cumDist: cum });
   }

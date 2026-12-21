@@ -105,10 +105,10 @@ describe('public API', () => {
     expect(b.history[89]).toEqual({ date: dates[110], nav: long.navs[110] });
     expect(b.trend.dates).toEqual(dates);
     expect(b.trend.navs).toEqual(long.navs);
-    expect(b.trend.dists).toEqual([{ baseDate: '2026/03/16', amount: 0.05 }]);
+    expect(b.trend.dists).toEqual([{ baseDate: '2026/03/16', payDate: null, amount: 0.05 }]);
     // 轉投入自己沒有撥回紀錄：借同組、淨值相同的月撥現
     const b119 = JSON.parse((await call(deps({ getHistory: async () => long, getDists }).d, 'GET', '/api/funds/DMA119')).body);
-    expect(b119.trend.dists).toEqual([{ baseDate: '2026/03/16', amount: 0.05 }]);
+    expect(b119.trend.dists).toEqual([{ baseDate: '2026/03/16', payDate: null, amount: 0.05 }]);
     // 淨值不同（累積類）不借
     const diff = { ...data, navs: { ...navs, DMA119: { date: '2026/12/10', nav: '12.00' } } };
     const b2 = JSON.parse((await call(deps({ loadData: async () => diff, getHistory: async () => long, getDists }).d, 'GET', '/api/funds/DMA119')).body);

@@ -116,7 +116,7 @@ export interface FundDetail {
   /** 由新到舊，只有最近 90 筆（完整的在 trend） */
   history: { date: string; nav: number }[];
   /** 績效走勢（SPEC-v2 §3.14.4）：成立以來每日淨值（由舊到新）與撥回；舊版後端沒有 */
-  trend?: { dates: string[]; navs: number[]; dists: { baseDate: string; amount: number }[] };
+  trend?: { dates: string[]; navs: number[]; dists: { baseDate: string; payDate?: string | null; amount: number }[] };
   perf: FundPerf | null;
   perfs: Record<string, FundPerf | null>;
   /** 風險報酬等級，例如 RR3（計畫 PR 10）；沒有資料時 null */

@@ -3,8 +3,8 @@ import iconv from 'iconv-lite';
 import { describe, expect, it, vi } from 'vitest';
 import { distHistoryFromPage, sameDistHistory } from '../src/core/dists.js';
 import { mergeHistoryAll, type NavHistory } from '../src/core/history.js';
-import { checkTrend, explainedByPendingDist, formatTrendMismatches, pickDists } from '../src/core/trend-check.js';
-import { minusMonths, periodReturn, rangeStart, trendSeries, type TrendRange } from '../src/core/trend.js';
+import { checkTrend, formatTrendMismatches, pickDists } from '../src/core/trend-check.js';
+import { distEffectiveDates, minusMonths, periodReturn, rangeStart, trendSeries, type TrendRange } from '../src/core/trend.js';
 import { backfillCodes, pendingBackfill, type BackfillDeps } from '../src/job/backfill.js';
 import { parseDistPage } from '../src/scraper/dist.js';
 import { navRangeUrl } from '../src/scraper/fetch.js';
@@ -45,7 +45,7 @@ describe('distribution history', () => {
   });
 
   it('accumulation accounts have none; 轉投入 has its own table', () => {
-    expect(distHistoryFromPage(parseDistPage(big5('mcp04-DMA084.html'))!)).toEqual({ baseDates: [], amounts: [], navs: [] });
+    expect(distHistoryFromPage(parseDistPage(big5('mcp04-DMA084.html'))!)).toEqual({ baseDates: [], payDates: [], amounts: [], navs: [] });
     expect(distHistoryFromPage(parseDistPage(big5('mcp04-DMA113.html'))!).baseDates).toHaveLength(39);
   });
 
@@ -88,6 +88,19 @@ describe('period start', () => {
     expect(minusMonths('2026/03/31', 1)).toBe('2026/02/28');
     expect(minusMonths('2026/12/16', 12)).toBe('2025/12/16');
     expect(minusMonths('2026/01/15', 24)).toBe('2024/01/15');
+  });
+
+  it('counts distributions by 撥回日: base date the day before the start still counts (官網 DMA058 一年)', () => {
+    const h: NavHistory = { dates: ['2025/12/16', '2025/12/17', '2025/12/18', '2026/12/17'], navs: [8.23, 8.17, 8.18, 7.68] };
+    const d = { baseDates: ['2025/12/16', '2026/06/16'], payDates: ['2025/12/17', '2026/06/17'], amounts: [0.04286, 0.03841], navs: [null, null] };
+    const s = trendSeries(h, d, 1);
+    expect(s[0]).toMatchObject({ date: '2025/12/17', withDist: 0, cumDist: 0 });
+    expect(s[1].cumDist).toBeCloseTo(0.04286, 6);
+    expect(s.at(-1)!.cumDist).toBeCloseTo(0.08127, 6);
+    // 沒有撥回日（舊資料）：用基準日之後的下一個淨值日，結果一樣
+    const old = { baseDates: d.baseDates, amounts: d.amounts, navs: d.navs };
+    expect(distEffectiveDates(h, old)).toEqual(['2025/12/17', '2026/12/17']);
+    expect(trendSeries(h, old, 1).at(-1)!.cumDist).toBeCloseTo(0.08127, 6);
   });
 
   it('counts a distribution based on the start date itself, from the next point on (官網 DMA114 今年以來)', () => {
@@ -138,7 +151,7 @@ describe('backfill', () => {
     expect(d.saved).toEqual({});
     await backfillCodes(d, ['DMA112'], { to: '2026/12/17', write: true });
     expect(d.saved.history).toEqual({ DMA112: { dates: ['2026/12/15', '2026/12/16'], navs: [10.15, 10.17] } });
-    expect(d.saved.dists).toEqual({ DMA112: { baseDates: ['2026/12/01'], amounts: [0.1], navs: [10.8] } });
+    expect(d.saved.dists).toEqual({ DMA112: { baseDates: ['2026/12/01'], payDates: [null], amounts: [0.1], navs: [10.8] } });
   });
 
   it('waits between requests and retries a 404 or an empty table', async () => {
@@ -221,31 +234,6 @@ describe('daily check against the official performance page', () => {
     expect(r.map((m) => m.period)).toEqual(['一年', '今年以來']);
     expect(r[0]).toMatchObject({ code: 'DMA112', official: official.withDist['一年'], asOf: '2026/12/16' });
     expect(formatTrendMismatches(r)).toContain('DMA112 一年：自算');
-  });
-
-  it('does not report the newest distribution while the site has not listed it yet (待入帳)', () => {
-    // 當作 12/01 那期撥回頁還沒放上、官網績效已含：上一期到 12/16 已超過一個間隔、差距剛好一期 → 不通知
-    const pending = { baseDates: dist.baseDates.slice(0, -1), amounts: dist.amounts.slice(0, -1), navs: dist.navs.slice(0, -1) };
-    expect(checkTrend('DMA112', hist, pending, official.withDist, '2026/12/16')).toEqual([]);
-    // 差距是兩期（再少一筆）就不是待入帳
-    const two = { baseDates: dist.baseDates.slice(0, -2), amounts: dist.amounts.slice(0, -2), navs: dist.navs.slice(0, -2) };
-    expect(checkTrend('DMA112', hist, two, official.withDist, '2026/12/16').length).toBeGreaterThan(0);
-  });
-
-  it('pending distribution: the next one must be due, and the gap must be about one payout', () => {
-    const d = { baseDates: ['2026/08/17', '2026/09/16', '2026/10/16', '2026/11/16'], amounts: [0.037, 0.037, 0.037, 0.036], navs: [null, null, null, null] };
-    const one = (0.036 / 7.8) * 100;
-    expect(explainedByPendingDist(d, '2026/12/16', 7.8, one)).toBe(true);
-    // 下一期還沒到（月撥，上一期才 11/16）
-    expect(explainedByPendingDist(d, '2026/12/01', 7.8, one)).toBe(false);
-    // 超過 62 天
-    expect(explainedByPendingDist(d, '2027/01/20', 7.8, one)).toBe(false);
-    expect(explainedByPendingDist(d, '2026/12/16', 7.8, (0.05 / 7.8) * 100)).toBe(false);
-    expect(explainedByPendingDist(d, '2026/12/16', 7.8, -one)).toBe(false);
-    expect(explainedByPendingDist(undefined, '2026/12/16', 7.8, one)).toBe(false);
-    // 1 日＋16 日：12/01 之後 12/16 就該有下一期
-    const semi = { baseDates: ['2026/10/16', '2026/11/02', '2026/11/16', '2026/12/01'], amounts: [0.023, 0.023, 0.023, 0.023], navs: [null, null, null, null] };
-    expect(explainedByPendingDist(semi, '2026/12/16', 5.09, (0.023 / 5.09) * 100)).toBe(true);
   });
 
   it('lists at most 20 mismatches so the notice stays within one LINE message', () => {
