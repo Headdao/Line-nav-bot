@@ -1,7 +1,7 @@
 import type { NavHistory } from './history.js';
 import type { DistHistory } from './dists.js';
 import type { NavPoint } from './types.js';
-import { rangeStart, trendSeries, type TrendRange } from './trend.js';
+import { periodReturn, type TrendRange } from './trend.js';
 
 /**
  * 每日核對（SPEC-v2 §3.14、計畫 r6 §7 PR T2）：用回補的淨值與撥回自己算「近一年」「今年以來」含撥回報酬，
@@ -52,15 +52,12 @@ function upTo(h: NavHistory, end: number): NavHistory {
 
 function mismatchesAt(code: string, h: NavHistory, d: DistHistory | undefined, official: Record<string, number>): TrendMismatch[] {
   const out: TrendMismatch[] = [];
-  const asOf = h.dates.at(-1)!;
   for (const { period, range } of TREND_CHECK_PERIODS) {
     const want = official[period];
-    const i = rangeStart(h, range);
-    if (want === undefined || i === undefined) continue;
-    const got = trendSeries(h, d, i).at(-1)!;
-    const gap = want - got.withDist;
-    if (Math.abs(gap) <= TREND_CHECK_TOLERANCE) continue;
-    out.push({ code, period, ours: Math.round(got.withDist * 100) / 100, official: want, asOf });
+    const got = periodReturn(h, d, range);
+    if (want === undefined || !got) continue;
+    if (Math.abs(got.withDist - want) > TREND_CHECK_TOLERANCE)
+      out.push({ code, period, ours: Math.round(got.withDist * 100) / 100, official: want, asOf: h.dates.at(-1)! });
   }
   return out;
 }

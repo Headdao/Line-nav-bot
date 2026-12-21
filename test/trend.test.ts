@@ -53,6 +53,12 @@ describe('distribution history', () => {
     expect(sameDistHistory(undefined, dist)).toBe(false);
     expect(sameDistHistory(structuredClone(dist), dist)).toBe(true);
     expect(sameDistHistory({ ...dist, amounts: [...dist.amounts.slice(0, -1), 0.1] }, dist)).toBe(false);
+    // 舊資料沒有 payDates → 重寫一次補上；只有撥回日不同也要重寫
+    const { payDates: _p, ...noPay } = dist;
+    expect(sameDistHistory(noPay, dist)).toBe(false);
+    expect(sameDistHistory({ ...dist, payDates: dist.payDates!.map(() => null) }, dist)).toBe(false);
+    // 累積型兩邊都是空的：不寫
+    expect(sameDistHistory({ baseDates: [], amounts: [], navs: [] }, { baseDates: [], payDates: [], amounts: [], navs: [] })).toBe(true);
   });
 });
 
@@ -101,6 +107,10 @@ describe('period start', () => {
     const old = { baseDates: d.baseDates, amounts: d.amounts, navs: d.navs };
     expect(distEffectiveDates(h, old)).toEqual(['2025/12/17', '2026/12/17']);
     expect(trendSeries(h, old, 1).at(-1)!.cumDist).toBeCloseTo(0.08127, 6);
+    // 基準日就是最後一天、沒有撥回日：撥回日還沒到，不計入（不能退回基準日）
+    const last = { baseDates: ['2025/12/16', '2026/12/17'], amounts: [0.04286, 0.036], navs: [null, null] };
+    expect(distEffectiveDates(h, last)).toEqual(['2025/12/17', null]);
+    expect(trendSeries(h, last, 1).at(-1)!.cumDist).toBeCloseTo(0.04286, 6);
   });
 
   it('counts a distribution based on the start date itself, from the next point on (官網 DMA114 今年以來)', () => {

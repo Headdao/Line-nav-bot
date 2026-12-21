@@ -67,14 +67,18 @@ export interface TrendPoint {
   cumDist: number;
 }
 
-/** 每筆撥回計入走勢的日期：資產撥回日；沒有就用基準日之後的下一個淨值日（都沒有就用基準日） */
-export function distEffectiveDates(h: NavHistory, d: DistHistory): string[] {
+/**
+ * 每筆撥回計入走勢的日期：資產撥回日；沒有就用基準日之後的下一個淨值日。
+ * 下一個淨值日還不在紀錄裡（基準日就是最後一天）回傳 null，代表撥回日還沒到、不計入。
+ * d.baseDates 須由舊到新（distHistoryFromPage 保證），否則代替日期會算錯。
+ */
+export function distEffectiveDates(h: NavHistory, d: DistHistory): (string | null)[] {
   let k = 0;
   return d.baseDates.map((b, i) => {
     const pay = d.payDates?.[i];
     if (pay) return pay;
     while (k < h.dates.length && h.dates[k] <= b) k++;
-    return h.dates[k] ?? b;
+    return h.dates[k] ?? null;
   });
 }
 
@@ -83,13 +87,16 @@ export function trendSeries(h: NavHistory, d: DistHistory | undefined, start: nu
   const s = h.navs[start];
   const s0 = h.dates[start];
   const eff = d ? distEffectiveDates(h, d) : [];
-  const order = eff.map((_, i) => i).filter((i) => eff[i] >= s0).sort((x, y) => eff[x].localeCompare(eff[y]));
+  const order = eff
+    .map((_, i) => i)
+    .filter((i) => eff[i] !== null && eff[i]! >= s0)
+    .sort((x, y) => eff[x]!.localeCompare(eff[y]!));
   let j = 0;
   let cum = 0;
   const out: TrendPoint[] = [];
   for (let k = start; k < h.dates.length; k++) {
     // 期初那一點固定是 0；撥回日在期初當天的撥回從下一點起計入
-    while (k > start && j < order.length && eff[order[j]] <= h.dates[k]) cum += d!.amounts[order[j++]];
+    while (k > start && j < order.length && eff[order[j]]! <= h.dates[k]) cum += d!.amounts[order[j++]];
     const nav = h.navs[k];
     out.push({ date: h.dates[k], nav, withDist: ((nav - s + cum) / s) * 100, withoutDist: ((nav - s) / s) * 100, cumDist: cum });
   }
