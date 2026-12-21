@@ -5,7 +5,11 @@ import type { DistHistory } from './dists.js';
  * 績效走勢計算（SPEC-v2 §3.14.3），與官網績效頁同口徑：
  *   含撥回 =（期末淨值 − 期初淨值 ＋ 期間累計每單位撥回金額）÷ 期初淨值
  *   不含撥回 =（期末淨值 − 期初淨值）÷ 期初淨值
- * 不做再投資複利。撥回計入：基準日在期初之後（不含）、該點之前（含）。日期一律 YYYY/MM/DD。
+ * 不做再投資複利。日期一律 YYYY/MM/DD。
+ * 期初與撥回計入規則（2026/12/21 對官網 10 檔各 7 個期間反推）：
+ * - 期初 = 「結束日往前 N 個月」那天或之前最後一個淨值日（那天休市就往前找，不是往後）。
+ * - 撥回計入：基準日在期初當天（含）之後、該點之前（含）。期初當天就是基準日的那筆也算
+ *   （DMA114、DMA068 今年以來，期初 2025/12/31 正好是基準日）；期初那一點本身仍是 0，從下一點起加上。
  */
 
 export type TrendRange = 'ytd' | '3m' | '6m' | '1y' | '2y' | 'all';
@@ -46,8 +50,8 @@ export function rangeStart(h: NavHistory, range: TrendRange): number | undefined
     return i >= 0 ? i : undefined;
   }
   const from = minusMonths(end, r.months);
-  if (h.dates[0] > from) return undefined;
-  const i = h.dates.findIndex((d) => d >= from);
+  let i = -1;
+  for (let k = 0; k < n && h.dates[k] <= from; k++) i = k;
   return i >= 0 ? i : undefined;
 }
 
@@ -67,12 +71,13 @@ export function trendSeries(h: NavHistory, d: DistHistory | undefined, start: nu
   const s = h.navs[start];
   const s0 = h.dates[start];
   const bases = d?.baseDates ?? [];
-  let j = bases.findIndex((b) => b > s0);
+  let j = bases.findIndex((b) => b >= s0);
   if (j < 0) j = bases.length;
   let cum = 0;
   const out: TrendPoint[] = [];
   for (let k = start; k < h.dates.length; k++) {
-    while (j < bases.length && bases[j] <= h.dates[k]) cum += d!.amounts[j++];
+    // 期初那一點固定是 0；期初當天基準日的撥回從下一點起計入
+    while (k > start && j < bases.length && bases[j] <= h.dates[k]) cum += d!.amounts[j++];
     const nav = h.navs[k];
     out.push({ date: h.dates[k], nav, withDist: ((nav - s + cum) / s) * 100, withoutDist: ((nav - s) / s) * 100, cumDist: cum });
   }
