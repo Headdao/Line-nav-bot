@@ -194,9 +194,15 @@ describe('scrape job', () => {
     await runScrapeJob({ ...base, fetchNavs: async () => ({ navs: {}, failed: [] }), now: at('12:15') });
     expect(fetchPerfDist).not.toHaveBeenCalled();
 
-    // 淨值更新 → 推播 → 抓績效
+    // 9 成更新 → 推播，但還有代號停在舊日期：先不抓績效（2026/12/21 誤報）
+    const most = codes.slice(0, Math.ceil(codes.length * 0.9));
+    await runScrapeJob({ ...base, fetchNavs: vi.fn(async (cs: string[]) => navsFor(cs.filter((c) => most.includes(c)), '2026/12/11')), now: at('12:30') });
+    expect(runs['2026-12-14']?.pushed).toBe(true);
+    expect(fetchPerfDist).not.toHaveBeenCalled();
+
+    // 全部更新 → 抓績效
     const fetchNavs = vi.fn(async (cs: string[]) => navsFor(cs, '2026/12/11'));
-    await runScrapeJob({ ...base, fetchNavs, now: at('12:30') });
+    await runScrapeJob({ ...base, fetchNavs, now: at('12:45') });
     expect(fetchPerfDist).toHaveBeenCalledTimes(codes.length);
     expect(perf()[codes[0]]).toEqual({
       asOf: '2026/12/11',

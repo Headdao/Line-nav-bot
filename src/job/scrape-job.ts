@@ -352,8 +352,9 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
 
   // 績效與撥回（計畫 PR 3b）：放在最後。快照、淨值紀錄、提醒、runs（含 pushed）都已存好，
   // 就算官網很慢、這一段逾時被砍，也不會重複推播或少存淨值。
-  // 速報送出後才抓（推播額度用完、沒推但已完成的日子也照抓），一天一次。
-  if (deps.fetchPerfDist && !run.perfDone && (run.pushed || run.status === 'done' || deps.perfNow)) {
+  // 全部代號淨值都更新了（或當天最後一次執行）才抓，一天一次。不在推播當下抓：80% 更新就推播，
+  // 那時還有代號停在舊日期，拿舊淨值去核對新績效會誤報（2026/12/21：96/105 時推播並核對，7 檔誤報）。
+  if (deps.fetchPerfDist && !run.perfDone && (run.status === 'done' || deps.perfNow)) {
     try {
       const r = await updatePerf(deps, codes, latest, log);
       run.perfDone = true;
