@@ -19,6 +19,7 @@ import { hitSentence, MAX_ALERTS, parseThreshold, setAlerts, type Alert, type Al
 import { baseDateOf, nameWithCodes } from '../webhook/commands.js';
 import type { FundProfile } from '../core/profile.js';
 import { BADGES, SPICE_LEVELS, type FundLabel } from '../core/label.js';
+import { isLiffPage, type LiffPage } from '../core/stats.js';
 
 export interface ApiRequest {
   method: string;
@@ -51,6 +52,8 @@ export interface ApiDeps {
   verify(idToken: string | undefined): Promise<VerifiedUser | undefined>;
   /** 記一次 LIFF 開啟（統計） */
   recordOpen(userId: string): Promise<void>;
+  /** 記一次 LIFF 頁面瀏覽（統計） */
+  recordPage?(userId: string, page: LiffPage): Promise<void>;
   /** 到價提醒（計畫 PR 13） */
   alerts: AlertStore;
   /** 分享圖卡（計畫 PR 9）：存放在公開讀取的 Cloud Storage；沒設定 bucket 時為 undefined */
@@ -204,6 +207,15 @@ function parseAlertSetting(body: string | undefined) {
     const below = parseThreshold(o?.below ?? null);
     if (above === undefined || below === undefined) return undefined;
     return { above, below };
+  } catch {
+    return undefined;
+  }
+}
+
+function parsePage(body: string | undefined): LiffPage | undefined {
+  try {
+    const p = JSON.parse(body ?? '')?.page;
+    return isLiffPage(p) ? p : undefined;
   } catch {
     return undefined;
   }
@@ -383,6 +395,12 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     }
     if (path === '/api/me/opened' && method === 'POST') {
       await deps.recordOpen(user.userId);
+      return { status: 204, headers: { 'Cache-Control': PRIVATE_CACHE }, body: '' };
+    }
+    if (path === '/api/me/page' && method === 'POST') {
+      const page = parsePage(req.body);
+      if (!page) return error(400, '格式不對：需要 { page }');
+      await deps.recordPage?.(user.userId, page);
       return { status: 204, headers: { 'Cache-Control': PRIVATE_CACHE }, body: '' };
     }
   }

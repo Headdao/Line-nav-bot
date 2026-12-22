@@ -24,6 +24,7 @@ function deps(over: Partial<ApiDeps> = {}) {
   const db: Record<string, Subscription> = {};
   const ensured: string[] = [];
   const opened: string[] = [];
+  const pagesViewed: [string, string][] = [];
   const mem = memoryAlertStore();
   const d: ApiDeps = {
     loadData: async () => data,
@@ -33,10 +34,11 @@ function deps(over: Partial<ApiDeps> = {}) {
     ensureUser: async (u) => void ensured.push(u.userId),
     verify: async (t) => (t === 'good' ? { userId: 'U1', name: '比爾', exp: 9e9 } : undefined),
     recordOpen: async (u) => void opened.push(u),
+    recordPage: async (u, p) => void pagesViewed.push([u, p]),
     alerts: mem.store,
     ...over,
   };
-  return { d, db, ensured, opened, mem };
+  return { d, db, ensured, opened, pagesViewed, mem };
 }
 const call = (d: ApiDeps, method: string, path: string, body?: unknown, token?: string) =>
   handleApi({ method, path, body: body === undefined ? undefined : JSON.stringify(body), authorization: token ? `Bearer ${token}` : undefined }, d);
@@ -201,8 +203,8 @@ describe('personal API', () => {
     expect((await call(d, 'PUT', '/api/me/subs', { codes: [], series: [], excluded: { a: 'x' } }, 'good')).status).toBe(400);
   });
 
-  it('rejects malformed bodies and records LIFF opens', async () => {
-    const { d, opened } = deps();
+  it('rejects malformed bodies and records LIFF opens and page views', async () => {
+    const { d, opened, pagesViewed } = deps();
     expect((await call(d, 'PUT', '/api/me/subs', { codes: 'DMA118', series: [] }, 'good')).status).toBe(400);
     // 以 bytes 計：2.2 萬個中文字約 66KB
     expect((await handleApi({ method: 'PUT', path: '/api/me/subs', body: '中'.repeat(22_000), authorization: 'Bearer good' }, d)).status).toBe(413);
@@ -210,6 +212,11 @@ describe('personal API', () => {
     expect(await readBody(Readable.from([Buffer.from('{"a":'), Buffer.from('1}')]), MAX_BODY)).toBe('{"a":1}');
     expect((await call(d, 'POST', '/api/me/opened', undefined, 'good')).status).toBe(204);
     expect(opened).toEqual(['U1']);
+    expect((await call(d, 'POST', '/api/me/page', { page: 'focus' })).status).toBe(401);
+    expect((await call(d, 'POST', '/api/me/page', {}, 'good')).status).toBe(400);
+    expect((await call(d, 'POST', '/api/me/page', { page: 'rank' }, 'good')).status).toBe(400);
+    expect((await call(d, 'POST', '/api/me/page', { page: 'focus' }, 'good')).status).toBe(204);
+    expect(pagesViewed).toEqual([['U1', 'focus']]);
     expect((await call(d, 'GET', '/api/nope')).status).toBe(404);
   });
 });

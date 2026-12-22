@@ -24,6 +24,18 @@ export const OTHER_MAX_LEN = 20;
 export const OTHER_MAX_KEYS = 200;
 export const OTHER_OVERFLOW_KEY = '(其他)';
 
+/** LIFF 內部頁面固定白名單（顯示順序即統計表順序）。 */
+export const LIFF_PAGES = {
+  mine: '我的標的',
+  search: '搜尋訂閱',
+  focus: '聚焦標的',
+  fund: '單檔頁',
+  share: '分享圖卡',
+  help: '說明',
+} as const;
+export type LiffPage = keyof typeof LIFF_PAGES;
+export const isLiffPage = (v: unknown): v is LiffPage => typeof v === 'string' && Object.prototype.hasOwnProperty.call(LIFF_PAGES, v);
+
 /** 一天的統計（Firestore stats/{YYYY-MM-DD}）。 */
 export interface DayStats {
   /** 各指令次數 */
@@ -32,6 +44,10 @@ export interface DayStats {
   users?: Record<string, Partial<Record<Command, number>>>;
   /** 「其他」匿名輸入彙總次數（不綁 userId，鍵名經 normalizeOtherText 清理） */
   otherTexts?: Record<string, number>;
+  /** LIFF 各頁面瀏覽次數（與 counts/users 分離，不影響既有查詢排行） */
+  liffPages?: Partial<Record<LiffPage, number>>;
+  /** 每位好友瀏覽各 LIFF 頁面的次數 */
+  liffPageUsers?: Record<string, Partial<Record<LiffPage, number>>>;
   /** 當天加好友／封鎖次數 */
   follows?: number;
   unfollows?: number;
@@ -127,6 +143,8 @@ export function formatStats(s: StatsInput): string {
   const people: Partial<Record<Command, Set<string>>> = {};
   const perUser = new Map<string, Partial<Record<Command, number>>>();
   const otherCounts = new Map<string, number>();
+  const pageTotals: Partial<Record<LiffPage, number>> = {};
+  const pagePeople: Partial<Record<LiffPage, Set<string>>> = {};
   let follows = 0;
   let unfollows = 0;
   for (const d of s.docs) {
@@ -135,6 +153,12 @@ export function formatStats(s: StatsInput): string {
     unfollows += d.unfollows ?? 0;
     for (const [c, n] of Object.entries(d.counts ?? {}) as [Command, number][]) totals[c] = (totals[c] ?? 0) + n;
     for (const [t, n] of Object.entries(d.otherTexts ?? {})) otherCounts.set(t, (otherCounts.get(t) ?? 0) + n);
+    for (const [p, n] of Object.entries(d.liffPages ?? {}) as [LiffPage, number][]) pageTotals[p] = (pageTotals[p] ?? 0) + n;
+    for (const [u, ps] of Object.entries(d.liffPageUsers ?? {})) {
+      for (const [p, n] of Object.entries(ps) as [LiffPage, number][]) {
+        if (n > 0) (pagePeople[p] ??= new Set()).add(u);
+      }
+    }
     for (const [u, cs] of Object.entries(d.users ?? {})) {
       const acc = perUser.get(u) ?? {};
       for (const [c, n] of Object.entries(cs) as [Command, number][]) {
@@ -165,6 +189,12 @@ export function formatStats(s: StatsInput): string {
       .map((c) => `${COMMANDS[c]}：${totals[c]} 次／${people[c]?.size ?? 0} 人`),
     // LIFF 開啟一律列出（0 次也列），看 Rich Menu 測試有沒有人用
     `${COMMANDS.liff}：${totals.liff ?? 0} 次／${people.liff?.size ?? 0} 人`,
+    ...(() => {
+      const pageLines = (Object.keys(LIFF_PAGES) as LiffPage[])
+        .filter((p) => (pageTotals[p] ?? 0) > 0)
+        .map((p) => `${LIFF_PAGES[p]}：${pageTotals[p]} 次／${pagePeople[p]?.size ?? 0} 人`);
+      return pageLines.length ? ['', 'LIFF 頁面（次數／人數）', ...pageLines] : [];
+    })(),
     '',
     `今日淨值：${todayNav} 次／${todayNavUsers} 人`,
   ];

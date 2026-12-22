@@ -70,6 +70,7 @@ export function mockApi(
       return me();
     },
     opened: async () => {},
+    pageView: async () => {},
     putAlert: async (code, s) => {
       let head = code.toUpperCase();
       try {
