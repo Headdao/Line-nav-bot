@@ -462,7 +462,7 @@ async function checkTrends(
   const distCodes = [...new Set(codes.flatMap((c) => [c, ...groups[c]]))];
   const [histories, dists] = await Promise.all([deps.store.getHistories(codes), deps.store.getDists(distCodes)]);
   const found = codes.flatMap((c) =>
-    checkTrend(c, histories[c], pickDists(c, groups[c], navs, dists), perf[c].withDist, perf[c].asOf),
+    checkTrend(c, histories[c], pickDists(c, groups[c], navs, dists), perf[c].withDist, perf[c].asOf, perf[c].withoutDist),
   );
   log(`績效走勢核對：${codes.length} 檔，不符 ${new Set(found.map((m) => m.code)).size} 檔`);
   if (!found.length) return;

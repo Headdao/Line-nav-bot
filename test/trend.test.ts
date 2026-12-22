@@ -246,6 +246,19 @@ describe('daily check against the official performance page', () => {
     expect(formatTrendMismatches(r)).toContain('DMA112 一年：自算');
   });
 
+  it('uses 不含撥回 to find which day the official page is for, and skips when it is ahead of our NAVs', () => {
+    // 官網績效頁已經是 12/16，我們的淨值只到 12/15（2026/12/22 DMA052 等）：不含撥回兩天都對不上 → 今天不核對
+    const behind: NavHistory = { dates: hist.dates.slice(0, -1), navs: hist.navs.slice(0, -1) };
+    expect(checkTrend('DMA112', behind, dist, official.withDist, '2026/12/15', official.withoutDist)).toEqual([]);
+    // 沒給不含撥回時照舊會誤報
+    expect(checkTrend('DMA112', behind, dist, official.withDist, '2026/12/15').length).toBeGreaterThan(0);
+    // 日期對得上、撥回真的缺一筆：照常通知
+    const drop = <T>(a: T[]) => a.filter((_, i) => i !== a.length - 3);
+    const missing = { baseDates: drop(dist.baseDates), payDates: drop(dist.payDates!), amounts: drop(dist.amounts), navs: drop(dist.navs) };
+    expect(checkTrend('DMA112', hist, missing, official.withDist, '2026/12/16', official.withoutDist).map((m) => m.period)).toEqual(['一年', '今年以來']);
+    expect(checkTrend('DMA112', hist, dist, official.withDist, '2026/12/16', official.withoutDist)).toEqual([]);
+  });
+
   it('lists at most 20 mismatches so the notice stays within one LINE message', () => {
     const many = Array.from({ length: 258 }, (_, i) => ({ code: `DMA${String(Math.floor(i / 2) + 1).padStart(3, '0')}`, period: i % 2 ? '今年以來' : '一年', ours: -12.34, official: 12.34, asOf: '2026/12/16' }));
     const text = formatTrendMismatches(many);

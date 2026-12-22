@@ -62,9 +62,26 @@ function mismatchesAt(code: string, h: NavHistory, d: DistHistory | undefined, o
   return out;
 }
 
+/** 不含撥回只看淨值：這一天的自算跟官網對得上，代表官網績效頁就是這一天的資料 */
+function alignedAt(h: NavHistory, officialWithout: Record<string, number>): boolean {
+  let compared = 0;
+  for (const { period, range } of TREND_CHECK_PERIODS) {
+    const want = officialWithout[period];
+    const got = periodReturn(h, undefined, range);
+    if (want === undefined || !got) continue;
+    compared++;
+    if (Math.abs(got.withoutDist - want) > TREND_CHECK_TOLERANCE) return false;
+  }
+  return compared > 0;
+}
+
 /**
- * 一個代號的核對。官網績效頁沒有資料日期（asOf 是抓取當時的淨值日），也可能晚一天才更新，
- * 所以用 asOf 那天和前一個淨值日各算一次，兩次都對不上才算不符。回傳 asOf 那天的差異；對得上回傳 []。
+ * 一個代號的核對。官網績效頁沒有資料日期（asOf 是抓取當時的淨值日），而且可能比淨值頁晚一天、
+ * 也可能早一天更新（2026/12/22：DMA052 等淨值頁還在 12/16，績效頁已經是 12/17 的數字）。
+ * 候選日是 asOf 和前一個淨值日。有給 officialWithout（官網不含撥回）時，先用不含撥回（只看淨值、跟撥回無關）
+ * 找出官網績效頁是哪一天：兩天都對不上代表績效頁的日期不在我們的淨值紀錄裡，今天不核對（不通知，明天再比）。
+ * 對得上的那天含撥回還差超過 0.05 個百分點，才是撥回紀錄有缺漏。沒給 officialWithout 時兩天都對不上才算不符。
+ * 回傳 asOf 那天（或對上日期那天）的差異；對得上回傳 []。
  */
 export function checkTrend(
   code: string,
@@ -72,14 +89,17 @@ export function checkTrend(
   d: DistHistory | undefined,
   official: Record<string, number> | undefined,
   asOf: string,
+  officialWithout?: Record<string, number>,
 ): TrendMismatch[] {
   if (!h?.dates.length || !official || !asOf) return [];
   let end = -1;
   for (let k = 0; k < h.dates.length && h.dates[k] <= asOf; k++) end = k;
   if (end < 0) return [];
-  const now = mismatchesAt(code, upTo(h, end), d, official);
-  if (!now.length || end === 0) return now;
-  return mismatchesAt(code, upTo(h, end - 1), d, official).length ? now : [];
+  const candidates = (end > 0 ? [end, end - 1] : [end]).map((i) => upTo(h, i));
+  const usable = officialWithout ? candidates.filter((c) => alignedAt(c, officialWithout)) : candidates;
+  if (!usable.length) return [];
+  const found = usable.map((c) => mismatchesAt(code, c, d, official));
+  return found.every((f) => f.length) ? found[0] : [];
 }
 
 /** 通知最多列幾筆（官網改口徑時可能 129 檔 × 2 期間全部不符，LINE 一則上限 5,000 字） */
