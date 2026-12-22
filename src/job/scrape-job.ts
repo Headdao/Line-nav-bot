@@ -352,8 +352,10 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
 
   // 績效與撥回（計畫 PR 3b）：放在最後。快照、淨值紀錄、提醒、runs（含 pushed）都已存好，
   // 就算官網很慢、這一段逾時被砍，也不會重複推播或少存淨值。
-  // 速報送出後才抓（推播額度用完、沒推但已完成的日子也照抓），一天一次。
-  if (deps.fetchPerfDist && !run.perfDone && (run.pushed || run.status === 'done' || deps.perfNow)) {
+  // status 是 done 才抓，一天一次：全部代號淨值都更新了，或當天最後一次執行且已推播（沒推播是 failed，不抓，同改前）。
+  // 不在推播當下抓：80% 更新就推播，那時還有代號停在舊日期，拿舊淨值去核對新績效會誤報
+  // （2026/12/21：96/105 時推播並核對，7 檔淨值還在 12/16、12:45 才補到）。
+  if (deps.fetchPerfDist && !run.perfDone && (run.status === 'done' || deps.perfNow)) {
     try {
       const r = await updatePerf(deps, codes, latest, log);
       run.perfDone = true;
@@ -364,7 +366,7 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
       // 每日核對（績效走勢 PR T2）：只核對已回補的代號；失敗不影響其他步驟
       if (r.updated > 0) {
         try {
-          await checkTrends(deps, catalog, latest, r.perf, r.failed, meta, date, log);
+          await checkTrends(deps, catalog, latest, r.perf, r.failed, codes.filter((c) => !isAdvanced(c)), meta, date, log);
         } catch (e) {
           log(`績效走勢核對失敗：${(e as Error).message}`);
         }
@@ -448,23 +450,32 @@ async function checkTrends(
   navs: Record<string, NavPoint>,
   perf: Record<string, FundPerf>,
   failed: string[],
+  stale: string[],
   meta: SnapshotMeta,
   date: string,
   log: (m: string) => void,
 ) {
   const month = date.slice(0, 7);
   const alerted = meta.trendAlerted ?? {};
-  // 只核對今天有抓到官網績效的代號（失敗的沿用舊值，不能拿來比），已下架的略過
-  const skip = new Set(failed);
-  const codes = (meta.backfilled ?? []).filter((c) => perf[c] && !skip.has(c) && catalog.funds.has(c) && alerted[c] !== month);
-  if (!codes.length) return;
+  // 只核對今天有抓到官網績效的代號（失敗的沿用舊值，不能拿來比），已下架的略過。
+  // 今天淨值沒更新的代號（最後一次執行仍停在舊日期）也略過：快照是舊日期、官網績效是新的，比了會誤報。
+  // 略過幾檔照實印在 log，不靜默。
+  const skip = new Set([...failed, ...stale]);
+  const eligible = (meta.backfilled ?? []).filter((c) => perf[c] && catalog.funds.has(c) && alerted[c] !== month);
+  const codes = eligible.filter((c) => !skip.has(c));
+  const skipped = eligible.length - codes.length;
+  const skipNote = skipped ? `，略過 ${skipped} 檔（績效沒抓到或淨值未更新）` : '';
+  if (!codes.length) {
+    if (skipped) log(`績效走勢核對：0 檔${skipNote}`);
+    return;
+  }
   const groups = Object.fromEntries(codes.map((c) => [c, siblings(catalog, c)]));
   const distCodes = [...new Set(codes.flatMap((c) => [c, ...groups[c]]))];
   const [histories, dists] = await Promise.all([deps.store.getHistories(codes), deps.store.getDists(distCodes)]);
   const found = codes.flatMap((c) =>
     checkTrend(c, histories[c], pickDists(c, groups[c], navs, dists), perf[c].withDist, perf[c].asOf),
   );
-  log(`績效走勢核對：${codes.length} 檔，不符 ${new Set(found.map((m) => m.code)).size} 檔`);
+  log(`績效走勢核對：${codes.length} 檔，不符 ${new Set(found.map((m) => m.code)).size} 檔${skipNote}`);
   if (!found.length) return;
   await deps.store.addNotices([formatTrendMismatches(found)]);
   await deps.store.markTrendAlerted([...new Set(found.map((m) => m.code))], month);
