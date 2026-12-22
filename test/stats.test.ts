@@ -3,6 +3,7 @@ import {
   classifyPostback,
   classifyText,
   formatStats,
+  isLiffPage,
   normalizeOtherText,
   OTHER_MAX_KEYS,
   OTHER_OVERFLOW_KEY,
@@ -63,6 +64,7 @@ describe('usage stats', () => {
     expect(text).toContain('比爾（你）：淨值 1 次');
     expect(text).toContain('…2222：淨值 1 次');
     expect(text).not.toContain('其他常見輸入');
+    expect(text).not.toContain('LIFF 頁面');
   });
 
   it('normalizes other texts safely (masking 4+ digits, full-width, separated, key chars, reserved keys, length)', () => {
@@ -124,5 +126,36 @@ describe('usage stats', () => {
     expect(text).toContain('2. 排行：2 次');
     const section = text.split('其他常見輸入（匿名）')[1].split('👥 查詢排行')[0].trim().split('\n');
     expect(section).toHaveLength(10);
+  });
+
+  it('validates LIFF page whitelist and aggregates page counts/users without altering command totals', () => {
+    for (const p of ['mine', 'search', 'focus', 'fund', 'share', 'help']) expect(isLiffPage(p)).toBe(true);
+    expect(isLiffPage('rank')).toBe(false);
+    expect(isLiffPage(123)).toBe(false);
+    expect(isLiffPage('toString')).toBe(false);
+    const d1: DayStats = {
+      counts: { liff: 1 },
+      users: { U1: { liff: 1 } },
+      liffPages: { mine: 2, focus: 1 },
+      liffPageUsers: { U1: { mine: 2 }, U2: { focus: 1 } },
+    };
+    const d2: DayStats = {
+      counts: { liff: 1 },
+      users: { U2: { liff: 1 } },
+      liffPages: { mine: 1, fund: 3 },
+      liffPageUsers: { U1: { mine: 1, fund: 2 }, U2: { fund: 1 } },
+    };
+    const text = formatStats({
+      days: 2,
+      dates: ['2026-12-21', '2026-12-22'],
+      docs: [d1, d2],
+      topSubs: [],
+      names: { U1: '甲', U2: '乙' },
+    });
+    expect(text).toContain('查詢人數：2 人');
+    expect(text).toContain('LIFF 開啟：2 次／2 人');
+    expect(text).toContain('LIFF 頁面（次數／人數）\n我的標的：3 次／1 人\n聚焦標的：1 次／1 人\n單檔頁：3 次／2 人');
+    expect(text).not.toContain('搜尋訂閱：');
+    expect(text).toContain('1. 甲：LIFF 開啟 1 次');
   });
 });

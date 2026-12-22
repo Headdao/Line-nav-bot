@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Routes_ } from '../src/App';
+import { classifyLiffPage, Routes_ } from '../src/App';
 import { AppProvider } from '../src/lib/context';
 import { formatCodes, headlineDate } from '../src/lib/format';
 import { MOCK_FOCUS, MOCK_HITS, MOCK_LABELS, mockApi } from '../src/lib/mock';
@@ -105,6 +105,34 @@ describe('我的標的', () => {
     renderAt('/', api);
     await screen.findByRole('heading', { name: '豐收富利' });
     expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies LIFF pages and deduplicates sub-page switches for the same fund', async () => {
+    expect(classifyLiffPage('/')).toBe('mine');
+    expect(classifyLiffPage('/search')).toBe('search');
+    expect(classifyLiffPage('/focus')).toBe('focus');
+    expect(classifyLiffPage('/help')).toBe('help');
+    expect(classifyLiffPage('/fund/DMA112')).toBe('fund');
+    expect(classifyLiffPage('/fund/dma112/perf')).toBe('fund');
+    expect(classifyLiffPage('/fund/DMA112/share')).toBe('share');
+    expect(classifyLiffPage('/nope')).toBeUndefined();
+
+    const api = noTrend();
+    const pageView = vi.spyOn(api, 'pageView');
+    renderAt('/fund/DMA112', api);
+    await screen.findByRole('heading', { name: /趨勢得利/ });
+    expect(pageView).toHaveBeenCalledTimes(1);
+    expect(pageView).toHaveBeenLastCalledWith('fund');
+
+    fireEvent.click(screen.getAllByRole('link', { name: '顯示全部' })[0]);
+    await screen.findByRole('heading', { level: 1, name: '績效' });
+    expect(pageView).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    const api2 = mockApi();
+    const pageView2 = vi.spyOn(api2, 'pageView');
+    renderAt('/fund/DMA112/share', api2);
+    await waitFor(() => expect(pageView2).toHaveBeenCalledWith('share'));
   });
 });
 

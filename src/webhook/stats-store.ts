@@ -10,7 +10,7 @@
 import { FieldValue, type Firestore } from '@google-cloud/firestore';
 import { taipeiNow } from '../core/calendar.js';
 import { formatCodes, siblings } from '../core/report.js';
-import { formatStats, normalizeOtherText, resolveOtherKey, statsDates, type Command, type DayStats } from '../core/stats.js';
+import { formatStats, normalizeOtherText, resolveOtherKey, statsDates, type Command, type DayStats, type LiffPage } from '../core/stats.js';
 import { displayName, type BotData } from './commands.js';
 
 const API = 'https://api.line.me/v2/bot';
@@ -86,6 +86,15 @@ export function statsStore(db: Firestore, token: string) {
       await day()
         .set({ [follow ? 'follows' : 'unfollows']: FieldValue.increment(1) }, { merge: true })
         .catch((e) => console.error('stats follow failed', e));
+    },
+    /** 記一次 LIFF 頁面瀏覽（與 counts/users 分開存放）；失敗只寫 log，不影響使用。 */
+    async recordPage(userId: string, page: LiffPage) {
+      await day()
+        .set(
+          { liffPages: { [page]: FieldValue.increment(1) }, liffPageUsers: { [userId]: { [page]: FieldValue.increment(1) } } },
+          { merge: true },
+        )
+        .catch((e) => console.error('stats page failed', e));
     },
     /** 組出「統計」回覆。 */
     async report(days: number, data: BotData, adminUserId: string): Promise<string> {
