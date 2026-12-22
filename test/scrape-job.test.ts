@@ -255,6 +255,26 @@ describe('scrape job', () => {
     expect(meta().trendAlerted).toEqual({ [codes[0]]: '2026-12' });
   });
 
+  it('at the last run (13:30) still fetches performance, but skips codes whose NAV did not advance, and logs it', async () => {
+    const codes = await allCodes();
+    const { store, setMeta, history, perf } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    setMeta({ backfilled: [codes[0], codes[1]] });
+    for (const c of [codes[0], codes[1]]) history[c] = { dates: ['2025/12/01', '2025/12/11', '2026/12/10'], navs: [10, 10, 9.5] };
+    const { line } = fakeLine();
+    const fetchPerfDist = vi.fn(async (): Promise<PerfDistPages> => ({ perf: { withDist: { 一年: 99 }, withoutDist: { 一年: 99 } } }));
+    const logs: string[] = [];
+    const base = { store, fetchProduct, line, adminUserId: 'U1', fetchPerfDist, log: (m: string) => logs.push(m), scanEveryDays: 0 };
+    // codes[0] 整天停在 12/10，其他都更新：12:30 推播但不抓績效
+    const navs = vi.fn(async (cs: string[]) => navsFor(cs.filter((c) => c !== codes[0]), '2026/12/11'));
+    await runScrapeJob({ ...base, fetchNavs: navs, now: at('12:30') });
+    expect(fetchPerfDist).not.toHaveBeenCalled();
+    // 13:30 最後一次：已推播 → status done → 抓績效；codes[0] 淨值沒更新，不核對；codes[1] 照常核對（官網 99% 不符）
+    await runScrapeJob({ ...base, fetchNavs: navs, now: at('13:30') });
+    expect(fetchPerfDist).toHaveBeenCalled();
+    expect(perf()[codes[1]]).toBeDefined();
+    expect(logs).toContain('績效走勢核對：1 檔，不符 1 檔，略過 1 檔（績效沒抓到或淨值未更新）');
+  });
+
   it('backfills up to 10 codes a day after the push and remembers them', async () => {
     const codes = await allCodes();
     const { store, meta, history, dists } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
