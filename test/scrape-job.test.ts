@@ -9,7 +9,8 @@ import type { NavPoint } from '../src/core/types.js';
 import { errorText, runScrapeJob, staleLine, type RunState, type SnapshotMeta, type Store } from '../src/job/scrape-job.js';
 import type { LineClient } from '../src/line/client.js';
 import type { FundPerf, PerfDistPages } from '../src/core/perf.js';
-import { parseProductPage } from '../src/scraper/parse.js';
+import { pageExcerpt, parseProductPage } from '../src/scraper/parse.js';
+import { seriesNameFromTitle } from '../src/core/naming.js';
 import type { DistHistory } from '../src/core/dists.js';
 
 const fx = (f: string) => readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8');
@@ -435,7 +436,7 @@ describe('scrape job', () => {
     const { store, runs } = memoryStore();
     const { line, push } = fakeLine();
     const broken = async (c: string) => ({ ...(await fetchProduct(c)), funds: [], others: 0 });
-    const run = (hhmm: string) => runScrapeJob({ store, fetchProduct: broken, fetchNavs: vi.fn(), line, adminUserId: 'U1', now: at(hhmm), log: () => {}, scanEveryDays: 0 });
+    const run = (hhmm: string) => runScrapeJob({ store, fetchProduct: broken, fetchNavs: vi.fn(), line, adminUserId: 'U1', now: at(hhmm), log: () => {}, scanEveryDays: 0, emptyRetryMs: 0 });
     await expect(run('12:15')).rejects.toThrow(/保單頁沒有任何標的/);
     expect(push).toHaveBeenCalledTimes(1);
     expect(push.mock.calls[0][1][0]).toMatch(/^⚠️ 法巴淨值排程出錯（2026-12-14 12:15）\n保單頁沒有任何標的/);
@@ -446,11 +447,71 @@ describe('scrape job', () => {
     expect(runs['2026-12-14']?.crashNotified).toBe(true);
   });
 
+  it('re-fetches only the blank product pages once and carries on without a crash notice (2026/12/24)', async () => {
+    const { store } = memoryStore();
+    const { line, push } = fakeLine();
+    const calls: Record<string, number> = {};
+    const flaky = async (c: string) => {
+      calls[c] = (calls[c] ?? 0) + 1;
+      const page = await fetchProduct(c);
+      return c !== 'UA0093' && calls[c] === 1 ? { ...page, funds: [], others: 0, excerpt: '長度 99' } : page;
+    };
+    const logs: string[] = [];
+    const r = await runScrapeJob({
+      store, fetchProduct: flaky, fetchNavs: async (cs) => ({ navs: navsFor(cs, '2026/12/11').navs, failed: [] }),
+      line, adminUserId: 'U1', now: at('12:15'), log: (m) => void logs.push(m), scanEveryDays: 0, emptyRetryMs: 0,
+    });
+    expect(r).toMatchObject({ outcome: 'ran', status: 'done', pushed: 'report' });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][1].join('\n')).not.toContain('排程出錯');
+    expect(calls.UA0093).toBe(1);
+    expect(calls.UA0054).toBe(2);
+    expect(logs.filter((l) => l.includes('保單頁空白，長度 99'))).toHaveLength(3);
+    expect(logs.some((l) => l.includes('都恢復正常'))).toBe(true);
+  });
+
+  it('logs the page excerpt on both attempts when the pages stay blank', async () => {
+    const { store } = memoryStore();
+    const logs: string[] = [];
+    const blank = async (c: string) => ({ code: c, title: '', funds: [], others: 0, excerpt: '系統維護中' });
+    await expect(
+      runScrapeJob({ store, fetchProduct: blank, fetchNavs: vi.fn(), now: at('12:15'), log: (m) => void logs.push(m), scanEveryDays: 0, emptyRetryMs: 0 }),
+    ).rejects.toThrow(/保單頁沒有任何標的/);
+    expect(logs.filter((l) => l.includes('系統維護中'))).toHaveLength(6);
+  });
+
+  it('skips discovery for the week when a listed page is blank, so existing products are not taken as new', async () => {
+    const { store, meta } = memoryStore();
+    const seen = new Set<string>();
+    const configured = new Set(PRODUCTS.map((p) => p.code));
+    const flaky = async (c: string) => {
+      if (!configured.has(c)) throw new Error('404');
+      const page = await fetchProduct(c);
+      if (seen.has(c)) return page;
+      seen.add(c);
+      return { code: c, title: '', funds: [], others: 0 };
+    };
+    const titles = await Promise.all(PRODUCTS.map(async (p) => seriesNameFromTitle((await fetchProduct(p.code)).title)));
+    const r = await runScrapeJob({
+      store, fetchProduct: flaky, fetchProductList: async () => titles, fetchNavs: async (cs) => navsFor(cs, '2026/12/11'),
+      now: at('12:15'), log: () => {}, scanEveryDays: 7, emptyRetryMs: 0,
+    });
+    expect(r).toMatchObject({ outcome: 'ran', status: 'done' });
+    expect(meta().autoProducts).toEqual([]);
+    expect(meta().reportedSkipped).toEqual([]);
+  });
+
+  it('summarises a blank page without scripts', () => {
+    const e = pageExcerpt('<html><head><script>var secret=1</script></head><body>\n <h3>系統</h3> 維護中</body></html>');
+    expect(e).toContain('文字：系統 維護中');
+    expect(e).toMatch(/^長度 \d+；開頭：<html>/);
+  });
+
   it('does not push a crash notice on manual FORCE runs', async () => {
     const { store } = memoryStore();
     const { line, push } = fakeLine();
     const broken = async (c: string) => ({ ...(await fetchProduct(c)), funds: [], others: 0 });
-    await expect(runScrapeJob({ store, fetchProduct: broken, fetchNavs: vi.fn(), line, adminUserId: 'U1', force: true, log: () => {}, scanEveryDays: 0 })).rejects.toThrow();
+    await expect(runScrapeJob({ store, fetchProduct: broken, fetchNavs: vi.fn(), line, adminUserId: 'U1', force: true, log: () => {}, scanEveryDays: 0, emptyRetryMs: 0 })).rejects.toThrow();
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -499,7 +560,7 @@ describe('scrape job', () => {
     const { store } = memoryStore();
     const emptyFirst = async (c: string) => (c === 'UA0054' ? { code: c, title: 'x', funds: [] } : fetchProduct(c));
     await expect(
-      runScrapeJob({ store, fetchProduct: emptyFirst, fetchNavs: vi.fn(), now: at('12:15'), log: () => {}, scanEveryDays: 0 }),
+      runScrapeJob({ store, fetchProduct: emptyFirst, fetchNavs: vi.fn(), now: at('12:15'), log: () => {}, emptyRetryMs: 0, scanEveryDays: 0 }),
     ).rejects.toThrow('UA0054');
   });
 
