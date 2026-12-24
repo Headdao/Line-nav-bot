@@ -22,6 +22,14 @@ export function parseProductPage(code: string, html: string): ProductPage {
   return { code: code.toUpperCase(), title, funds, others };
 }
 
+/** 網頁摘要：長度、原始碼開頭、去掉標籤後的文字。官網範本正常但清單是空的時，只看原始碼開頭分不出來，所以兩種都留。 */
+export function pageExcerpt(html: string): string {
+  const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const $ = cheerio.load(html);
+  $('script, style, title').remove();
+  return `長度 ${html.length}；開頭：${squash(html).slice(0, 200)}；文字：${squash($.root().text()).slice(0, 300)}`;
+}
+
 /** 解析淨值頁（/w/mcp/mcp02.djhtm?a=DMAxxx），回傳由新到舊的淨值。 */
 export function parseNavPage(html: string): NavPoint[] {
   const $ = cheerio.load(html);

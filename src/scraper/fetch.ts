@@ -1,7 +1,7 @@
 import { parseProductList, PRODUCT_LIST_URL } from '../core/changes.js';
 import iconv from 'iconv-lite';
 import type { NavPoint, ProductPage } from '../core/types.js';
-import { parseNavPage, parseProductPage } from './parse.js';
+import { pageExcerpt, parseNavPage, parseProductPage } from './parse.js';
 import { parsePerfPage } from './perf.js';
 import { parseDistPage } from './dist.js';
 import type { PerfDistPages } from '../core/perf.js';
@@ -40,7 +40,9 @@ export async function fetchBig5(url: string, retries = 2): Promise<string> {
 }
 
 export async function fetchProduct(ua: string): Promise<ProductPage> {
-  return parseProductPage(ua, await fetchBig5(productUrl(ua)));
+  const html = await fetchBig5(productUrl(ua));
+  const page = parseProductPage(ua, html);
+  return page.funds.length || page.others ? page : { ...page, excerpt: pageExcerpt(html) };
 }
 
 /**

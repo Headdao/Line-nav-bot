@@ -105,6 +105,8 @@ export interface JobDeps {
   /** 多少比例的標的淨值日期推進才算當日已更新 */
   updatedRatio?: number;
   monthlyPushLimit?: number;
+  /** 保單頁讀不到任何標的時，等多久再重抓一次（毫秒），預設 EMPTY_RETRY_MS */
+  emptyRetryMs?: number;
   /** 全站保單掃描間隔天數，0 表示不掃描 */
   scanEveryDays?: number;
   /** 這次一定掃描（含手動實測），用於部署後立刻找新商品 */
@@ -187,6 +189,46 @@ export function errorText(e: unknown): string {
   return cause && !e.message.includes(cause) ? `${e.message}：${cause}` : e.message;
 }
 
+/** 官網短暫異常多半一兩分鐘內恢復；job 上限 10 分鐘，等 90 秒重抓一次仍有餘裕 */
+export const EMPTY_RETRY_MS = 90_000;
+/** 空白頁摘要最多記幾張（整批空白時內容通常一樣） */
+const EXCERPT_LIMIT = 3;
+
+/** 整頁讀不到任何標的，連一般基金、ETF 都沒有 */
+const isBlankPage = (p: ProductPage) => p.funds.length === 0 && !p.others;
+
+/**
+ * 抓保單頁（這次掃描已抓到的直接用）。空白頁多半是網站暫時異常，不能當成全部下架：
+ * 等一下只重抓那幾張，仍然空白才丟出錯誤（2026/12/24 12:45 整批空白，13:00 就恢復）。
+ */
+async function fetchProductPages(
+  deps: JobDeps,
+  codes: string[],
+  scanned: Map<string, ProductPage>,
+  log: (msg: string) => void,
+): Promise<ProductPage[]> {
+  const pages = await Promise.all(codes.map((c) => scanned.get(c.toUpperCase()) ?? deps.fetchProduct(c)));
+  const logEmpty = (empty: ProductPage[]) => {
+    for (const p of empty.slice(0, EXCERPT_LIMIT)) log(`${p.code} 保單頁空白，${p.excerpt ?? '沒有網頁摘要'}`);
+  };
+  const first = pages.filter(isBlankPage);
+  if (!first.length) return pages;
+
+  const waitMs = deps.emptyRetryMs ?? EMPTY_RETRY_MS;
+  log(`保單頁沒有任何標的 ${first.length}/${pages.length} 張，${waitMs / 1000} 秒後重抓：${first.map((p) => p.code).join(', ')}`);
+  logEmpty(first);
+  await new Promise((r) => setTimeout(r, waitMs));
+
+  const retried = await Promise.all(pages.map((p, i) => (isBlankPage(p) ? deps.fetchProduct(codes[i]) : p)));
+  const still = retried.filter(isBlankPage);
+  if (still.length) {
+    logEmpty(still);
+    throw new Error(`保單頁沒有任何標的：${still.map((p) => p.code).join(', ')}`);
+  }
+  log(`重抓後 ${first.length} 張保單頁都恢復正常`);
+  return retried;
+}
+
 async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
   const log = deps.log ?? console.log;
   const ratioNeeded = deps.updatedRatio ?? 0.8;
@@ -231,6 +273,7 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
         // 有任何一張讀不到就整週略過，避免把已有的商品誤判成新商品或「沒有類全委」
         for (const p of products.filter((p) => !p.seriesName)) {
           const page = await deps.fetchProduct(p.code);
+          if (isBlankPage(page)) throw new Error(`${p.code} 保單頁空白`);
           scanned.set(p.code.toUpperCase(), page);
           known.add(seriesNameFromTitle(page.title));
         }
@@ -247,10 +290,7 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
     }
   }
 
-  const pages = await Promise.all(products.map((p) => scanned.get(p.code.toUpperCase()) ?? deps.fetchProduct(p.code)));
-  // 整頁讀不到任何標的（連一般基金、ETF 都沒有）多半是網站暫時異常，不能當成全部下架
-  const empty = pages.filter((p) => p.funds.length === 0 && !p.others).map((p) => p.code);
-  if (empty.length) throw new Error(`保單頁沒有任何標的：${empty.join(', ')}`);
+  const pages = await fetchProductPages(deps, products.map((p) => p.code), scanned, log);
   // 頁面正常但只有一般基金或 ETF：這張保單目前沒有類全委，略過即可，不中止
   for (const p of pages.filter((p) => p.funds.length === 0 && p.others))
     console.warn(`${p.code} 只有一般基金或 ETF（${p.others} 列），沒有類全委，略過`);
