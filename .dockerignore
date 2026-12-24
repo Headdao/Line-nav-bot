@@ -1,10 +1,11 @@
-node_modules
-dist
-.git
-test
-scripts
-docs
-liff
-firebase.json
-.firebaserc
+# 白名單，跟 .gcloudignore 一致：只有這些檔案能進映像檔。
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src
+!assets
 assets/rich-menu
+**/.DS_Store
+**/.env*
+**/*.pdf

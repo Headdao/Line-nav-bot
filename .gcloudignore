@@ -1,11 +1,15 @@
-node_modules
-dist
-.git
-.gcloudignore
-test
-scripts
-docs
-liff
-firebase.json
-.firebaserc
-assets/rich-menu
+# 部署時上傳到 Cloud Build 的檔案。採白名單：先全部排除，只放行建置需要的，
+# 之後放在 repo 資料夾裡的私人檔案（PDF、筆記、.env 等）不會被帶上雲端（比爾 2026/12/24）。
+# 新增建置需要的檔案時，.dockerignore 和 Dockerfile 的 COPY 也要一起加。
+/*
+!/Dockerfile
+!/.dockerignore
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/src
+!/assets
+/assets/rich-menu
+.DS_Store
+.env*
+*.pdf
