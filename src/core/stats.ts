@@ -94,12 +94,13 @@ export function classifyText(input: string): Command | undefined {
   return 'other';
 }
 
-/** 按鈕（postback）歸類：加入→訂閱，移除→取消訂閱，選商品→放在。 */
+/** 按鈕（postback）歸類：加入→訂閱，移除→取消訂閱，選商品→放在，查→查代號。 */
 export function classifyPostback(data: string): Command | undefined {
   const action = data.split(':')[0];
   if (action === 'sub') return 'sub';
   if (action === 'unsub' || action === 'unseries') return 'unsub';
   if (action === 'place') return 'place';
+  if (action === 'nav') return 'query';
   return undefined;
 }
 
