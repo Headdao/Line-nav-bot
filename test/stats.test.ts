@@ -27,6 +27,7 @@ describe('usage stats', () => {
     expect(classifyPostback('sub:DMA128')).toBe('sub');
     expect(classifyPostback('unseries:好利成彰')).toBe('unsub');
     expect(classifyPostback('place:DMA094:金色榮耀')).toBe('place');
+    expect(classifyPostback('nav:DMA124')).toBe('query');
   });
 
   it('parses 統計 days with default 7', () => {

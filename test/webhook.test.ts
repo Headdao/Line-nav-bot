@@ -6,7 +6,7 @@ import { PRODUCTS } from '../src/config.js';
 import { buildCatalog, catalogFromJSON, catalogToJSON, type Subscription } from '../src/core/report.js';
 import type { NavPoint } from '../src/core/types.js';
 import { parseProductPage } from '../src/scraper/parse.js';
-import { handlePostback, handleText, perfBlock, welcome, withAlertHits, type BotData, type UserStore } from '../src/webhook/commands.js';
+import { findByName, handlePostback, handleText, perfBlock, welcome, withAlertHits, type BotData, type UserStore } from '../src/webhook/commands.js';
 import { verifySignature } from '../src/webhook/signature.js';
 import { shortLinkCode } from '../src/webhook/short-link.js';
 
@@ -168,6 +168,100 @@ describe('webhook commands', () => {
   it('greets new friends and handles unknown input', async () => {
     expect(welcome(data)[0].text).toContain('歡迎');
     expect((await handleText('你好', 'U1', data, memUsers()))[0].text).toContain('指令說明');
+  });
+});
+
+describe('account short names', () => {
+  const ask = async (msg: string, users = memUsers()) => handleText(msg, 'U1', data, users);
+
+  it('answers a bare short name like a code query, with every class of that account', async () => {
+    const t = (await ask('好勢承雙')).at(-1)!.text;
+    expect(t).toContain('(DMA124)：9.31');
+    expect(t).toContain('(DMA125)：9.31');
+    expect(t).toContain('🔗 官網淨值');
+    expect(t).not.toContain('看不懂');
+  });
+
+  it.each(['安聯好勢承雙', '安聯 好勢承雙', '安聯-新台幣好勢承雙', '新臺幣好勢承雙', '「好勢承雙」'])('accepts the spelling %s', async (q) => {
+    expect(findByName(data, q).sort()).toEqual(['DMA124', 'DMA125']);
+  });
+
+  it('ignores width, case, spaces and hyphens', () => {
+    expect(findByName(data, 'ｓｈｉｌｌｅｒ')).toEqual(['DMA128']);
+    expect(findByName(data, '中信豐收富利3AB雙核心')).toEqual(['DMA118']);
+    expect(findByName(data, '中國信託 主動增益')).toEqual(['DMA122']);
+  });
+
+  it('takes a full short name as that fund only', () => {
+    expect(findByName(data, '摩根-豐收富利')).toEqual(['DMA068']);
+  });
+
+  it('offers buttons when several accounts match, and the button answers', async () => {
+    const [r] = await ask('豐收富利');
+    expect(r.text).toContain('找到 6 檔');
+    const actions = r.quickReply!.items.map((i) => i.action);
+    expect(actions.map((a) => a.data)).toContain('nav:DMA118');
+    expect(actions.every((a) => a.label.length <= 20)).toBe(true);
+    expect((await handlePostback('nav:DMA118', 'U1', data, memUsers()))[0].text).toContain('(DMA118/119)：9.31');
+    expect((await handlePostback('nav:DMA999', 'U1', data, memUsers()))[0].text).toContain('找不到 DMA999');
+  });
+
+  it('does not treat chat or words from the official disclaimer as a name', async () => {
+    for (const q of ['你好', '謝謝', '投資', '本金', '撥回', '月', '-', '']) expect(findByName(data, q)).toEqual([]);
+    expect((await ask('撥回'))[0].text).toContain('指令說明');
+  });
+
+  it('tells same-named classes apart in the performance blocks, in the same order as the NAVs', async () => {
+    const p = (v: number) => ({ asOf: '2026/12/24', withDist: { 一年: v }, withoutDist: {} });
+    const perf = { DMA124: p(5.1), DMA125: p(5.2) };
+    for (const q of ['好勢承雙', 'DMA125 DMA124']) {
+      const t = (await handleText(q, 'U1', { ...data, perf }, memUsers())).at(-1)!.text;
+      expect(t).toContain('📈 安聯-新臺幣好勢承雙(DMA124 月撥現) 績效（含撥回，2026/12/24）\n一年 +5.10%');
+      expect(t).toContain('📈 安聯-新臺幣好勢承雙(DMA125 累積) 績效（含撥回，2026/12/24）\n一年 +5.20%');
+    }
+    const t = (await handleText('好勢承雙', 'U1', { ...data, perf }, memUsers())).at(-1)!.text;
+    for (const [a, b] of [['(DMA124)：', '(DMA125)：'], ['DMA124 月撥現', 'DMA125 累積'], ['DMA124：http', 'DMA125：http']]) {
+      expect(t.indexOf(a)).toBeGreaterThan(-1);
+      expect(t.indexOf(a)).toBeLessThan(t.indexOf(b));
+    }
+    expect(findByName(data, '台灣金贊')).toEqual(['DMA083', 'DMA084', 'DMA127']);
+    // 只有一檔時標題維持原樣
+    expect((await handleText('DMA124', 'U1', { ...data, perf }, memUsers())).at(-1)!.text).toContain('📈 安聯-新臺幣好勢承雙 績效');
+  });
+
+  it('labels same-named funds with their code in 我的標的', async () => {
+    const users = memUsers();
+    await ask('訂閱 DMA124 DMA125', users);
+    const labels = (await ask('我的標的', users))[0].quickReply!.items.map((i) => i.action.label);
+    expect(labels.map((l) => l.slice(-7))).toEqual([' DMA124', ' DMA125']);
+    expect(labels.every((l) => l.length <= 20)).toBe(true);
+  });
+
+  it('labels same-named funds with their code when subscribing', async () => {
+    const [r] = await ask('訂閱 好勢承雙');
+    const labels = r.quickReply!.items.map((i) => i.action.label);
+    expect(new Set(labels).size).toBe(2);
+    expect(labels.some((l) => l.endsWith('DMA124'))).toBe(true);
+  });
+
+  it('unsubscribes by name only what is subscribed, asking when several match', async () => {
+    const users = memUsers();
+    await ask('訂閱 DMA124 DMA118', users);
+    expect((await ask('取消訂閱 好勢承雙', users))[0].text).toContain('已取消訂閱 DMA124。');
+    expect(users.db.U1.codes).toEqual(['DMA118', 'DMA119']);
+    expect((await ask('取消訂閱 好勢承雙', users))[0].text).toBe('你沒有訂閱這檔標的。');
+    await ask('訂閱 DMA124 DMA125', users);
+    const [r] = await ask('取消訂閱 好勢承雙', users);
+    expect(r.quickReply!.items.map((i) => i.action.data).sort()).toEqual(['unsub:DMA124', 'unsub:DMA125']);
+    expect(users.db.U1.codes).toContain('DMA124');
+    expect((await ask('取消訂閱 沒這檔', users))[0].text).toContain('找不到');
+  });
+
+  it('accepts names in 商品 and 連結', async () => {
+    expect((await ask('商品 永續享利'))[0].text).toContain('• 金色榮耀');
+    const link = (await ask('連結 好勢承雙'))[0].text;
+    expect(link).toContain('(DMA124)');
+    expect(link).toContain('(DMA125)');
   });
 });
 

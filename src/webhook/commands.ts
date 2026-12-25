@@ -68,6 +68,7 @@ export const HELP = [
   '📖 指令說明',
   '淨值：查看你訂閱的標的（未訂閱時顯示精選）',
   'DMA118：直接查一檔淨值（附官網連結）',
+  '好勢承雙：也可以直接打帳戶簡稱查淨值',
   '訂閱 DMA118：用代號訂閱',
   '訂閱 豐收：用名稱或投信搜尋後訂閱',
   '訂閱 好利成彰：訂閱整個商品（好利成彰、華利滿載、金色榮耀、新滿威利）',
@@ -76,6 +77,7 @@ export const HELP = [
   '取消訂閱 DMA118：取消訂閱',
   '我的標的：查看與移除已訂閱標的',
   '連結 DMA118：取得該檔官網頁面',
+  '（商品、取消訂閱、連結也可以用帳戶簡稱）',
 ].join('\n');
 
 const text = (t: string, quick?: { label: string; data: string; displayText: string }[]): OutMessage => ({
@@ -119,8 +121,9 @@ type PerfLike = {
  * 單檔查詢的績效與撥回（SPEC §3.4）：含撥回的幾個期間（config.perfPeriods）、當次撥回率。
  * 撥回警語已含在整則最下方的統一警語裡，這裡不再另加一行（比爾 2026/12/17：上下警語重複）。
  * 同組（月撥現／轉投入）數字相同時只列一次；沒有績效資料時回傳空字串。
+ * tag：同一則裡有同名帳戶時標在名稱後面，例如「DMA124 月撥現」，才分得出是哪個級別。
  */
-export function perfBlock(data: BotData, head: string): string {
+export function perfBlock(data: BotData, head: string, tag = ''): string {
   const periods = data.perfPeriods?.length ? data.perfPeriods : ['一個月', '一年', '成立以來'];
   const group = siblings(data.catalog, head);
   const perfOf = (c: string) => data.perf?.[c] as PerfLike | undefined;
@@ -160,8 +163,10 @@ export function perfBlock(data: BotData, head: string): string {
   if (!lines.length && !dist && !baseLine && !spiceLine) return '';
   // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
   const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
+  const title = `${displayName(data, head)}${tag ? `(${tag})` : ''}`;
   return [
-    ...(perfLines.length ? [`📈 ${displayName(data, head)} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : []),
+    // 有標代號時，沒有績效也要有標題，否則下面的撥回與基準日看不出是哪一檔
+    ...(perfLines.length ? [`📈 ${title} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : tag ? [`📈 ${title}`] : []),
     ...(spiceLine ? [spiceLine] : []),
     ...(dist ? [dist] : []),
     ...(baseLine ? [baseLine] : []),
@@ -207,16 +212,76 @@ function parseCodes(s: string): string[] {
   return [...s.toUpperCase().matchAll(/DMA\s*(\d{1,3})/g)].map((m) => `DMA${m[1].padStart(3, '0')}`);
 }
 
+/** 名稱比對用：全形轉半形、小寫、台＝臺、去掉書名號引號。 */
+const fold = (s: string) => s.normalize('NFKC').toLowerCase().replace(/臺/g, '台').replace(/[《》「」]/g, '');
+/** 再去掉空白與連字號：「中信-豐收富利3 AB雙核心」和「中信豐收富利3AB雙核心」視為相同 */
+const squash = (s: string) => fold(s).replace(/[\s\-–—]+/g, '');
+/** 以空白或連字號分開的每一段都要符合，例如「安聯 好勢承雙」 */
+const terms = (s: string) => fold(s).split(/[\s\-–—]+/).filter(Boolean);
+
+/** 一檔標的可被認得的名稱：顯示簡稱、投信＋帳戶名稱（含與不含幣別字樣）、投信全名。 */
+function namesOf(data: BotData, code: string): string[] {
+  const f = data.catalog.funds.get(code)!;
+  const account = f.account.replace(/^(?:新[臺台]幣|外幣)/, '') + f.suffix;
+  const managerFull = f.rawName.match(/委託(.+?)(?:投信|投顧)/)?.[1] ?? '';
+  return [displayName(data, code), defaultShortName(f), f.manager + account, managerFull + account].map(squash);
+}
+
+/** 符合條件的標的，合併列示的同組只回傳第一個代號。 */
+function headsWhere(data: BotData, hit: (code: string) => boolean): string[] {
+  const heads = new Set<string>();
+  for (const code of data.catalog.funds.keys()) if (hit(code)) heads.add(siblings(data.catalog, code)[0]);
+  // 依代號排序，跟速報的淨值順序一致
+  return [...heads].sort();
+}
+
+/** 「訂閱 關鍵字」的搜尋：官網全名、投信、系列、簡稱都比對。 */
 function search(data: BotData, keyword: string): string[] {
-  const k = keyword.trim().toLowerCase();
-  const groups = new Map<string, string[]>();
-  for (const [code, f] of data.catalog.funds) {
-    const hay = `${f.rawName} ${f.manager} ${f.seriesName} ${displayName(data, code)}`.toLowerCase();
-    if (!hay.includes(k)) continue;
-    const g = siblings(data.catalog, code);
-    groups.set(g.join(','), g);
-  }
-  return [...groups.values()].map((g) => g[0]);
+  const ts = terms(keyword);
+  if (!ts.length) return [];
+  return headsWhere(data, (code) => {
+    const f = data.catalog.funds.get(code)!;
+    const hay = [squash(f.rawName), squash(f.seriesName), ...namesOf(data, code)].join('|');
+    return hay.includes(squash(keyword)) || ts.every((t) => hay.includes(t));
+  });
+}
+
+/**
+ * 用帳戶簡稱找標的（沒打「訂閱」時）。只比對投信與帳戶名稱，不比對官網全名裡的警語等字樣，
+ * 免得一般聊天被當成查詢；至少兩個字。打出完整簡稱時只取那一檔（「摩根-豐收富利」不會連 PLUS 一起列）。
+ */
+export function findByName(data: BotData, input: string): string[] {
+  const q = squash(input);
+  if (Array.from(q).length < 2) return [];
+  const exact = headsWhere(data, (code) => namesOf(data, code).includes(q));
+  if (exact.length) return exact;
+  const ts = terms(input);
+  return headsWhere(data, (code) => {
+    const hay = namesOf(data, code).join('|');
+    return hay.includes(q) || ts.every((t) => hay.includes(t));
+  });
+}
+
+/** 是不是同一個帳戶（只差配息方式，例如好勢承雙的月撥現與累積）。 */
+const sameAccount = (data: BotData, heads: string[]) => new Set(heads.map((h) => displayName(data, h))).size === 1;
+
+/** 選單按鈕文字：清單裡有同名的標的時加上代號，才分得出來。LINE 上限 20 字，過長時截短名稱。 */
+function pickLabel(data: BotData, verb: string, head: string, heads: string[]): string {
+  const name = displayName(data, head);
+  const tail = heads.some((h) => h !== head && displayName(data, h) === name) ? ` ${head}` : '';
+  const room = 20 - verb.length - 1 - tail.length;
+  return `${verb} ${name.length > room ? `${name.slice(0, room - 1)}…` : name}${tail}`;
+}
+
+const tooMany = (keyword: string, n: number) => text(`「${keyword.trim()}」符合 ${n} 檔，請再縮小關鍵字（例如加上投信名稱）。`);
+
+/** 簡稱符合好幾個帳戶：列出來讓好友點選。 */
+function choose(data: BotData, keyword: string, heads: string[], verb: string, action: string, shown: (h: string) => string): OutMessage {
+  if (heads.length > MAX_RESULTS) return tooMany(keyword, heads.length);
+  return text(
+    `🔍 找到 ${heads.length} 檔，點下方按鈕${verb}：\n${heads.map((h) => `• ${fundItem(data, h)}`).join('\n')}`,
+    heads.map((h) => ({ label: pickLabel(data, verb, h, heads), data: `${action}:${h}`, displayText: shown(h) })),
+  );
 }
 
 async function subscribe(data: BotData, users: UserStore, userId: string, codes: string[]): Promise<OutMessage[]> {
@@ -322,9 +387,32 @@ async function myFunds(data: BotData, users: UserStore, userId: string): Promise
   ];
   const buttons = [
     ...sub.series.map((s) => ({ label: label(`移除 ${s}`), data: `unseries:${s}`, displayText: `取消訂閱 ${s}` })),
-    ...heads.map((h) => ({ label: label(`移除 ${displayName(data, h)}`), data: `unsub:${h}`, displayText: `取消訂閱 ${h}` })),
+    ...heads.map((h) => ({ label: pickLabel(data, '移除', h, heads), data: `unsub:${h}`, displayText: `取消訂閱 ${h}` })),
   ];
   return [...pre, text(`📋 你的訂閱（${lines.length} 項）\n${lines.join('\n')}\n\n點下方按鈕可移除。`, buttons)];
+}
+
+/** 直接查標的（代號、簡稱或按鈕）的回覆：淨值、績效與撥回、官網連結。 */
+function fundReport(data: BotData, codes: string[]): OutMessage[] {
+  // 直接查代號時附上每檔自己的官網淨值頁（月撥現／轉投入同淨值，連到第一個代號）
+  const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
+  const links = heads.map((h) => `${h}：${navLink(data, h)}`).join('\n');
+  const out = report(data, { codes, series: [] });
+  // 警語只放一次，在整則最下方（比爾 2026/12/17）：先把速報頁尾拿掉，接在官網連結後面
+  const footer = data.footer ?? UNIFIED_DISCLAIMER;
+  const lastRaw = out.at(-1)!;
+  const last = lastRaw.text.endsWith(`\n\n${footer}`) ? { ...lastRaw, text: lastRaw.text.slice(0, -(footer.length + 2)) } : lastRaw;
+  // 績效與撥回（計畫 PR 3b）放在官網連結前面
+  const tagOf = (h: string) => {
+    if (!heads.some((o) => o !== h && displayName(data, o) === displayName(data, h))) return '';
+    const group = siblings(data.catalog, h);
+    const variants = [...new Set(group.map((c) => data.catalog.funds.get(c)!.variant).filter(Boolean))].join('／');
+    return [formatCodes(group), variants].filter(Boolean).join(' ');
+  };
+  const perf = heads.map((h) => perfBlock(data, h, tagOf(h))).filter(Boolean).join('\n\n');
+  const extra = `${perf ? `${perf}\n\n` : ''}🔗 官網淨值\n${links}\n\n${footer}`;
+  const merged = `${last.text}\n\n${extra}`;
+  return merged.length <= 5000 ? [...out.slice(0, -1), { ...last, text: merged }] : [...out, text(extra.slice(0, 5000))].slice(0, 5);
 }
 
 /** 處理一則文字訊息，回傳要回覆的訊息。 */
@@ -344,7 +432,19 @@ export async function handleText(input: string, userId: string, data: BotData, u
   let m = msg.match(/^取消訂閱\s*(.+)$/);
   if (m) {
     const s = completeSeries(data, m[1]);
-    return s ? setSeries(users, userId, s.name, false) : unsubscribe(data, users, userId, parseCodes(m[1]));
+    if (s) return setSeries(users, userId, s.name, false);
+    const codes = parseCodes(m[1]);
+    if (codes.length) return unsubscribe(data, users, userId, codes);
+    const named = findByName(data, m[1]);
+    if (!named.length) return [text(`找不到含「${m[1].trim()}」的標的，請用代號或帳戶簡稱，例如「取消訂閱 DMA118」。`)];
+    // 只看有訂閱的；剩一檔就直接取消，好幾檔時讓好友點選，不一次全部取消
+    const cur = await users.getSubs(userId);
+    const mine = named.filter((h) => {
+      const r = removeFund(data.catalog, cur, h);
+      return r.single || r.from.length > 0;
+    });
+    if (mine.length > 1) return [choose(data, m[1], mine, '移除', 'unsub', (h) => `取消訂閱 ${h}`)];
+    return unsubscribe(data, users, userId, mine);
   }
 
   m = msg.match(/^訂閱\s*(.+)$/);
@@ -355,16 +455,7 @@ export async function handleText(input: string, userId: string, data: BotData, u
     if (codes.length) return subscribe(data, users, userId, codes);
     const hits = search(data, m[1]);
     if (!hits.length) return [text(`找不到含「${m[1].trim()}」的標的，換個關鍵字試試，例如投信名稱「中信」。`)];
-    if (hits.length > MAX_RESULTS)
-      return [text(`「${m[1].trim()}」符合 ${hits.length} 檔，請再縮小關鍵字（例如加上投信名稱）。`)];
-    const lines = hits.map((h) => `• ${fundItem(data, h)}`);
-    return [
-      text(`🔍 找到 ${hits.length} 檔，點下方按鈕加入：\n${lines.join('\n')}`, hits.map((h) => ({
-        label: label(`加入 ${displayName(data, h)}`),
-        data: `sub:${h}`,
-        displayText: `訂閱 ${h}`,
-      }))),
-    ];
+    return [choose(data, m[1], hits, '加入', 'sub', (h) => `訂閱 ${h}`)];
   }
 
   m = msg.match(/^放在\s*(DMA\s*\d{1,3})\s*(.+)$/i);
@@ -376,36 +467,35 @@ export async function handleText(input: string, userId: string, data: BotData, u
 
   m = msg.match(/^商品\s*(.+)$/);
   if (m) {
-    const codes = parseCodes(m[1]).filter((c) => data.catalog.funds.has(c));
-    if (!codes.length) return [text('請輸入正確代號，例如「商品 DMA094」。')];
+    const typed = parseCodes(m[1]);
+    const codes = typed.length ? typed.filter((c) => data.catalog.funds.has(c)) : findByName(data, m[1]);
+    if (!codes.length) return [text('請輸入正確代號或帳戶簡稱，例如「商品 DMA094」。')];
+    if (!typed.length && codes.length > MAX_RESULTS) return [tooMany(m[1], codes.length)];
     const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
     return [text(heads.map((h) => productsOf(data, h)).join('\n\n'))];
   }
 
   m = msg.match(/^連結\s*(.+)$/);
   if (m) {
-    const code = parseCodes(m[1])[0];
-    if (!code || !data.catalog.funds.has(code)) return [text('請輸入正確代號，例如「連結 DMA118」。')];
-    return [text(`🔗 ${displayName(data, code)}(${code})\n${navLink(data, code)}`)];
+    const typed = parseCodes(m[1]);
+    const codes = typed.length ? typed.slice(0, 1).filter((c) => data.catalog.funds.has(c)) : findByName(data, m[1]);
+    if (!codes.length) return [text('請輸入正確代號或帳戶簡稱，例如「連結 DMA118」。')];
+    if (codes.length > MAX_RESULTS) return [tooMany(m[1], codes.length)];
+    return [text(codes.map((c) => `🔗 ${displayName(data, c)}(${c})\n${navLink(data, c)}`).join('\n\n'))];
   }
 
   const direct = parseCodes(msg);
   if (direct.length && /^[\sDMAdma\d,，、/]+$/.test(msg)) {
     const codes = direct.filter((c) => data.catalog.funds.has(c)).flatMap((c) => siblings(data.catalog, c));
     if (!codes.length) return [text(`找不到 ${direct.join('、')}，請確認代號。`)];
-    // 直接查代號時附上每檔自己的官網淨值頁（月撥現／轉投入同淨值，連到第一個代號）
-    const heads = [...new Set(codes.map((c) => siblings(data.catalog, c)[0]))];
-    const links = heads.map((h) => `${h}：${navLink(data, h)}`).join('\n');
-    const out = report(data, { codes, series: [] });
-    // 警語只放一次，在整則最下方（比爾 2026/12/17）：先把速報頁尾拿掉，接在官網連結後面
-    const footer = data.footer ?? UNIFIED_DISCLAIMER;
-    const lastRaw = out.at(-1)!;
-    const last = lastRaw.text.endsWith(`\n\n${footer}`) ? { ...lastRaw, text: lastRaw.text.slice(0, -(footer.length + 2)) } : lastRaw;
-    // 績效與撥回（計畫 PR 3b）放在官網連結前面
-    const perf = heads.map((h) => perfBlock(data, h)).filter(Boolean).join('\n\n');
-    const extra = `${perf ? `${perf}\n\n` : ''}🔗 官網淨值\n${links}\n\n${footer}`;
-    const merged = `${last.text}\n\n${extra}`;
-    return merged.length <= 5000 ? [...out.slice(0, -1), { ...last, text: merged }] : [...out, text(extra.slice(0, 5000))].slice(0, 5);
+    return fundReport(data, codes);
+  }
+
+  // 帳戶簡稱：同一個帳戶直接回淨值，好幾個帳戶時列出來選
+  const named = findByName(data, msg);
+  if (named.length) {
+    if (sameAccount(data, named)) return fundReport(data, named.flatMap((h) => siblings(data.catalog, h)));
+    return [choose(data, msg, named, '查詢', 'nav', (h) => h)];
   }
 
   return [text(`看不懂這個指令 🙏\n\n${HELP}`)];
@@ -414,6 +504,10 @@ export async function handleText(input: string, userId: string, data: BotData, u
 export async function handlePostback(postback: string, userId: string, data: BotData, users: UserStore): Promise<OutMessage[]> {
   const [action, code, arg] = postback.split(':');
   if (action === 'place' && code && arg) return place(data, users, userId, code, arg);
+  if (action === 'nav' && code) {
+    const codes = siblings(data.catalog, code);
+    return codes.length ? fundReport(data, codes) : [text(`找不到 ${code}，可能已從官網下架。`)];
+  }
   if (action === 'sub' && code) return subscribe(data, users, userId, [code]);
   if (action === 'unsub' && code) return unsubscribe(data, users, userId, [code]);
   if (action === 'unseries' && code) return setSeries(users, userId, code, false);

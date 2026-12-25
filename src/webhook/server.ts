@@ -25,7 +25,7 @@ import { verifySignature } from './signature.js';
 import { statsStore } from './stats-store.js';
 import { cardStore } from '../cardgen/store.js';
 import { firestoreAlertStore } from './alert-store.js';
-import { handlePostback, handleText, welcome, withAlertHits, type BotData, type OutMessage, type UserStore } from './commands.js';
+import { findByName, handlePostback, handleText, welcome, withAlertHits, type BotData, type OutMessage, type UserStore } from './commands.js';
 import { handleBaseDateCommand, parseBaseDateCommand } from './base-date.js';
 import { firestoreProfiles } from '../job/profile-store.js';
 import { firestoreMonthly } from '../job/monthly-store.js';
@@ -163,6 +163,8 @@ async function handleEvent(ev: any) {
     } else {
       out = await handleText(msg, userId, data, users);
       cmd = classifyText(msg) ?? 'other';
+      // 直接打帳戶簡稱也算「查代號」，不記進「其他」
+      if (cmd === 'other' && findByName(data, msg).length) cmd = 'query';
       if (cmd === 'other') otherText = msg;
       // 到價提醒（SPEC §3.6）：只有「淨值」、只有有命中時，速報前多一則
       if (cmd === 'nav') {
