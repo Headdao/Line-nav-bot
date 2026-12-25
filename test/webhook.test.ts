@@ -211,6 +211,32 @@ describe('account short names', () => {
     expect((await ask('撥回'))[0].text).toContain('指令說明');
   });
 
+  it('tells same-named classes apart in the performance blocks, in the same order as the NAVs', async () => {
+    const p = (v: number) => ({ asOf: '2026/12/24', withDist: { 一年: v }, withoutDist: {} });
+    const perf = { DMA124: p(5.1), DMA125: p(5.2) };
+    for (const q of ['好勢承雙', 'DMA125 DMA124']) {
+      const t = (await handleText(q, 'U1', { ...data, perf }, memUsers())).at(-1)!.text;
+      expect(t).toContain('📈 安聯-新臺幣好勢承雙(DMA124 月撥現) 績效（含撥回，2026/12/24）\n一年 +5.10%');
+      expect(t).toContain('📈 安聯-新臺幣好勢承雙(DMA125 累積) 績效（含撥回，2026/12/24）\n一年 +5.20%');
+    }
+    const t = (await handleText('好勢承雙', 'U1', { ...data, perf }, memUsers())).at(-1)!.text;
+    for (const [a, b] of [['(DMA124)：', '(DMA125)：'], ['DMA124 月撥現', 'DMA125 累積'], ['DMA124：http', 'DMA125：http']]) {
+      expect(t.indexOf(a)).toBeGreaterThan(-1);
+      expect(t.indexOf(a)).toBeLessThan(t.indexOf(b));
+    }
+    expect(findByName(data, '台灣金贊')).toEqual(['DMA083', 'DMA084', 'DMA127']);
+    // 只有一檔時標題維持原樣
+    expect((await handleText('DMA124', 'U1', { ...data, perf }, memUsers())).at(-1)!.text).toContain('📈 安聯-新臺幣好勢承雙 績效');
+  });
+
+  it('labels same-named funds with their code in 我的標的', async () => {
+    const users = memUsers();
+    await ask('訂閱 DMA124 DMA125', users);
+    const labels = (await ask('我的標的', users))[0].quickReply!.items.map((i) => i.action.label);
+    expect(labels.map((l) => l.slice(-7))).toEqual([' DMA124', ' DMA125']);
+    expect(labels.every((l) => l.length <= 20)).toBe(true);
+  });
+
   it('labels same-named funds with their code when subscribing', async () => {
     const [r] = await ask('訂閱 好勢承雙');
     const labels = r.quickReply!.items.map((i) => i.action.label);

@@ -121,8 +121,9 @@ type PerfLike = {
  * 單檔查詢的績效與撥回（SPEC §3.4）：含撥回的幾個期間（config.perfPeriods）、當次撥回率。
  * 撥回警語已含在整則最下方的統一警語裡，這裡不再另加一行（比爾 2026/12/17：上下警語重複）。
  * 同組（月撥現／轉投入）數字相同時只列一次；沒有績效資料時回傳空字串。
+ * tag：同一則裡有同名帳戶時標在名稱後面，例如「DMA124 月撥現」，才分得出是哪個級別。
  */
-export function perfBlock(data: BotData, head: string): string {
+export function perfBlock(data: BotData, head: string, tag = ''): string {
   const periods = data.perfPeriods?.length ? data.perfPeriods : ['一個月', '一年', '成立以來'];
   const group = siblings(data.catalog, head);
   const perfOf = (c: string) => data.perf?.[c] as PerfLike | undefined;
@@ -162,8 +163,10 @@ export function perfBlock(data: BotData, head: string): string {
   if (!lines.length && !dist && !baseLine && !spiceLine) return '';
   // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
   const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
+  const title = `${displayName(data, head)}${tag ? `(${tag})` : ''}`;
   return [
-    ...(perfLines.length ? [`📈 ${displayName(data, head)} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : []),
+    // 有標代號時，沒有績效也要有標題，否則下面的撥回與基準日看不出是哪一檔
+    ...(perfLines.length ? [`📈 ${title} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : tag ? [`📈 ${title}`] : []),
     ...(spiceLine ? [spiceLine] : []),
     ...(dist ? [dist] : []),
     ...(baseLine ? [baseLine] : []),
@@ -228,7 +231,8 @@ function namesOf(data: BotData, code: string): string[] {
 function headsWhere(data: BotData, hit: (code: string) => boolean): string[] {
   const heads = new Set<string>();
   for (const code of data.catalog.funds.keys()) if (hit(code)) heads.add(siblings(data.catalog, code)[0]);
-  return [...heads];
+  // 依代號排序，跟速報的淨值順序一致
+  return [...heads].sort();
 }
 
 /** 「訂閱 關鍵字」的搜尋：官網全名、投信、系列、簡稱都比對。 */
@@ -383,7 +387,7 @@ async function myFunds(data: BotData, users: UserStore, userId: string): Promise
   ];
   const buttons = [
     ...sub.series.map((s) => ({ label: label(`移除 ${s}`), data: `unseries:${s}`, displayText: `取消訂閱 ${s}` })),
-    ...heads.map((h) => ({ label: label(`移除 ${displayName(data, h)}`), data: `unsub:${h}`, displayText: `取消訂閱 ${h}` })),
+    ...heads.map((h) => ({ label: pickLabel(data, '移除', h, heads), data: `unsub:${h}`, displayText: `取消訂閱 ${h}` })),
   ];
   return [...pre, text(`📋 你的訂閱（${lines.length} 項）\n${lines.join('\n')}\n\n點下方按鈕可移除。`, buttons)];
 }
@@ -399,7 +403,13 @@ function fundReport(data: BotData, codes: string[]): OutMessage[] {
   const lastRaw = out.at(-1)!;
   const last = lastRaw.text.endsWith(`\n\n${footer}`) ? { ...lastRaw, text: lastRaw.text.slice(0, -(footer.length + 2)) } : lastRaw;
   // 績效與撥回（計畫 PR 3b）放在官網連結前面
-  const perf = heads.map((h) => perfBlock(data, h)).filter(Boolean).join('\n\n');
+  const tagOf = (h: string) => {
+    if (!heads.some((o) => o !== h && displayName(data, o) === displayName(data, h))) return '';
+    const group = siblings(data.catalog, h);
+    const variants = [...new Set(group.map((c) => data.catalog.funds.get(c)!.variant).filter(Boolean))].join('／');
+    return [formatCodes(group), variants].filter(Boolean).join(' ');
+  };
+  const perf = heads.map((h) => perfBlock(data, h, tagOf(h))).filter(Boolean).join('\n\n');
   const extra = `${perf ? `${perf}\n\n` : ''}🔗 官網淨值\n${links}\n\n${footer}`;
   const merged = `${last.text}\n\n${extra}`;
   return merged.length <= 5000 ? [...out.slice(0, -1), { ...last, text: merged }] : [...out, text(extra.slice(0, 5000))].slice(0, 5);
