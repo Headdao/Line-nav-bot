@@ -4,7 +4,8 @@
  */
 import { createHash } from 'node:crypto';
 import type { Catalog } from '../core/report.js';
-import { accountCodes, classesStale, diffMonthly, monthlyDue, monthlyUrl, previousMonth, spiceOf, subscriberRanking, volExpected, type MonthlyClass, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
+import { monthlyFacts } from '../core/label.js';
+import { accountCodes, capitalRows, classesOutdated, classesStale, diffMonthly, monthlyDue, monthlyUrl, previousMonth, spiceOf, subscriberRanking, volExpected, type MonthlyClass, type MonthlyFacts, type MonthlyReport, type StoredMonthly } from '../core/monthly.js';
 
 export interface MonthlyDeps {
   fetchPdf(url: string): Promise<Uint8Array>;
@@ -27,7 +28,11 @@ export interface FocusIndexEntry {
   account: string;
   vol1y?: number;
   spice?: string;
+  facts?: MonthlyFacts;
 }
+
+/** 月報固定附撥回組成表（收益／本金比例）的投信：讀不到就是版面改了 */
+const CAPITAL_HOUSES = ['貝萊德', '台新', '富達', '安聯', '復華', '施羅德'];
 
 /** 換上聚焦清單至少要幾人訂閱（settings/focus.minCount 可調） */
 export const DEFAULT_MIN_SUBSCRIBERS = 3;
@@ -111,7 +116,7 @@ export async function updateMonthly(
     focus.push(c);
   }
   const prev = await deps.getMonthly(focus);
-  const due = opts.force ? focus : focus.filter((a) => monthlyDue(prev[a], date) || classesStale(prev[a]));
+  const due = opts.force ? focus : focus.filter((a) => monthlyDue(prev[a], date) || classesStale(prev[a]) || classesOutdated(prev[a]));
   const updated: string[] = [];
   const failed: string[] = [];
   const notices: string[] = [];
@@ -139,7 +144,7 @@ export async function updateMonthly(
     const hash = createHash('sha256').update(bytes).digest('hex');
     const old = prev[account];
     // 還是同一份，明天再試；舊資料還沒有各代號規模（classes），或其他代號的月報還是舊的，照樣讀
-    if (old?.pdfHash === hash && old.classes && !classesStale(old) && !opts.force) continue;
+    if (old?.pdfHash === hash && !classesOutdated(old) && !classesStale(old) && !opts.force) continue;
     const report = await deps.parsePdf(bytes).catch((e) => (log(`${account} 月報解析錯誤：${(e as Error).message}`), undefined));
     if (!report?.reportDate) {
       log(`${account} 月報解析失敗（${url}）`);
@@ -157,7 +162,7 @@ export async function updateMonthly(
     for (const c of codes) {
       const u = monthlyUrl(c);
       if (u === url) {
-        classes.push({ code: c, ...(report.aum ? { aum: report.aum } : {}), reportDate: report.reportDate, pdfUrl: u });
+        classes.push({ code: c, ...(report.aum ? { aum: report.aum } : {}), reportDate: report.reportDate, pdfUrl: u, facts: monthlyFacts(report) });
         continue;
       }
       const b = await deps.fetchPdf(u).catch((e) => (log(`${c} 月報下載失敗：${(e as Error).message}`), undefined));
@@ -170,7 +175,7 @@ export async function updateMonthly(
         continue;
       }
       if (r.reportDate !== report.reportDate) log(`${c} 月報資料日期 ${r.reportDate} 跟 ${url.match(/DMA\d{3}/)?.[0]} 的 ${report.reportDate} 不同，明天再讀一次`);
-      classes.push({ code: c, ...(r.aum ? { aum: r.aum } : {}), reportDate: r.reportDate, pdfUrl: u });
+      classes.push({ code: c, ...(r.aum ? { aum: r.aum } : {}), reportDate: r.reportDate, pdfUrl: u, facts: monthlyFacts(r) });
       if (!same && b && h) await archive(c, r.reportDate, b, h);
     }
     next[account] = { account, codes, report, pdfUrl: url, pdfHash: hash, parsedAt: date, classes };
@@ -181,7 +186,7 @@ export async function updateMonthly(
     }
     // 版面改了的徵兆：配置或績效讀不到就請比爾看一下（不猜）
     // 成立未滿一年的帳戶月報寫 0.00%（解析成沒有），不算讀不到
-    const missing = [!report.allocation.length && !report.allocationInImage && '資產配置', !report.aum && '規模', report.vol1y == null && volExpected(report) && '一年波動'].filter(Boolean);
+    const missing = [!report.allocation.length && !report.allocationInImage && '資產配置', !report.aum && '規模', report.vol1y == null && volExpected(report) && '一年波動', !capitalRows(report) && CAPITAL_HOUSES.includes(report.house ?? '') && !/^累積/.test(catalog.funds.get(/DMA\d{3}/.exec(url)?.[0] ?? '')?.variant ?? '') && '撥回含本金比例'].filter(Boolean);
     // 同一份月報重讀（只為了補其他代號）時不重複通知
     if (missing.length && old?.pdfHash !== hash) notices.push(`⚠️ ${nameOf(account)} 月報讀不到：${missing.join('、')}（${url}），可能是版面改了。`);
   }
@@ -194,7 +199,7 @@ export async function updateMonthly(
       const m = next[a] ?? prev[a];
       if (!m) continue;
       // 以目錄為準（跟 API 一致）：月報存檔後才上架的新級別也查得到辣度
-      for (const c of accountCodes(catalog, a)) index[c] ??= JSON.parse(JSON.stringify({ account: a, vol1y: m.report.vol1y, spice: spiceOf(m.report.vol1y) }));
+      for (const c of accountCodes(catalog, a)) index[c] ??= JSON.parse(JSON.stringify({ account: a, vol1y: m.report.vol1y, spice: spiceOf(m.report.vol1y), facts: m.classes?.find((x) => x.code === c)?.facts }));
     }
     await deps.saveFocusIndex(index);
   }

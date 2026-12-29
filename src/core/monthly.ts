@@ -31,6 +31,11 @@ export interface MonthlyReport {
   holdings: { name: string; pct: number }[];
   /** 近 12 個月撥回：月份 YYYY/MM、每單位金額、可分配淨利與本金的比例（貝萊德才有）；雙週撥現另記基準日 date */
   dists: { month: string; date?: string; amount: string; profitPct?: number; principalPct?: number }[];
+  /**
+   * 撥回組成表：最近 12 個有撥回的月份，本金占撥回金額的百分比（由新到舊；同月多次撥回取最高的一次）。
+   * 台新、富達、安聯、復華在第 2 頁以後；貝萊德的在 dists 裡。沒有這張表（累積型、讀不到）時不填，不當成 0。
+   */
+  capital?: { month: string; principalPct: number }[];
   /** 一年年化波動度（%） */
   vol1y?: number;
   /** 績效（期間 → 原文） */
@@ -63,6 +68,22 @@ export interface MonthlyClass {
   aum?: string;
   reportDate: string;
   pdfUrl: string;
+  /** 單檔查詢「配置、亮點、留意」用的數字，各級別各讀各的月報（N 級別跟原級別不同） */
+  facts?: MonthlyFacts;
+}
+
+/** 月報裡給單檔查詢用的重點數字（core/highlights.ts） */
+export interface MonthlyFacts {
+  reportDate: string;
+  /** 配置一行；月報只有圖片時不填 */
+  allocation?: string;
+  equity: number;
+  bond: number;
+  multi: number;
+  taiwan: number;
+  /** 撥回含本金的月數，與撥回組成表列出的月數（最多 12）；沒有表時不填 */
+  capitalMonths?: number;
+  capitalOf?: number;
 }
 
 /** 聚焦清單的起始 8 檔（比爾 2026/12/16，沿用示意稿）；以帳戶代表代號記 */
@@ -84,6 +105,11 @@ export function previousMonth(date: string): string {
 /** 同帳戶其他代號的月報比代表代號舊（晚一天換檔）：之後每天再讀一次，直到跟上 */
 export function classesStale(m: StoredMonthly | undefined): boolean {
   return !!m?.classes?.some((c) => c.reportDate < m.report.reportDate);
+}
+
+/** 舊格式：還沒有單檔查詢要的重點數字（facts），重讀一次補上 */
+export function classesOutdated(m: StoredMonthly | undefined): boolean {
+  return !!m && (!m.classes || m.classes.some((c) => !c.facts));
 }
 
 export function monthlyDue(prev: StoredMonthly | undefined, date: string): boolean {
@@ -176,7 +202,13 @@ export function subscriberRanking(catalog: Catalog, subs: { codes: string[]; ser
   return [...count.entries()].map(([code, n]) => ({ code, count: n })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
 }
 
+/** 撥回組成表的各月本金比例（最近 12 個月）；月報沒有這張表時回 undefined */
+export function capitalRows(r: MonthlyReport): { month: string; principalPct: number }[] | undefined {
+  const rows = r.capital ?? r.dists.flatMap((d) => (d.principalPct != null ? [{ month: d.month, principalPct: d.principalPct }] : []));
+  return rows.length ? rows.slice(0, 12) : undefined;
+}
+
 /** 近 12 個月撥回有動用本金的月數 */
 export function capitalDistMonths(r: MonthlyReport): number {
-  return r.dists.slice(0, 12).filter((d) => (d.principalPct ?? 0) > 0).length;
+  return (capitalRows(r) ?? []).filter((d) => d.principalPct > 0).length;
 }

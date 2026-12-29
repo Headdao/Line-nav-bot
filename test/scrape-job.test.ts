@@ -210,7 +210,7 @@ describe('scrape job', () => {
       withDist: { 一年: 5.1 },
       withoutDist: { 一年: -1.2 },
       sourceUrl: `https://x/${codes[0]}`,
-      dist: { amount: 0.042, baseDate: '2026/11/16', baseNav: 10.12, rate: 0.415, navBasis: 'baseDate', currency: '美元', frequency: '月' },
+      dist: { amount: 0.042, baseDate: '2026/11/16', baseNav: 10.12, rate: 0.415, navBasis: 'baseDate', currency: '美元', count: 1, frequency: '月' },
     });
     // 失敗的那檔沒有舊資料，就不寫
     expect(perf()[codes[1]]).toBeUndefined();

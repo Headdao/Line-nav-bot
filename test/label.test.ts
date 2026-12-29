@@ -353,7 +353,7 @@ describe('focus list', () => {
       '2026-12-15',
       { log: () => {} },
     );
-    expect(index).toEqual({ DMA112: { account: 'DMA112', vol1y: 15.7, spice: '中辣' }, DMA113: { account: 'DMA112', vol1y: 15.7, spice: '中辣' } });
+    expect(index).toMatchObject({ DMA112: { account: 'DMA112', vol1y: 15.7, spice: '中辣' }, DMA113: { account: 'DMA112', vol1y: 15.7, spice: '中辣' } });
     const navs = Object.fromEntries([...catalog.funds.keys()].map((c) => [c, { date: '2026/12/10', nav: '9.31' }]));
     const b = perfBlock({ catalog, navs, focusIndex: index as never }, 'DMA112');
     expect(b).toContain('🌶️ 辣度：中辣（一年波動 15.7%）');

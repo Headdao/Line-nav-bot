@@ -5,7 +5,7 @@
  * 需要判斷的（特色徽章、料理方式、保存方式、過敏原）用這裡的規則表產生，比爾可以用 labelOverrides/{帳戶} 覆寫。
  * 標示在讀取時才組（API），所以覆寫或規則改了不必重跑排程。
  */
-import { capitalDistMonths, spiceOf, type MonthlyReport, type Spice, type StoredMonthly } from './monthly.js';
+import { capitalDistMonths, capitalRows, spiceOf, type MonthlyFacts, type MonthlyReport, type Spice, type StoredMonthly } from './monthly.js';
 export { SPICE_LEVELS, spiceOf, type Spice } from './monthly.js';
 import type { FundProfile } from './profile.js';
 import type { Catalog } from './report.js';
@@ -106,6 +106,21 @@ export function allocationLine(r: MonthlyReport): string {
     .sort((a, b) => b[1] - a[1])
     .map(([t]) => t)
     .join('、');
+}
+
+/** 單檔查詢用的重點數字（core/highlights.ts），每個代號讀自己的月報 */
+export function monthlyFacts(r: MonthlyReport): MonthlyFacts {
+  const s = sums(r);
+  const cap = capitalRows(r);
+  return {
+    reportDate: r.reportDate,
+    ...(r.allocation.length ? { allocation: allocationLine(r) } : {}),
+    equity: s.equity,
+    bond: s.bond,
+    multi: s.multi,
+    taiwan: s.taiwan,
+    ...(cap ? { capitalMonths: capitalDistMonths(r), capitalOf: cap.length } : {}),
+  };
 }
 
 /** 各代號規模，兩個以上代號才列；同規模的代號併成一列 */
@@ -224,9 +239,10 @@ export function risksOf(r: MonthlyReport, strategyText: string, distributes = r.
   if (s.highYield >= 3) out.push(`非投等債 ${r0(s.highYield)}`);
   if (s.emBond >= 3) out.push(`新興市場債 ${r0(s.emBond)}`);
   if (allowsLeverage(strategyText)) out.push('可用槓桿／反向 ETF');
-  if (r.dists.some((d) => d.principalPct != null)) {
+  const cap = capitalRows(r);
+  if (cap) {
     const n = capitalDistMonths(r);
-    if (n) out.push(`近 12 個月有 ${n} 個月撥回含本金`);
+    if (n) out.push(`近 ${cap.length} 個月有 ${n} 個月撥回含本金`);
   }
   const ex1y = r.perf?.['不含撥回 1年'];
   if (ex1y && Number.parseFloat(ex1y) < 0 && distributes) out.push(`撥回高於報酬，近一年淨值 ${ex1y}`);
@@ -294,7 +310,7 @@ export function buildLabel({ catalog, monthly, profiles, override }: LabelInput)
   if (override?.badgesAdd?.length || override?.badgesRemove?.length) overridden.push('badges');
   const rr = headProfile?.rr ?? r.fields?.['風險報酬等級'];
   const aumByCode = aumRows(monthly.classes);
-  const cap = r.dists.some((d) => d.principalPct != null) ? capitalDistMonths(r) : undefined;
+  const cap = capitalRows(r) ? capitalDistMonths(r) : undefined;
   return {
     account: head,
     codes: monthly.codes,
