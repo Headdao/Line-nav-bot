@@ -1,3 +1,4 @@
+import type { TrackRecord } from '../core/track.js';
 import { FEATURED_CODES, NAME_OVERRIDES } from '../config.js';
 import { defaultShortName } from '../core/naming.js';
 import { buildSubscriptionLines, formatCodes, formatReport, LINE_MAX_MESSAGES, seriesTags, siblings, type Catalog, type Subscription } from '../core/report.js';
@@ -117,6 +118,7 @@ type PerfLike = {
   asOf?: string;
   withDist?: Record<string, number>;
   withoutDist?: Record<string, number>;
+  track?: TrackRecord;
   dist?: { count?: number; amount: number; baseDate: string; baseNav?: number; rate?: number; navBasis?: string; currency?: string };
 };
 
@@ -170,6 +172,7 @@ export function perfBlock(data: BotData, head: string, tag = ''): string {
     ...(nav && Number(nav.nav) > 0 ? { nav: { date: nav.date, nav: Number(nav.nav) } } : {}),
     perf: p0,
     distCount: group.map((c) => perfOf(c)?.dist?.count).find((n) => n != null),
+    track: { roll3y: p0?.track?.roll3y, streak: group.map((c) => perfOf(c)?.track?.streak).find((s) => s) },
     currency: data.catalog.funds.get(head)?.currency,
     facts: factsCode ? data.focusIndex![factsCode].facts : undefined,
   });

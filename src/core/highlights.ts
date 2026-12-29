@@ -5,6 +5,8 @@
  * 只寫官網和月報查得到的事實，不寫全市場排名，也不寫「領息不傷本」這類說法。
  */
 import type { MonthlyFacts } from './monthly.js';
+import { minusMonths } from './trend.js';
+import type { TrackRecord } from './track.js';
 
 export interface HighlightInput {
   nav?: { date: string; nav: number };
@@ -12,6 +14,8 @@ export interface HighlightInput {
   perf?: { asOf?: string; withDist?: Record<string, number>; withoutDist?: Record<string, number> };
   /** 成立以來撥回次數 */
   distCount?: number;
+  /** 滾動三年、連續撥回（排程每天算） */
+  track?: TrackRecord;
   /** 計價幣別，「美元」時寫 10 美元，其他寫 10 元 */
   currency?: string;
   facts?: MonthlyFacts;
@@ -19,8 +23,13 @@ export interface HighlightInput {
 
 const MAX_GOOD = 2;
 const MAX_CARE = 3;
+/** 連續撥回滿幾個月才寫 */
+const MIN_STREAK = 36;
 
 const pct = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toFixed(2)}%`;
+
+/** 2022/06/06 → 2022/6 */
+const ym = (date: string) => `${date.slice(0, 4)}/${Number(date.slice(5, 7))}`;
 
 /** 成立時的淨值是不是 10：由官網「成立以來」不含撥回報酬反推；績效跟淨值不同天時不判斷 */
 function startedAtTen({ nav, perf }: HighlightInput): boolean {
@@ -40,8 +49,16 @@ export function highlights(input: HighlightInput): { good: string[]; care: strin
   const good: string[] = [];
   const care: string[] = [];
 
-  if (hasPerf && !young && ten && (distCount ?? 0) >= 12 && nav!.nav > 10) good.push(`成立以來撥回 ${distCount} 次，淨值 ${nav!.nav.toFixed(2)} 仍高於成立時的 ${tenText}`);
-  if (['一年', '二年', '三年'].every((k) => w[k] > 0)) good.push('近一、二、三年含撥回報酬皆為正');
+  // 撥回：三句意思相近，只取第一個成立的
+  const streak = input.track?.streak;
+  if (facts?.capitalMonths === 0 && (facts.capitalOf ?? 0) >= 12) good.push(`近 ${facts.capitalOf} 個月撥回都未動用本金`);
+  else if (hasPerf && !young && ten && (distCount ?? 0) >= 12 && nav!.nav > 10) good.push(`成立以來撥回 ${distCount} 次，淨值 ${nav!.nav.toFixed(2)} 仍高於成立時的 ${tenText}`);
+  else if (streak && streak.months >= MIN_STREAK) good.push(`連續 ${streak.months} 個月撥回，累計每單位 ${streak.total.toFixed(2)} ${input.currency === '美元' ? '美元' : '元'}`);
+  // 報酬：同樣只取第一個成立的。滾動三年的進場日要涵蓋滿一年，並寫明期間與最低報酬，看得出是過去的統計
+  const roll = input.track?.roll3y;
+  if (roll && roll.min > 0 && minusMonths(roll.last, 12) >= roll.first) good.push(`${ym(roll.first)} 至 ${ym(roll.last)} 每個進場日，持有滿三年含撥回皆為正，最低 ${pct(roll.min)}`);
+  else if (o['三年'] > 0 && w['三年'] !== o['三年']) good.push(`近三年不含撥回 ${pct(o['三年'])}`);
+  else if (['一年', '二年', '三年'].every((k) => w[k] > 0)) good.push('近一、二、三年含撥回報酬皆為正');
   if (facts && facts.equity >= 10 && facts.bond >= 10 && facts.multi >= 10) good.push('股票、債券、多元資產各占一成以上');
 
   if (w['三個月'] <= -10) care.push(`近三月含撥回 ${pct(w['三個月'])}`);
