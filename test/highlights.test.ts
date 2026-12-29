@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { highlightLines, highlights } from '../src/core/highlights.js';
-import { monthlyFacts } from '../src/core/label.js';
+import { PRODUCTS } from '../src/config.js';
+import { latestDist } from '../src/core/dist.js';
+import { monthlyFacts, risksOf } from '../src/core/label.js';
+import { buildCatalog } from '../src/core/report.js';
+import { parseProductPage } from '../src/scraper/parse.js';
+import { handleText } from '../src/webhook/commands.js';
 import { capitalDistMonths, capitalRows, classesOutdated, type MonthlyFacts, type StoredMonthly } from '../src/core/monthly.js';
 import { parseMonthlyItems } from '../src/scraper/monthly-pdf.js';
 import { extractPdfItems } from '../src/scraper/profile-pdf.js';
@@ -99,4 +104,57 @@ it('stored reports without the new figures are read again once', () => {
   expect(classesOutdated(undefined)).toBe(false);
   expect(classesOutdated({ classes: [c] } as unknown as StoredMonthly)).toBe(true);
   expect(classesOutdated({ classes: [{ ...c, facts: facts() }] } as unknown as StoredMonthly)).toBe(false);
+});
+
+describe('PR 65 review fixes', () => {
+  it('counts only payouts that were actually paid', () => {
+    const page = { records: [{ baseDate: '2026/12/01', amount: 0.05, nav: 10 }, { baseDate: '2026/11/02', amount: 0 }, { baseDate: '2026/10/01', amount: 0.05 }] };
+    expect(latestDist(page)!.count).toBe(2);
+  });
+
+  it('says 不含撥回 even when the payout page is missing; an accumulating class does not need it', () => {
+    expect(highlights({ ...dma112, distCount: undefined, facts: facts() }).care[0]).toBe('近一年不含撥回 -5.70%');
+    expect(highlights({ perf: { withDist: { 一年: -3 }, withoutDist: { 一年: -3 } }, facts: facts({ capitalMonths: undefined }) }).care).toEqual(['近一年 -3.00%']);
+  });
+
+  it('label risks use the number of months in the report, not a fixed 12', async () => {
+    expect(risksOf(await parse('DMA127'), '')).toContain('近 3 個月有 2 個月撥回含本金');
+  });
+
+  it('typing DMA112 gives the whole reply in order; the payout count may come from the sibling class', async () => {
+    const pages = PRODUCTS.map(({ code }) => parseProductPage(code, readFileSync(new URL(`./fixtures/${code.toLowerCase()}.html`, import.meta.url), 'utf8')));
+    const perf = { asOf: '2026/12/24', withDist: { 一個月: 4.02, 三個月: -5.49, 一年: 5.38, 二年: 20.47, 三年: 34.08, 成立以來: 38.89 }, withoutDist: { 一年: -5.7, 成立以來: 7.5 } };
+    const nav = { date: '2026/12/24', nav: '10.75' };
+    const entry = { account: 'DMA112', vol1y: 15.7, spice: '中辣', facts: monthlyFacts(await parse('DMA112')) };
+    const out = await handleText(
+      'DMA112',
+      'U1',
+      {
+        catalog: buildCatalog(PRODUCTS, pages),
+        navs: { DMA112: nav, DMA113: nav },
+        perf: { DMA112: perf, DMA113: { ...perf, dist: { count: 39, amount: 0.09918, baseDate: '2026/12/01', baseNav: 10.82, rate: 0.9166, navBasis: 'baseDate', currency: '美元' } } },
+        focusIndex: { DMA112: entry, DMA113: entry },
+        linkBase: 'https://n.example.com',
+        footer: '警語',
+      },
+      { getSubs: async () => ({ codes: [], series: [] }), setSubs: async () => {} },
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].text.slice(out[0].text.indexOf('📈'))).toBe(
+      [
+        '📈 貝萊德-趨勢得利 績效（含撥回，2026/12/24）',
+        '一個月 +4.02%｜一年 +5.38%｜成立以來 +38.89%',
+        '📊 配置（11/30 月報）：股票 94%（北美 54%）、現金 6%',
+        '🌶️ 辣度：中辣（一年波動 15.7%）',
+        '💰 當次撥回率 0.917%（DMA113，每單位 0.09918 美元 ÷ 基準日淨值 10.82，基準日 2026/12/01）',
+        '✅ 亮點：成立以來撥回 39 次，淨值 10.75 仍高於成立時的 10 美元；近一、二、三年含撥回報酬皆為正',
+        '⚠️ 留意：近一年不含撥回 -5.70%；近 12 個月有 10 個月撥回含本金',
+        '',
+        '🔗 官網淨值',
+        'DMA112：https://n.example.com/DMA112',
+        '',
+        '警語',
+      ].join('\n'),
+    );
+  });
 });

@@ -46,8 +46,8 @@ export function highlights(input: HighlightInput): { good: string[]; care: strin
 
   if (w['三個月'] <= -10) care.push(`近三月含撥回 ${pct(w['三個月'])}`);
   if (young) care.push('成立未滿一年');
-  // 累積型沒有撥回，含與不含相同，不必提「不含撥回」
-  if (o['一年'] < 0) care.push(distCount ? `近一年不含撥回 ${pct(o['一年'])}` : `近一年 ${pct(o['一年'])}`);
+  // 含與不含相同（累積型）時不必提「不含撥回」；不看撥回次數，撥回頁當天沒抓到也不會寫錯
+  if (o['一年'] < 0) care.push(w['一年'] !== o['一年'] ? `近一年不含撥回 ${pct(o['一年'])}` : `近一年 ${pct(o['一年'])}`);
   if (facts?.capitalMonths && facts.capitalOf) {
     const { capitalMonths: n, capitalOf: of } = facts;
     care.push(n === of ? `近 ${of} 個月撥回都含本金` : `近 ${of} 個月有 ${n} 個月撥回含本金`);

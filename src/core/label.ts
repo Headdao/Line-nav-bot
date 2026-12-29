@@ -239,9 +239,10 @@ export function risksOf(r: MonthlyReport, strategyText: string, distributes = r.
   if (s.highYield >= 3) out.push(`非投等債 ${r0(s.highYield)}`);
   if (s.emBond >= 3) out.push(`新興市場債 ${r0(s.emBond)}`);
   if (allowsLeverage(strategyText)) out.push('可用槓桿／反向 ETF');
-  if (capitalRows(r)) {
+  const cap = capitalRows(r);
+  if (cap) {
     const n = capitalDistMonths(r);
-    if (n) out.push(`近 12 個月有 ${n} 個月撥回含本金`);
+    if (n) out.push(`近 ${cap.length} 個月有 ${n} 個月撥回含本金`);
   }
   const ex1y = r.perf?.['不含撥回 1年'];
   if (ex1y && Number.parseFloat(ex1y) < 0 && distributes) out.push(`撥回高於報酬，近一年淨值 ${ex1y}`);

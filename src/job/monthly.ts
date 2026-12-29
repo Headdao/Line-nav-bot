@@ -32,7 +32,7 @@ export interface FocusIndexEntry {
 }
 
 /** 月報固定附撥回組成表（收益／本金比例）的投信：讀不到就是版面改了 */
-const CAPITAL_HOUSES = ['貝萊德', '台新', '富達', '安聯', '復華'];
+const CAPITAL_HOUSES = ['貝萊德', '台新', '富達', '安聯', '復華', '施羅德'];
 
 /** 換上聚焦清單至少要幾人訂閱（settings/focus.minCount 可調） */
 export const DEFAULT_MIN_SUBSCRIBERS = 3;

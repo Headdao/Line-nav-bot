@@ -288,7 +288,7 @@ API（`src/api`，`/api/funds*` 公開，其餘需 ID token）：
 - 「成立時的 10 元」由官網成立以來（不含撥回）報酬反推，不是 10 元起始的帳戶（例如 DMA100）不出現這兩句。
 - 不寫全市場排名，也不寫「領息不傷本」。
 - 撥回含本金比例取自月報第 2 頁以後的撥回組成表（貝萊德在第 1 頁）；台新、富達、安聯、復華、施羅德也讀得到。各級別讀自己的月報（N 級別跟原級別不同）。LIFF 標示的「過敏原」因此也會多出這一項。
-- 資料存在 `snapshots/latest.focusIndex[code].facts`；撥回次數存在 `perf[code].dist.count`。
+- 資料存在 `snapshots/latest.focusIndex[code].facts`；撥回次數存在 `perf[code].dist.count`（公告上金額 0 的不算）。
 
 ### 3.5 比較排行（第二階段）
 

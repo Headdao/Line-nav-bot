@@ -572,8 +572,8 @@ function capitalTable(lines: Line[]): { month: string; principalPct: number }[] 
     return !!profit && !!principal && principal.x > profit.x && !/=/.test(l.text);
   });
   if (headAt >= 0) {
-    // 表在表頭下方同一頁
-    for (const l of lines.slice(headAt + 1).filter((x) => lines[headAt].y - x.y < 400)) {
+    // 表在表頭下方同一頁（換頁差 10000 點）；雙週撥回或多次加碼時列數較多，不能只看半頁
+    for (const l of lines.slice(headAt + 1).filter((x) => lines[headAt].y - x.y < 800)) {
       const [first, ...rest] = l.toks;
       const [profit, principal] = rest.slice(-2);
       if (!MONTH_RE.test(first.str) || !principal || !NUM.test(profit.str) || !NUM.test(principal.str)) continue;

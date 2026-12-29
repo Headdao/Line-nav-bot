@@ -169,7 +169,7 @@ export function perfBlock(data: BotData, head: string, tag = ''): string {
   const hl = highlightLines({
     ...(nav && Number(nav.nav) > 0 ? { nav: { date: nav.date, nav: Number(nav.nav) } } : {}),
     perf: p0,
-    distCount: p0?.dist?.count,
+    distCount: group.map((c) => perfOf(c)?.dist?.count).find((n) => n != null),
     currency: data.catalog.funds.get(head)?.currency,
     facts: factsCode ? data.focusIndex![factsCode].facts : undefined,
   });
