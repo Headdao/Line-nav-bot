@@ -5,6 +5,7 @@
  * - 單檔失敗（連線錯誤、頁面不對）沿用前一次的資料；績效頁好、撥回頁壞時，只有撥回沿用舊的。
  * - asOf：官網績效頁沒有資料日期，用抓取當時這檔的淨值日期。
  */
+import type { TrackRecord } from './track.js';
 import { latestDist, type DistInfo } from './dist.js';
 import type { NavHistory } from './history.js';
 import type { NavPoint } from './types.js';
@@ -20,6 +21,8 @@ export interface PerfDistPages {
 export interface FundPerf extends PerfTable {
   asOf: string;
   dist?: DistInfo;
+  /** 長期紀錄（滾動三年、連續撥回）；只有已回補成立以來淨值的代號才有 */
+  track?: TrackRecord;
   sourceUrl: string;
 }
 

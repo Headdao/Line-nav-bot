@@ -225,6 +225,20 @@ describe('scrape job', () => {
     expect((store.saveDists as ReturnType<typeof vi.fn>).mock.calls.length).toBe(saved);
   });
 
+  it('stores the rolling three-year record for backfilled codes only', async () => {
+    const codes = await allCodes();
+    const { store, perf, setMeta, history } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));
+    setMeta({ backfilled: [codes[0]] });
+    for (const c of codes.slice(0, 2)) history[c] = { dates: ['2023/12/08', '2026/12/10'], navs: [9, 9] };
+    const pages: PerfDistPages = { perf: { withDist: { 一年: 5 }, withoutDist: { 一年: 1 } }, dist: { navBasis: 'baseDate', records: [{ baseDate: '2026/11/16', payDate: '2026/11/17', amount: 0.9, nav: 9 }] } };
+    const run = () =>
+      runScrapeJob({ store, fetchProduct, fetchNavs: async (cs) => navsFor(cs, '2026/12/11'), fetchPerfDist: async () => pages, now: at('12:15'), force: true, log: () => {}, scanEveryDays: 0 });
+    await run();
+    expect(perf()[codes[0]].track).toEqual({ roll3y: { entries: 1, first: '2023/12/08', last: '2023/12/08', min: 10 }, streak: { months: 1, total: 0.9 } });
+    expect(perf()[codes[1]].track).toBeUndefined();
+    expect(perf()[codes[1]].withDist).toEqual({ 一年: 5 });
+  });
+
   it('checks backfilled codes against the official performance once per month per code', async () => {
     const codes = await allCodes();
     const { store, meta, setMeta, history } = memoryStore(Object.fromEntries(codes.map((c) => [c, { date: '2026/12/10', nav: '9.00' }])));

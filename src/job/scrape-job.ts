@@ -15,6 +15,7 @@ import { distHistoryFromPage, sameDistHistory, type DistHistory } from '../core/
 import type { DistPage } from '../scraper/dist.js';
 import { backfillCodes, pendingBackfill } from './backfill.js';
 import { checkTrend, formatTrendMismatches, pickDists } from '../core/trend-check.js';
+import { trackRecord } from '../core/track.js';
 
 export interface RunState {
   status: 'running' | 'pending' | 'done' | 'failed';
@@ -403,6 +404,14 @@ async function runScrapeJobOnce(deps: JobDeps): Promise<JobResult> {
       // 全部失敗：比爾隔天的速報最後加一行（當天速報已送出）
       if (r.updated === 0 && codes.length)
         await deps.store.addNotices([`⚠️ ${date} 績效資料未更新（${r.failed.length} 檔都沒抓到），沿用前一次的資料。`]);
+      // 長期紀錄（單檔查詢的亮點用）：失敗時這幾句當天不出現，不影響其他步驟
+      if (r.updated > 0) {
+        try {
+          await updateTracks(deps, catalog, latest, r.perf, r.failed, meta, log);
+        } catch (e) {
+          log(`長期紀錄計算失敗：${(e as Error).message}`);
+        }
+      }
       // 每日核對（績效走勢 PR T2）：只核對已回補的代號；失敗不影響其他步驟
       if (r.updated > 0) {
         try {
@@ -519,6 +528,36 @@ async function checkTrends(
   if (!found.length) return;
   await deps.store.addNotices([formatTrendMismatches(found)]);
   await deps.store.markTrendAlerted([...new Set(found.map((m) => m.code))], month);
+}
+
+/**
+ * 滾動三年與連續撥回（SPEC-v2 §3.4.1）：寫進 perf[code].track。只算已回補成立以來淨值的代號，
+ * 沒回補的淨值紀錄不是從成立開始。今天績效沒抓到的代號整筆沿用舊值，不重算。
+ */
+async function updateTracks(
+  deps: JobDeps,
+  catalog: Catalog,
+  navs: Record<string, NavPoint>,
+  perf: Record<string, FundPerf>,
+  failed: string[],
+  meta: SnapshotMeta,
+  log: (m: string) => void,
+) {
+  const codes = (meta.backfilled ?? []).filter((c) => perf[c] && catalog.funds.has(c) && !failed.includes(c));
+  if (!codes.length) return;
+  const groups = Object.fromEntries(codes.map((c) => [c, siblings(catalog, c)]));
+  const [histories, dists] = await Promise.all([
+    deps.store.getHistories(codes),
+    deps.store.getDists([...new Set(codes.flatMap((c) => [c, ...groups[c]]))]),
+  ]);
+  const next = { ...perf };
+  let n = 0;
+  for (const c of codes) {
+    const track = trackRecord(histories[c], pickDists(c, groups[c], navs, dists), perf[c].asOf);
+    if (track) (next[c] = { ...perf[c], track }), n++;
+  }
+  if (n) await deps.store.savePerf(next);
+  log(`長期紀錄更新 ${n} 檔`);
 }
 
 /** 有限併發抓全部代號的績效頁和撥回公告，組成 perf 寫回（單檔失敗沿用舊值）。 */
