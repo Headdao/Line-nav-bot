@@ -1,6 +1,7 @@
 /** labels/{account}.monthly 與 settings/focus 的讀寫（計畫 PR 11）。 */
 import type { Firestore } from '@google-cloud/firestore';
 import { DEFAULT_FOCUS, type StoredMonthly } from '../core/monthly.js';
+import type { FocusIndexEntry } from './monthly.js';
 
 export function firestoreMonthly(db: Firestore) {
   return {
@@ -26,7 +27,7 @@ export function firestoreMonthly(db: Firestore) {
       const snap = await db.collection('users').select('codes').get();
       return snap.docs.map((d) => ({ codes: (d.get('codes') as string[] | undefined) ?? [], series: [] }));
     },
-    async saveFocusIndex(index: Record<string, { account: string; vol1y?: number; spice?: string }>) {
+    async saveFocusIndex(index: Record<string, FocusIndexEntry>) {
       await db.doc('snapshots/latest').set({ focusIndex: index }, { mergeFields: ['focusIndex'] });
     },
     /** labelOverrides/{帳戶}：比爾的標示覆寫（SPEC §3.11.3） */

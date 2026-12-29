@@ -8,6 +8,8 @@ import { nextBaseDate } from '../core/dist-rule.js';
 import { taipeiNow } from '../core/calendar.js';
 import type { ProfileIndexEntry } from '../job/profiles.js';
 import { UNIFIED_DISCLAIMER } from '../core/app-config.js';
+import { highlightLines } from '../core/highlights.js';
+import type { MonthlyFacts } from '../core/monthly.js';
 import { normalizeExcluded, removeFund, unexclude } from '../core/subs.js';
 
 export interface BotData {
@@ -25,8 +27,8 @@ export interface BotData {
   profileIndex?: Record<string, ProfileIndexEntry>;
   /** 台北今天 YYYY-MM-DD（推算下一次基準日用；測試可固定） */
   today?: string;
-  /** snapshots/latest.focusIndex：聚焦帳戶各代號的一年波動與辣度（計畫 PR 12） */
-  focusIndex?: Record<string, { account: string; vol1y?: number; spice?: string }>;
+  /** snapshots/latest.focusIndex：聚焦帳戶各代號的一年波動、辣度（計畫 PR 12）與月報重點數字 */
+  focusIndex?: Record<string, { account: string; vol1y?: number; spice?: string; facts?: MonthlyFacts }>;
 }
 
 /**
@@ -114,7 +116,8 @@ const signedPct = (n: number) => {
 type PerfLike = {
   asOf?: string;
   withDist?: Record<string, number>;
-  dist?: { amount: number; baseDate: string; baseNav?: number; rate?: number; navBasis?: string; currency?: string };
+  withoutDist?: Record<string, number>;
+  dist?: { count?: number; amount: number; baseDate: string; baseNav?: number; rate?: number; navBasis?: string; currency?: string };
 };
 
 /**
@@ -158,18 +161,32 @@ export function perfBlock(data: BotData, head: string, tag = ''): string {
   // 聚焦標的：加一行辣度（SPEC §3.11.2，不附 LIFF 連結）
   const fi = data.focusIndex?.[head];
   const spiceLine = fi?.spice && fi.vol1y != null ? `🌶️ 辣度：${fi.spice}（一年波動 ${fi.vol1y.toFixed(1)}%）` : '';
+  // 聚焦標的：配置、亮點、留意（比爾 2026/12/29，SPEC §3.4.1）；同組淨值相同，取第一個有資料的代號
+  const factsCode = group.find((c) => data.focusIndex?.[c]?.facts);
+  const perfCode = group.find((c) => perfOf(c)?.withDist);
+  const p0 = perfCode ? perfOf(perfCode) : undefined;
+  const nav = data.navs[head];
+  const hl = highlightLines({
+    ...(nav && Number(nav.nav) > 0 ? { nav: { date: nav.date, nav: Number(nav.nav) } } : {}),
+    perf: p0,
+    distCount: p0?.dist?.count,
+    currency: data.catalog.funds.get(head)?.currency,
+    facts: factsCode ? data.focusIndex![factsCode].facts : undefined,
+  });
   const base = baseDateOf(data, head);
   const baseLine = base && (base.next ? `📅 下一次撥回基準日 ${base.next}（${base.rule}）` : `📅 撥回基準日：${base.rule}`);
-  if (!lines.length && !dist && !baseLine && !spiceLine) return '';
+  if (!lines.length && !dist && !baseLine && !spiceLine && !hl.allocation && !hl.notes.length) return '';
   // 單一代號，或同組每檔都有績效且數字相同時，不必寫出代號；只有部分代號有資料時要寫，才看得出是哪個級別
   const perfLines = group.length === 1 || (lines.length === 1 && withPerf === group.length) ? lines.map((l) => l.replace(/^[^：]+：/, '')) : lines;
   const title = `${displayName(data, head)}${tag ? `(${tag})` : ''}`;
   return [
     // 有標代號時，沒有績效也要有標題，否則下面的撥回與基準日看不出是哪一檔
     ...(perfLines.length ? [`📈 ${title} 績效（含撥回${asOf ? `，${asOf}` : ''}）`, ...perfLines] : tag ? [`📈 ${title}`] : []),
+    ...(hl.allocation ? [hl.allocation] : []),
     ...(spiceLine ? [spiceLine] : []),
     ...(dist ? [dist] : []),
     ...(baseLine ? [baseLine] : []),
+    ...hl.notes,
   ].join('\n');
 }
 

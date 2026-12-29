@@ -20,6 +20,8 @@ export interface DistInfo {
   navBasis?: 'baseDate' | 'payDate' | 'history';
   currency?: string;
   frequency?: string;
+  /** 成立以來的撥回次數（撥回公告的筆數） */
+  count?: number;
 }
 
 export const distRate = (amount: number, baseNav: number) => Math.round((amount / baseNav) * 100 * 1e4) / 1e4;
@@ -28,7 +30,7 @@ export const distRate = (amount: number, baseNav: number) => Math.round((amount 
 export function latestDist(page: DistPage, history?: NavHistory): DistInfo | undefined {
   const r = page.records[0];
   if (!r) return undefined;
-  const info: DistInfo = { amount: r.amount, baseDate: r.baseDate, currency: page.currency, frequency: page.frequency };
+  const info: DistInfo = { amount: r.amount, baseDate: r.baseDate, currency: page.currency, frequency: page.frequency, count: page.records.length };
   if (r.nav) {
     info.baseNav = r.nav;
     info.navBasis = page.navBasis ?? 'baseDate';

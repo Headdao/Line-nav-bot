@@ -6,7 +6,7 @@
  * - 共同的部分（標題、投信、資料日期、帳戶基本資料、績效表）用「欄位名 + 右邊的值」與「表頭對欄」的通用做法。
  * - 資產配置、前五大、撥回紀錄的位置各家不同，依投信各寫一段。
  * 認不出的投信只取共同部分；配置讀不到時排程會通知比爾，不猜。
- * 只讀第 1 頁（各家數字都在第 1 頁，第 2 頁以後是市場評論與警語）。
+ * 數字都讀第 1 頁；只有撥回組成表（收益／本金比例）在第 2 頁以後，另外讀（capitalTable）。
  */
 import type { MonthlyReport } from '../core/monthly.js';
 import type { PdfItem } from './profile-pdf.js';
@@ -43,9 +43,9 @@ function tokens(items: PdfItem[]): Tok[] {
   return out;
 }
 
-/** 第 1 頁的字串依 y 歸行（相差 2.5 以內同一行），由上到下 */
-function toLines(items: PdfItem[]): Line[] {
-  const toks = tokens(items.filter((i) => i.y > 0)).sort((a, b) => b.y - a.y || a.x - b.x);
+/** 第 1 頁（rest：第 2 頁以後）的字串依 y 歸行（相差 2.5 以內同一行），由上到下 */
+function toLines(items: PdfItem[], rest = false): Line[] {
+  const toks = tokens(items.filter((i) => (rest ? i.y <= 0 : i.y > 0))).sort((a, b) => b.y - a.y || a.x - b.x);
   const lines: Line[] = [];
   for (const t of toks) {
     const last = lines.at(-1);
@@ -549,6 +549,53 @@ function schroders(lines: Line[]): HouseParts {
   };
 }
 
+// ── 撥回組成表（第 2 頁以後） ──
+
+const MONTH_RE = /^(\d{4})(?:\/|年)(\d{1,2})(?:月|\/\d{1,2})?$/;
+
+/**
+ * 每次撥回的本金比例，整理成每月一筆、由新到舊、最多 12 個月。
+ * - 台新、富達、復華：直表，一列一次，最左是月份或基準日，最右兩欄是收益比例、本金比例（合計 100）。
+ *   表頭要有「本金」且在「收益」右邊才讀，欄位順序換了就當成讀不到。
+ * - 安聯：橫表，月份在表頭，「本金/每單位撥回」一列。
+ */
+function capitalTable(lines: Line[]): { month: string; principalPct: number }[] | undefined {
+  const byMonth = new Map<string, number>();
+  const add = (label: string, pct: number) => {
+    const m = MONTH_RE.exec(label)!;
+    const month = `${m[1]}/${m[2].padStart(2, '0')}`;
+    byMonth.set(month, Math.max(byMonth.get(month) ?? 0, pct));
+  };
+  const headAt = lines.findIndex((l) => {
+    const profit = l.toks.find((t) => /收益|淨利益/.test(t.str));
+    const principal = l.toks.find((t) => t.str.includes('本金'));
+    return !!profit && !!principal && principal.x > profit.x && !/=/.test(l.text);
+  });
+  if (headAt >= 0) {
+    // 表在表頭下方同一頁
+    for (const l of lines.slice(headAt + 1).filter((x) => lines[headAt].y - x.y < 400)) {
+      const [first, ...rest] = l.toks;
+      const [profit, principal] = rest.slice(-2);
+      if (!MONTH_RE.test(first.str) || !principal || !NUM.test(profit.str) || !NUM.test(principal.str)) continue;
+      if (Math.abs(num(profit.str) + num(principal.str) - 100) < 0.1) add(first.str, num(principal.str));
+    }
+  } else {
+    const head = lines.find((l) => l.toks.filter((t) => MONTH_RE.test(t.str)).length >= 2);
+    const label = head && lines.find((l) => l.y < head.y && head.y - l.y < 100 && l.toks.some((t) => /^本金[/／]/.test(t.str)));
+    const row = label && lines.filter((l) => Math.abs(l.y - label.y) <= 6).find((l) => l.toks.some((t) => PCT.test(t.str)));
+    if (head && row) {
+      const vals = row.toks.filter((t) => PCT.test(t.str));
+      const mid = (t: Tok) => (t.x + t.r) / 2;
+      for (const c of head.toks.filter((t) => MONTH_RE.test(t.str))) {
+        const v = vals.find((t) => Math.abs(mid(t) - mid(c)) < 15);
+        if (v) add(c.str, num(v.str));
+      }
+    }
+  }
+  if (!byMonth.size) return undefined;
+  return [...byMonth].map(([month, principalPct]) => ({ month, principalPct })).sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12);
+}
+
 const HOUSE_PARTS: Record<House, (lines: Line[]) => HouseParts> = {
   貝萊德: blackrock,
   台新: taishin,
@@ -617,6 +664,8 @@ export function parseMonthlyItems(items: PdfItem[]): ParsedMonthly | undefined {
     holdings: parts.holdings,
     dists: parts.dists,
   };
+  const capital = capitalTable(toLines(items, true));
+  if (capital) out.capital = capital;
   if (house) out.house = house;
   if (titleM) out.title = `法國巴黎人壽${titleM[1]}`;
   if (managerName) out.manager = managerName;
