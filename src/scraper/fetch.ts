@@ -20,18 +20,59 @@ export const publicNavUrl = (dma: string) => `${BASE_URL}/main.asp?sUrl=$W$MCP$M
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** 取得頁面並以 Big5 解碼；失敗時重試。 */
-export async function fetchBig5(url: string, retries = 2): Promise<string> {
+/**
+ * 被官網的「安全驗證」頁擋下（要求回答算式證明不是機器人）。2026/12/30 12:15 保單頁 26 張全部換成這一頁（HTTP 200）。
+ * 不自動答題繞過，只放慢並停手，等下一輪排程再試。
+ */
+export class BotCheckError extends Error {
+  constructor() {
+    super('被官網的安全驗證擋下（要求證明不是機器人），這一輪沒有抓完');
+  }
+}
+
+/** 官網每兩次請求至少間隔這麼久：原本保單頁 26 張同時抓，可能因此被當成機器人 */
+export const REQUEST_GAP_MS = 300;
+/** 被擋後這段時間內不再打官網；排程每 15 分鐘一輪，下一輪會重新試 */
+const BLOCK_MS = 10 * 60_000;
+let nextSlot = 0;
+let blockedUntil = 0;
+
+/** 排隊等到可以發下一個請求；被擋期間直接丟錯，不再打官網。 */
+async function waitTurn(): Promise<void> {
+  const now = Date.now();
+  if (now < blockedUntil) throw new BotCheckError();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + REQUEST_GAP_MS;
+  if (at > now) await sleep(at - now);
+  if (Date.now() < blockedUntil) throw new BotCheckError();
+}
+
+/** 官網資料頁是 Big5，安全驗證頁是 UTF-8：依頁面 meta 宣告的編碼解碼。 */
+export function decodePage(buf: Buffer): string {
+  return iconv.decode(buf, /<meta[^>]*charset=["']?utf-8/i.test(buf.subarray(0, 2048).toString('latin1')) ? 'utf8' : 'big5');
+}
+
+export const isBotCheckPage = (html: string) => html.includes('安全驗證') && html.includes('不是機器人');
+
+/** 取得官網頁面；所有頁面共用同一個請求間隔。失敗時重試，被安全驗證擋下則不重試。 */
+export async function fetchPage(url: string, retries = 2): Promise<string> {
   let lastErr: unknown;
   for (let i = 0; i <= retries; i++) {
+    await waitTurn();
     try {
       const res = await fetch(url, {
         headers: { 'User-Agent': UA, Accept: 'text/html', 'Accept-Language': 'zh-TW,zh;q=0.9', Referer: `${BASE_URL}/main.asp` },
         signal: AbortSignal.timeout(20_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
-      return iconv.decode(Buffer.from(await res.arrayBuffer()), 'big5');
+      const html = decodePage(Buffer.from(await res.arrayBuffer()));
+      if (isBotCheckPage(html)) {
+        blockedUntil = Date.now() + BLOCK_MS;
+        throw new BotCheckError();
+      }
+      return html;
     } catch (e) {
+      if (e instanceof BotCheckError) throw e;
       lastErr = e;
       await sleep(1000 * (i + 1));
     }
@@ -40,7 +81,7 @@ export async function fetchBig5(url: string, retries = 2): Promise<string> {
 }
 
 export async function fetchProduct(ua: string): Promise<ProductPage> {
-  const html = await fetchBig5(productUrl(ua));
+  const html = await fetchPage(productUrl(ua));
   const page = parseProductPage(ua, html);
   return page.funds.length || page.others ? page : { ...page, excerpt: pageExcerpt(html) };
 }
@@ -56,16 +97,16 @@ export const navRangeUrl = (dma: string, to: string) => {
 
 /** 成立以來每日淨值，由新到舊。這裡不重試（moneydj 連續請求會回 404，由呼叫端放慢、重試）。 */
 export async function fetchNavRange(dma: string, to: string): Promise<NavPoint[]> {
-  return parseNavPage(await fetchBig5(navRangeUrl(dma, to), 0));
+  return parseNavPage(await fetchPage(navRangeUrl(dma, to), 0));
 }
 
 /** 資產撥回公告頁（成立以來全部撥回）；頁面不對回傳 undefined。這裡不重試。 */
 export async function fetchDistPage(dma: string) {
-  return parseDistPage(await fetchBig5(distUrl(dma), 0));
+  return parseDistPage(await fetchPage(distUrl(dma), 0));
 }
 
 export async function fetchNav(dma: string): Promise<NavPoint | undefined> {
-  return parseNavPage(await fetchBig5(navUrl(dma)))[0];
+  return parseNavPage(await fetchPage(navUrl(dma)))[0];
 }
 
 /**
@@ -90,6 +131,13 @@ export async function fetchNavs(
           }
         } catch (e) {
           failed.push(code);
+          if (e instanceof BotCheckError) {
+            // 其他檔也抓不到，不用再試；已抓到的照樣存，剩下的下一輪補抓
+            const rest = queue.splice(0);
+            failed.push(...rest);
+            console.warn(`${code} ${e.message}，其餘 ${rest.length} 檔不再嘗試`);
+            break;
+          }
           // 原因寫進 log（逾時、HTTP 狀態），之後查得到（DMA125 事件，2026/12/17）
           const err = e as Error & { cause?: unknown };
           // Node fetch 連線重設、TLS、DNS 錯誤時 message 只有 fetch failed，真正原因在 cause
@@ -123,12 +171,12 @@ export const distUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp04.djhtm?a=${dma}`
  * 連線失敗丟出例外。
  */
 export async function fetchPerfDist(dma: string): Promise<PerfDistPages> {
-  const perf = parsePerfPage(await fetchBig5(perfUrl(dma)));
+  const perf = parsePerfPage(await fetchPage(perfUrl(dma)));
   await sleep(150);
   // 撥回頁連線失敗不影響已抓到的績效：dist 為 undefined，buildPerf 會沿用舊的撥回
   let dist: PerfDistPages['dist'];
   try {
-    dist = parseDistPage(await fetchBig5(distUrl(dma)));
+    dist = parseDistPage(await fetchPage(distUrl(dma)));
   } catch {
     dist = undefined;
   }
@@ -140,7 +188,7 @@ export async function fetchPerfDist(dma: string): Promise<PerfDistPages> {
 export const basicUrl = (dma: string) => `${BASE_URL}/w/mcp/mcp01.djhtm?a=${dma}`;
 
 export async function fetchBasic(dma: string): Promise<BasicPage | undefined> {
-  return parseBasicPage(await fetchBig5(basicUrl(dma)));
+  return parseBasicPage(await fetchPage(basicUrl(dma)));
 }
 
 /** 投資帳戶介紹 PDF 只從官網這兩個網域下載 */
