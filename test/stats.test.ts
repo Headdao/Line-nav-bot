@@ -159,4 +159,16 @@ describe('usage stats', () => {
     expect(text).not.toContain('搜尋訂閱：');
     expect(text).toContain('1. 甲：LIFF 開啟 1 次');
   });
+
+  it('sums successful card shares across days with distinct people, and omits the line without data', () => {
+    const report = (docs: (DayStats | undefined)[]) =>
+      formatStats({ days: 2, dates: ['2027-01-01', '2027-01-02'], docs, topSubs: [], names: {} });
+    const text = report([
+      { shareSent: 2, shareSentUsers: { U1: 2 } },
+      { shareSent: 2, shareSentUsers: { U1: 1, U2: 1 } },
+    ]);
+    expect(text).toContain('圖卡成功傳送：4 次／2 人');
+    expect(text).toContain('查詢人數：0 人');
+    expect(report([undefined, { liffPages: { share: 1 } }])).not.toContain('圖卡成功傳送');
+  });
 });

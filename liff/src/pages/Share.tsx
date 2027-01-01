@@ -53,6 +53,8 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
         { type: 'image', originalContentUrl: card.url, previewImageUrl: card.url },
         { type: 'text', text: disclaimer },
       ]);
+      // 統計失敗不影響使用者
+      if (r === 'sent') api.shareSent().catch(() => {});
       setStatus(r === 'sent' ? { text: '已傳送圖卡和警語。', ok: true } : null);
     } catch (e) {
       setStatus({ text: `沒有傳送成功：${(e as Error).message}`, ok: false });

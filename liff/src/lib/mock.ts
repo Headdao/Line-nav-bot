@@ -71,6 +71,7 @@ export function mockApi(
     },
     opened: async () => {},
     pageView: async () => {},
+    shareSent: async () => {},
     putAlert: async (code, s) => {
       let head = code.toUpperCase();
       try {

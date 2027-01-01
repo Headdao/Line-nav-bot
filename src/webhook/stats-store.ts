@@ -5,6 +5,7 @@
  *   counts.{指令}: 次數
  *   users.{userId}.{指令}: 次數
  *   otherTexts.{清理後文字}: 次數（匿名彙總，不綁 userId，每日上限 200 個 key）
+ *   shareSent、shareSentUsers.{userId}: 分享圖卡成功傳送次數
  *   follows / unfollows: 加好友、封鎖次數
  */
 import { FieldValue, type Firestore } from '@google-cloud/firestore';
@@ -95,6 +96,12 @@ export function statsStore(db: Firestore, token: string) {
           { merge: true },
         )
         .catch((e) => console.error('stats page failed', e));
+    },
+    /** 記一次分享圖卡成功傳送；失敗只寫 log，不影響使用。 */
+    async recordShareSent(userId: string) {
+      await day()
+        .set({ shareSent: FieldValue.increment(1), shareSentUsers: { [userId]: FieldValue.increment(1) } }, { merge: true })
+        .catch((e) => console.error('stats share failed', e));
     },
     /** 組出「統計」回覆。 */
     async report(days: number, data: BotData, adminUserId: string): Promise<string> {
