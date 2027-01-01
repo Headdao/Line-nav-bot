@@ -177,11 +177,18 @@ export interface FundList {
   series: ProductInfo[];
 }
 
+/** 分享圖卡的開關；trend = 一年績效圖 */
+export interface CardOptions {
+  dist: boolean;
+  perf: boolean;
+  trend: boolean;
+}
+
 /** GET /api/me/cards/:code */
 export interface CardResult {
   url: string;
-  /** 這檔有沒有可印的撥回、一年報酬（沒有時開關不能打開） */
-  available: { dist: boolean; perf: boolean };
+  /** 這檔有沒有可印的撥回、一年報酬、一年績效圖（沒有時開關不能打開） */
+  available: { dist: boolean; perf: boolean; trend: boolean };
   width: number;
   height: number;
 }
