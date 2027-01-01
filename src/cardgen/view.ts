@@ -19,6 +19,8 @@ export const CARD_HEIGHT = 1350;
 export const CARD_HEIGHT_TREND = 1620;
 /** 圖卡只印一行資料來源；長段警語另外當第二則文字訊息送出（比爾 2026/12/16） */
 export const CARD_SOURCE = '資料來源：法巴人壽官網・僅供參考';
+/** 一年大約 240 個淨值日；中間缺漏太多時終點仍可能對得上官網，但線會失真，不出圖 */
+export const CARD_TREND_MIN_POINTS = 200;
 /** 有績效圖的圖卡：底部文字由比爾 2027/01/02 指定；短警語印在圖上，圖片單獨轉傳時也看得到 */
 export const CARD_TREND_SOURCE = '資料來源：全期報酬率請參閱法巴人壽官網。';
 export const CARD_TREND_WARNING = '以往之投資績效不保證未來之投資收益。';
@@ -107,7 +109,7 @@ export function cardTrend(perf: PerfLike | undefined, h: NavHistory | undefined,
     if (start === undefined) continue;
     const pts = trendSeries(cut, d, start);
     const p = pts[pts.length - 1];
-    if (pts.length < 2 || Math.abs(p.withDist - w) > TREND_CHECK_TOLERANCE || Math.abs(p.withoutDist - wo) > TREND_CHECK_TOLERANCE) continue;
+    if (pts.length < CARD_TREND_MIN_POINTS || Math.abs(p.withDist - w) > TREND_CHECK_TOLERANCE || Math.abs(p.withoutDist - wo) > TREND_CHECK_TOLERANCE) continue;
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const sw = perf.withDist?.['成立以來'];
     const swo = perf.withoutDist?.['成立以來'];
@@ -162,7 +164,7 @@ export function cardView(data: ApiData, code: string, opts: CardOptions, trend?:
   }
   if (withTrend && view.perf) {
     view.trend = trend;
-    view.warning = CARD_TREND_WARNING + (trend!.noDist ? '' : CARD_TREND_DIST_WARNING);
+    view.warning = CARD_TREND_WARNING + (trend!.noDist && !view.dist ? '' : CARD_TREND_DIST_WARNING);
     view.source = CARD_TREND_SOURCE;
   }
   return view;

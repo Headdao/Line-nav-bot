@@ -113,7 +113,7 @@ function trendSection(v: CardView, t: CardTrend): Node[] {
       'div',
       { display: 'flex', position: 'relative', width: INNER, height: H, marginTop: 30 },
       svg,
-      h('div', { position: 'absolute', left: W + 14, top: zero - 22, fontSize: 30, color: SUB }, '0%'),
+      h('div', { position: 'absolute', left: W + 14, top: Math.max(0, Math.min(H - 44, zero - 22)), fontSize: 30, color: SUB }, '0%'),
     ),
     h('div', { display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 30, color: SUB }, h('div', {}, t.from), h('div', {}, range), h('div', {}, t.to)),
   ];

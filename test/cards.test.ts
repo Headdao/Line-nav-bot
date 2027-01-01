@@ -125,6 +125,11 @@ describe('one-year chart on the card', () => {
     expect(cardTrend(p, young.h, young.d)).toBeUndefined();
     expect(cardTrend({ asOf: '2026/12/10', withDist: { 成立以來: 1 }, withoutDist: { 成立以來: 1 } }, h, d)).toBeUndefined();
     expect(cardTrend(p, undefined, d)).toBeUndefined();
+    // 中間缺漏：期初、期末都在，終點對得上官網，但剩下的點太少
+    const keep = (_: unknown, i: number) => i % 10 === 0 || i > h.dates.length - 3 || h.dates[i] === '2025/12/10';
+    const sparse = { dates: h.dates.filter(keep), navs: h.navs.filter(keep) };
+    expect(periodReturn(sparse, d, '1y')!.withDist).toBeCloseTo(p.withDist.一年, 1);
+    expect(cardTrend(p, sparse, d)).toBeUndefined();
   });
 
   it('prints the warning and source on the image, forces one-year returns, and leaves the card without chart unchanged', async () => {
@@ -149,6 +154,9 @@ describe('one-year chart on the card', () => {
     const withPerf = { ...data, perf: { DMA118: official(h) } };
     const v = cardView(withPerf, 'DMA118', ALL, acc)!;
     expect(v.warning).toBe('以往之投資績效不保證未來之投資收益。');
+    // 圖卡上有當次撥回率時，撥回警語一定要在
+    const withDist = { ...data, perf: { DMA118: { ...official(h), dist: perf.DMA118.dist } } };
+    expect(cardView(withDist, 'DMA118', ALL, acc)!.warning).toContain('撥回金額非固定');
     expect(chartHeight({ ...v, name: '一'.repeat(40) })).toBeLessThan(chartHeight({ ...v, name: '短名' }));
     expect(chartHeight({ ...v, name: '一'.repeat(40) })).toBeGreaterThanOrEqual(180);
   });
