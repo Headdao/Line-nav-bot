@@ -24,17 +24,22 @@ export interface AppConfig {
   v2Launched: boolean;
 }
 
-/** 統一警語（比爾 2026/12/17 定稿）：速報頁尾、LIFF 頁尾、分享圖卡第二則都用這段 */
+/** 統一警語（比爾 2026/12/17 定稿）：速報頁尾、LIFF 頁尾用這段；分享圖卡用下面的 SHARE_DISCLAIMER */
 export const UNIFIED_DISCLAIMER =
   '資料來源：法巴人壽官網與帳戶月報，僅供參考。投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定。投資帳戶具有一定的投資風險，客戶應選擇符合其投資風險屬性之投資標的。發行或管理機構以往之投資績效不保證未來之投資收益。';
+
+const DIST_SENTENCE = '投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定。';
+
+/** 分享圖卡第二則文字訊息：統一警語在撥回那句後面多一句（比爾 2027/01/02，檢核表 4.8） */
+export const SHARE_DISCLAIMER = UNIFIED_DISCLAIMER.replace(DIST_SENTENCE, `${DIST_SENTENCE}資產撥回比率並不代表報酬率。`);
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
   disclaimers: {
     report: UNIFIED_DISCLAIMER,
     // 撥回率下面那一行取統一警語中撥回的那一句，整段已在同一則訊息／頁面的頁尾
-    dist: '投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定。',
+    dist: DIST_SENTENCE,
     page: UNIFIED_DISCLAIMER,
-    share: UNIFIED_DISCLAIMER,
+    share: SHARE_DISCLAIMER,
   },
   perfPeriods: ['一個月', '一年', '成立以來'],
   v2Launched: false,
