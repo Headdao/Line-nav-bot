@@ -211,6 +211,7 @@ createServer(async (req, res) => {
           ensureUser,
           recordOpen: (userId) => stats.record(userId, 'liff'),
           recordPage: (userId, page) => stats.recordPage(userId, page),
+          recordShareSent: (userId) => stats.recordShareSent(userId),
           cards,
           alerts,
         },

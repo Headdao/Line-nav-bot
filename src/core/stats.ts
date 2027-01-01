@@ -48,6 +48,10 @@ export interface DayStats {
   liffPages?: Partial<Record<LiffPage, number>>;
   /** 每位好友瀏覽各 LIFF 頁面的次數 */
   liffPageUsers?: Record<string, Partial<Record<LiffPage, number>>>;
+  /** 分享圖卡成功傳送次數（LINE 回報已送出才算；一次傳給多人仍算 1 次） */
+  shareSent?: number;
+  /** 每位好友成功傳送圖卡的次數 */
+  shareSentUsers?: Record<string, number>;
   /** 當天加好友／封鎖次數 */
   follows?: number;
   unfollows?: number;
@@ -146,6 +150,8 @@ export function formatStats(s: StatsInput): string {
   const otherCounts = new Map<string, number>();
   const pageTotals: Partial<Record<LiffPage, number>> = {};
   const pagePeople: Partial<Record<LiffPage, Set<string>>> = {};
+  let shareSent = 0;
+  const shareSentPeople = new Set<string>();
   let follows = 0;
   let unfollows = 0;
   for (const d of s.docs) {
@@ -155,6 +161,8 @@ export function formatStats(s: StatsInput): string {
     for (const [c, n] of Object.entries(d.counts ?? {}) as [Command, number][]) totals[c] = (totals[c] ?? 0) + n;
     for (const [t, n] of Object.entries(d.otherTexts ?? {})) otherCounts.set(t, (otherCounts.get(t) ?? 0) + n);
     for (const [p, n] of Object.entries(d.liffPages ?? {}) as [LiffPage, number][]) pageTotals[p] = (pageTotals[p] ?? 0) + n;
+    shareSent += d.shareSent ?? 0;
+    for (const [u, n] of Object.entries(d.shareSentUsers ?? {})) if (n > 0) shareSentPeople.add(u);
     for (const [u, ps] of Object.entries(d.liffPageUsers ?? {})) {
       for (const [p, n] of Object.entries(ps) as [LiffPage, number][]) {
         if (n > 0) (pagePeople[p] ??= new Set()).add(u);
@@ -196,6 +204,7 @@ export function formatStats(s: StatsInput): string {
         .map((p) => `${LIFF_PAGES[p]}：${pageTotals[p]} 次／${pagePeople[p]?.size ?? 0} 人`);
       return pageLines.length ? ['', 'LIFF 頁面（次數／人數）', ...pageLines] : [];
     })(),
+    ...(shareSent ? ['', `圖卡成功傳送：${shareSent} 次／${shareSentPeople.size} 人`] : []),
     '',
     `今日淨值：${todayNav} 次／${todayNavUsers} 人`,
   ];

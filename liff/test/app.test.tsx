@@ -697,6 +697,22 @@ describe('分享圖卡', () => {
     expect(document.body.textContent).not.toMatch(/個人整理|非官方/);
   });
 
+  it.each([
+    ['sent', async () => 'sent' as const, 1],
+    ['cancelled', async () => 'cancelled' as const, 0],
+    ['failed', async () => Promise.reject(new Error('x')), 0],
+  ])('counts only successful shares (%s), and a failed count does not affect the user', async (kind, share, times) => {
+    const api = mockApi();
+    const shareSent = vi.spyOn(api, 'shareSent').mockRejectedValue(new Error('統計失敗'));
+    renderShare('/fund/DMA112/share', api, { ...mockPlatform(), share });
+    const send = (await screen.findByRole('button', { name: '傳給 LINE 好友' })) as HTMLButtonElement;
+    await waitFor(() => expect(send.disabled).toBe(false));
+    await act(async () => fireEvent.click(send));
+    expect(shareSent).toHaveBeenCalledTimes(times);
+    expect(!!screen.queryByText('已傳送圖卡和警語。')).toBe(kind === 'sent');
+    expect(!!screen.queryByText(/沒有傳送成功/)).toBe(kind === 'failed');
+  });
+
   it('asks to update LINE when shareTargetPicker is unavailable, and disables switches without data', async () => {
     const platform = { ...mockPlatform(), canShare: () => false };
     renderShare('/fund/DMA118/share', mockApi(), platform);

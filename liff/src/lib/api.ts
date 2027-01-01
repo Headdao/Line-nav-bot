@@ -13,6 +13,8 @@ export interface ApiClient {
   putSubs(subs: Subs): Promise<Me>;
   opened(): Promise<void>;
   pageView(page: LiffPage): Promise<void>;
+  /** 分享圖卡成功傳送後記一次（統計） */
+  shareSent(): Promise<void>;
   card(code: string, opts: CardOptions): Promise<CardResult>;
   /** 設定一檔的高於／低於門檻；null = 不提醒 */
   putAlert(code: string, setting: AlertSetting): Promise<{ alerts: AlertItem[] }>;
@@ -57,6 +59,7 @@ export function httpApi(getIdToken: () => string | null): ApiClient {
     putSubs: (subs) => call('PUT', '/api/me/subs', subs, true),
     opened: () => call('POST', '/api/me/opened', undefined, true),
     pageView: (page) => call('POST', '/api/me/page', { page }, true),
+    shareSent: () => call('POST', '/api/me/share-sent', undefined, true),
     putAlert: (code, setting) => call('PUT', `/api/me/alerts/${encodeURIComponent(code)}`, setting, true),
     clearHits: (ids) => call('POST', '/api/me/alert-hits/clear', { ids }, true),
     card: (code, o) => call('GET', `/api/me/cards/${encodeURIComponent(code)}?dist=${o.dist ? 1 : 0}&perf=${o.perf ? 1 : 0}&trend=${o.trend ? 1 : 0}`, undefined, true),
