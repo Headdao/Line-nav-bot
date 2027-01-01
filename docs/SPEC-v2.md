@@ -161,7 +161,7 @@ interface Alert {
 | `pushLog/{yyyy-mm}` | 當月實際送出的推播則數，`count` 以 `FieldValue.increment` 累加（v1 尚未實作，v2 補上） |
 | `pushDeliveries/{yyyy-mm-dd}` | 當日已成功推播的 userId 清單（付費推播的冪等紀錄） |
 | `payments/{autoId}` | 付費紀錄：userId、金額、方式、延長天數、新到期日、開通時間 |
-| `stats/{yyyy-mm-dd}` | 台北日期的使用統計，v1 已實作（§3.13）：`counts.{指令}` 各指令次數、`users.{userId}.{指令}` 每人各指令次數、`follows`／`unfollows`。當日活躍好友就是 `users` 的鍵，不另存 `activeUsers`。第一階段再加 `liffOpens`（次數）與 `users.{userId}.liff`、`otherTexts.{文字}`（匿名「其他」常見輸入彙總，不綁 userId）、`liffPages.{頁面}`（各 LIFF 頁面次數）與 `liffPageUsers.{userId}.{頁面}`（每人各 LIFF 頁面瀏覽次數，與 `users` 分開，不影響查詢排行） |
+| `stats/{yyyy-mm-dd}` | 台北日期的使用統計，v1 已實作（§3.13）：`counts.{指令}` 各指令次數、`users.{userId}.{指令}` 每人各指令次數、`follows`／`unfollows`。當日活躍好友就是 `users` 的鍵，不另存 `activeUsers`。第一階段再加 `liffOpens`（次數）與 `users.{userId}.liff`、`otherTexts.{文字}`（匿名「其他」常見輸入彙總，不綁 userId）、`liffPages.{頁面}`（各 LIFF 頁面次數）與 `liffPageUsers.{userId}.{頁面}`（每人各 LIFF 頁面瀏覽次數，與 `users` 分開，不影響查詢排行）、`shareSent` 與 `shareSentUsers.{userId}`（分享圖卡成功傳送次數） |
 | `labels/{account}`、`labelOverrides/{account}` | 類全委標示與比爾的覆寫（§3.11.4） |
 | `config/app`（擴充） | `perfPeriods`、`disclaimers`、`liffId`、`liffUrl`、`priceMonthly`、`priceYearly`、`paidPushEnabled` |
 
@@ -567,6 +567,7 @@ v1 已上線（PR 6），第一階段只需補 LIFF 開啟次數。
 **第一階段補充**
 - LIFF 每次開啟時，`POST /api/me/opened` 累加 `liffOpens` 與 `users.{userId}.liff`，「統計」多一行「LIFF 開啟：N 次／M 人」。
 - LIFF 切換頁面時，`POST /api/me/page` 依固定 6 類白名單（`mine`／`search`／`focus`／`fund`／`share`／`help`）累加 `liffPages.{頁面}` 與 `liffPageUsers.{userId}.{頁面}`（與 `users` 分開存放，不影響查詢排行與查詢人數）；同一檔單檔頁與子頁間切換不重複計數；「統計」於有資料時顯示「LIFF 頁面（次數／人數）」。
+- 分享圖卡按「傳給 LINE 好友」且 LINE 回報已送出時，`POST /api/me/share-sent` 累加 `shareSent` 與 `shareSentUsers.{userId}`；取消或失敗不計，一次傳給多人算 1 次，「儲存圖片」後自行轉傳不計，也不記錄傳給誰。「統計」於有資料時顯示「圖卡成功傳送：N 次／M 人」。
 - 無法辨識的文字輸入（`other`）另匿名彙總至 `otherTexts.{文字}`（不綁 `userId`，遮罩連續 4 位以上數字、全形與分隔符號號碼，截斷至 20 字，每日上限 200 個鍵，超過歸 `(其他)`）；「統計」於有資料時顯示「其他常見輸入（匿名）」Top 10。
 
 
@@ -624,7 +625,7 @@ v1 已上線（PR 6），第一階段只需補 LIFF 開啟次數。
 | 寫入時機 | `stats`、`lastActiveAt` 與 LINE reply 並行送出，並在回應 HTTP 200 之前 `await` 完成（Cloud Run 回應後會降 CPU，不能留背景寫入） |
 | 成本 | Google Cloud 每月預算告警 NT$100（不含 LINE 方案費） |
 | 推播額度 | 所有推播都經過同一個額度檢查函式（`pushLog` + quota API），沒有其他推播路徑 |
-| 個資 | 只存 LINE userId、LIFF 取得的顯示名稱、訂閱、提醒、付費紀錄、每人指令次數、每人各 LIFF 頁面瀏覽次數（`liffPageUsers`）與比爾的備註；付費紀錄不存卡號；`otherTexts` 僅匿名彙總、不綁 userId（且遮罩連續 4 位以上數字）。統計排行的顯示名稱查詢時才向 LINE 取得，不寫入資料庫，只回覆給管理者 |
+| 個資 | 只存 LINE userId、LIFF 取得的顯示名稱、訂閱、提醒、付費紀錄、每人指令次數、每人各 LIFF 頁面瀏覽次數（`liffPageUsers`）、每人圖卡成功傳送次數（`shareSentUsers`）與比爾的備註；付費紀錄不存卡號；`otherTexts` 僅匿名彙總、不綁 userId（且遮罩連續 4 位以上數字）。統計排行的顯示名稱查詢時才向 LINE 取得，不寫入資料庫，只回覆給管理者 |
 | 監控 | 績效全數失敗、額度達 80%：有速報時附在當日速報最後；當日未達更新門檻時，附在 13:30 的失敗通知中，失敗通知列出未更新的代號（最多 30 個）。排程中途出錯（job 丟出錯誤）：另外推一則「排程出錯」加錯誤訊息，同一天只推一次，手動 FORCE 不推（比爾 2026/12/17）。保單頁整頁讀不到標的時，先等 90 秒只重抓那幾張，仍然空白才算出錯，並把網頁摘要寫進 log（比爾 2026/12/24）。官網回「安全驗證」頁（要求證明不是機器人，2026/12/30 查明）時不自動答題、不重抓，這一輪停止打官網，通知寫明原因，等下一輪排程再試；平時所有官網頁面共用每次請求至少 300 毫秒的間隔 |
 | 測試 | 解析器以存檔的官網 HTML（Big5）做單元測試；每個 adapter 都要有 fixture；提醒的重新啟用、付費推播的冪等都要有單元測試 |
 

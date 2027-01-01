@@ -3,7 +3,7 @@
  * 這裡是純邏輯：輸入請求、回傳狀態碼與 JSON，Firestore 和 LINE 由 deps 提供，方便測試。
  *
  * 公開（不需登入，CDN 可快取 5 分鐘）：GET /api/config、GET /api/funds、GET /api/funds/:code、GET /api/focus
- * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened、
+ * 需要 ID token（Authorization: Bearer <LIFF ID token>，不快取）：GET /api/me、PUT /api/me/subs、POST /api/me/opened、POST /api/me/share-sent、
  *   GET /api/me/cards/:code、PUT /api/me/alerts/:code、POST /api/me/alert-hits/clear
  */
 import type { AppConfig } from '../core/app-config.js';
@@ -54,6 +54,8 @@ export interface ApiDeps {
   recordOpen(userId: string): Promise<void>;
   /** 記一次 LIFF 頁面瀏覽（統計） */
   recordPage?(userId: string, page: LiffPage): Promise<void>;
+  /** 記一次分享圖卡成功傳送（統計） */
+  recordShareSent?(userId: string): Promise<void>;
   /** 到價提醒（計畫 PR 13） */
   alerts: AlertStore;
   /** 分享圖卡（計畫 PR 9）：存放在公開讀取的 Cloud Storage；沒設定 bucket 時為 undefined */
@@ -395,6 +397,10 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
     }
     if (path === '/api/me/opened' && method === 'POST') {
       await deps.recordOpen(user.userId);
+      return { status: 204, headers: { 'Cache-Control': PRIVATE_CACHE }, body: '' };
+    }
+    if (path === '/api/me/share-sent' && method === 'POST') {
+      await deps.recordShareSent?.(user.userId);
       return { status: 204, headers: { 'Cache-Control': PRIVATE_CACHE }, body: '' };
     }
     if (path === '/api/me/page' && method === 'POST') {
