@@ -1,13 +1,13 @@
 import type { ApiClient } from './api';
 import { ApiError } from './api';
-import type { AlertHitView, AlertItem, AppConfig, FocusData, FundDetail, FundLabel, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
+import type { AlertHitView, AlertItem, AppConfig, CardOptions, FocusData, FundDetail, FundLabel, FundList, FundPerf, FundSummary, Me, MyGroup, Subs } from './types';
 
 /** 本機開發（VITE_MOCK=1）和測試用的假資料，不需要 LINE 登入。 */
 const DISCLAIMER =
   '資料來源：法巴人壽官網與帳戶月報，僅供參考。投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定。投資帳戶具有一定的投資風險，客戶應選擇符合其投資風險屬性之投資標的。發行或管理機構以往之投資績效不保證未來之投資收益。';
 
 export const MOCK_CONFIG: AppConfig = {
-  disclaimers: { report: DISCLAIMER, dist: '投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定。', page: DISCLAIMER, share: DISCLAIMER },
+  disclaimers: { report: DISCLAIMER, dist: '投資帳戶之資產撥回機制來源可能為本金且撥回率或撥回金額非固定。', page: DISCLAIMER, share: DISCLAIMER.replace('撥回金額非固定。', '撥回金額非固定。資產撥回比率並不代表報酬率。') },
   perfPeriods: ['一個月', '一年', '成立以來'],
   liffId: null,
 };
@@ -94,9 +94,9 @@ export function mockApi(
     },
     card: async (code, o) => ({
       url: mockCardUrl(code, o),
-      available: { dist: code.toUpperCase() === 'DMA112', perf: code.toUpperCase() === 'DMA112' },
+      available: { dist: code.toUpperCase() === 'DMA112', perf: code.toUpperCase() === 'DMA112', trend: code.toUpperCase() === 'DMA112' },
       width: 1080,
-      height: 1350,
+      height: o.trend ? 1620 : 1350,
     }),
   };
 }
@@ -270,10 +270,11 @@ export const MOCK_FUNDS: FundList = {
 };
 
 /** 假資料模式的圖卡預覽（實際圖卡由後端產生 1080×1350 PNG） */
-function mockCardUrl(code: string, o: { dist: boolean; perf: boolean }) {
-  const lines = [code.toUpperCase(), '10.12', o.dist ? '當次撥回率 0.415%' : '', o.perf ? '一年 +4.61%／-1.35%' : ''].filter(Boolean);
+function mockCardUrl(code: string, o: CardOptions) {
+  const lines = [code.toUpperCase(), '10.12', o.dist ? '當次撥回率 0.415%' : '', o.perf ? '一年 +4.61%／-1.35%' : '', o.trend ? '一年績效圖' : ''].filter(Boolean);
+  const H = o.trend ? 1620 : 1350;
   const text = lines.map((t, i) => `<text x="72" y="${200 + i * 160}" font-size="${i === 1 ? 160 : 56}" fill="#F5F5F7">${t}</text>`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="#000"/>${text}<text x="72" y="1290" font-size="33" fill="#A1A1A6">資料來源：法巴人壽官網・僅供參考</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="${H}"><rect width="1080" height="${H}" fill="#000"/>${text}<text x="72" y="${H - 60}" font-size="33" fill="#A1A1A6">資料來源：法巴人壽官網・僅供參考</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 

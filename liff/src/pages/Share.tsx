@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { SubHead } from '../components/SubHead';
 import { useApp } from '../lib/context';
-import type { CardResult, FundDetail } from '../lib/types';
+import type { CardOptions, CardResult, FundDetail } from '../lib/types';
 
 /**
  * 分享圖卡（計畫 PR 9、LIFF-DESIGN §5.14）。
- * 圖卡由後端產生 1080×1350 PNG；預覽就是要傳出去的那張圖。
+ * 圖卡由後端產生 1080×1350 PNG（加一年績效圖時加長到 1080×1620）；預覽就是要傳出去的那張圖。
  * 「傳給 LINE 好友」一次送兩則：圖卡、公版警語（不能關閉）。儲存圖片時沒有警語，所以旁邊放「複製警語」。
  */
 export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
   const { api, config, platform } = useApp();
-  const [opts, setOpts] = useState({ dist: true, perf: true });
+  const [opts, setOpts] = useState<CardOptions>({ dist: true, perf: true, trend: false });
   const [card, setCard] = useState<CardResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,11 +72,15 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
     }
   }
 
-  const toggle = (k: 'dist' | 'perf', label: string, available: boolean | undefined) => (
+  // 績效圖上的數字就是一年報酬：打開圖會一起打開一年報酬，關掉一年報酬也會關掉圖
+  const change = (k: keyof CardOptions, on: boolean) =>
+    setOpts({ ...opts, [k]: on, ...(k === 'trend' && on ? { perf: true } : {}), ...(k === 'perf' && !on ? { trend: false } : {}) });
+
+  const toggle = (k: keyof CardOptions, label: string, available: boolean | undefined, none = '還沒有資料') => (
     <label className={`switch-row${available === false ? ' off' : ''}`}>
       <span>
         {label}
-        {available === false && <small>還沒有資料</small>}
+        {available === false && <small>{none}</small>}
       </span>
       <input
         type="checkbox"
@@ -84,7 +88,7 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
         className="switch"
         checked={opts[k] && available !== false}
         disabled={available === false}
-        onChange={(e) => setOpts({ ...opts, [k]: e.target.checked })}
+        onChange={(e) => change(k, e.target.checked)}
       />
     </label>
   );
@@ -93,9 +97,14 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
     <div className="page">
       <SubHead title="分享圖卡" back={`/fund/${fund.code}`} backLabel={fund.name} state={back} />
 
-      <figure className="card-preview" aria-label="分享圖卡預覽（實際輸出 1080×1350）" aria-busy={loading}>
+      <figure
+        className="card-preview"
+        style={card ? { aspectRatio: `${card.width} / ${card.height}` } : undefined}
+        aria-label={`分享圖卡預覽（實際輸出 ${card?.width ?? 1080}×${card?.height ?? 1350}）`}
+        aria-busy={loading}
+      >
         {card && !error && (
-          <img className={loading ? 'stale' : undefined} src={card.url} alt={`${fund.name} 分享圖卡`} width={1080} height={1350} />
+          <img className={loading ? 'stale' : undefined} src={card.url} alt={`${fund.name} 分享圖卡`} width={card.width} height={card.height} />
         )}
         {!card && loading && <span className="card-preview-msg">產生圖卡中…</span>}
         {error && (
@@ -108,6 +117,7 @@ export function SharePage({ fund, back }: { fund: FundDetail; back: unknown }) {
       <section className="card switches" aria-label="圖卡內容">
         {toggle('dist', '顯示當次撥回', card?.available.dist)}
         {toggle('perf', '顯示一年報酬', card?.available.perf)}
+        {toggle('trend', '加上一年績效圖', card ? !!card.available.trend : undefined, '未滿一年或資料不足')}
       </section>
 
       <section className="share-note">

@@ -1,4 +1,4 @@
-import type { AlertItem, AlertSetting, AppConfig, CardResult, FocusData, FundDetail, FundList, Me, Subs } from './types';
+import type { AlertItem, AlertSetting, AppConfig, CardOptions, CardResult, FocusData, FundDetail, FundList, Me, Subs } from './types';
 
 export type LiffPage = 'mine' | 'search' | 'focus' | 'fund' | 'share' | 'help';
 
@@ -15,7 +15,7 @@ export interface ApiClient {
   pageView(page: LiffPage): Promise<void>;
   /** 分享圖卡成功傳送後記一次（統計） */
   shareSent(): Promise<void>;
-  card(code: string, opts: { dist: boolean; perf: boolean }): Promise<CardResult>;
+  card(code: string, opts: CardOptions): Promise<CardResult>;
   /** 設定一檔的高於／低於門檻；null = 不提醒 */
   putAlert(code: string, setting: AlertSetting): Promise<{ alerts: AlertItem[] }>;
   /** 按「知道了」後清除已顯示的提醒 */
@@ -62,6 +62,6 @@ export function httpApi(getIdToken: () => string | null): ApiClient {
     shareSent: () => call('POST', '/api/me/share-sent', undefined, true),
     putAlert: (code, setting) => call('PUT', `/api/me/alerts/${encodeURIComponent(code)}`, setting, true),
     clearHits: (ids) => call('POST', '/api/me/alert-hits/clear', { ids }, true),
-    card: (code, o) => call('GET', `/api/me/cards/${encodeURIComponent(code)}?dist=${o.dist ? 1 : 0}&perf=${o.perf ? 1 : 0}`, undefined, true),
+    card: (code, o) => call('GET', `/api/me/cards/${encodeURIComponent(code)}?dist=${o.dist ? 1 : 0}&perf=${o.perf ? 1 : 0}&trend=${o.trend ? 1 : 0}`, undefined, true),
   };
 }

@@ -679,12 +679,12 @@ describe('分享圖卡', () => {
     const platform = mockPlatform();
     renderShare('/fund/DMA112/share', api, platform);
     expect(await screen.findByRole('img', { name: '貝萊德-趨勢得利 分享圖卡' })).toBeTruthy();
-    expect(card).toHaveBeenLastCalledWith('DMA112', { dist: true, perf: true });
+    expect(card).toHaveBeenLastCalledWith('DMA112', { dist: true, perf: true, trend: false });
     expect(await screen.findByText(/傳送時會一起送出這則警語訊息/)).toBeTruthy();
     const dist = screen.getByRole('switch', { name: /顯示當次撥回/ }) as HTMLInputElement;
     expect(dist.checked).toBe(true);
     fireEvent.click(dist);
-    await waitFor(() => expect(card).toHaveBeenLastCalledWith('DMA112', { dist: false, perf: true }));
+    await waitFor(() => expect(card).toHaveBeenLastCalledWith('DMA112', { dist: false, perf: true, trend: false }));
     const send = await screen.findByRole('button', { name: '傳給 LINE 好友' });
     await waitFor(() => expect((send as HTMLButtonElement).disabled).toBe(false));
     await act(async () => fireEvent.click(send));
@@ -719,6 +719,23 @@ describe('分享圖卡', () => {
     expect(await screen.findByRole('button', { name: '請更新 LINE 後再分享' })).toBeTruthy();
     await waitFor(() => expect((screen.getByRole('switch', { name: /顯示當次撥回/ }) as HTMLInputElement).disabled).toBe(true));
     expect(screen.getAllByText('還沒有資料')).toHaveLength(2);
+    expect((screen.getByRole('switch', { name: /加上一年績效圖/ }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText('未滿一年或資料不足')).toBeTruthy();
+  });
+
+  it('chart switch is off by default, turns on one-year returns with it, and goes off with them', async () => {
+    const api = mockApi();
+    const card = vi.spyOn(api, 'card');
+    renderShare('/fund/DMA112/share', api);
+    const sw = (name: RegExp) => screen.getByRole('switch', { name }) as HTMLInputElement;
+    await screen.findByRole('img', { name: /分享圖卡/ });
+    expect(sw(/加上一年績效圖/).checked).toBe(false);
+    fireEvent.click(sw(/顯示一年報酬/));
+    fireEvent.click(sw(/加上一年績效圖/));
+    await waitFor(() => expect(card).toHaveBeenLastCalledWith('DMA112', { dist: true, perf: true, trend: true }));
+    await waitFor(() => expect(screen.getByRole('img', { name: /分享圖卡/ }).getAttribute('height')).toBe('1620'));
+    fireEvent.click(sw(/顯示一年報酬/));
+    await waitFor(() => expect(card).toHaveBeenLastCalledWith('DMA112', { dist: true, perf: false, trend: false }));
   });
 
   it('locks send/save while a toggled card is rendering, and hides the old image when it fails', async () => {

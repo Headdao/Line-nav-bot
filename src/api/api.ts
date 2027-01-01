@@ -14,7 +14,7 @@ import { NAME_OVERRIDES } from '../config.js';
 import { buildSubscriptionLines, siblings, type Subscription } from '../core/report.js';
 import { displayName, navLink, normalizeSubs, productNames, type BotData, type UserStore } from '../webhook/commands.js';
 import type { VerifiedUser } from './auth.js';
-import { cardAvailability, cardKey, cardView, type CardView } from '../cardgen/view.js';
+import { cardAvailability, cardHeight, cardKey, cardTrend, cardTrendCode, cardView, CARD_WIDTH, type CardTrend, type CardView, type PerfLike } from '../cardgen/view.js';
 import { hitSentence, MAX_ALERTS, parseThreshold, setAlerts, type Alert, type AlertHit } from '../core/alerts.js';
 import { baseDateOf, nameWithCodes } from '../webhook/commands.js';
 import type { FundProfile } from '../core/profile.js';
@@ -92,6 +92,14 @@ async function trendDists(deps: ApiDeps, data: ApiData, code: string, group: str
   const same = group.filter((c) => c !== code && nav && data.navs[c]?.date === nav.date && data.navs[c]?.nav === nav.nav);
   const loaded = await Promise.all(same.map(async (c) => [c, await deps.getDists!(c)] as const));
   return pickDists(code, group, data.navs, { [code]: own, ...Object.fromEntries(loaded) });
+}
+
+/** 分享圖卡的一年績效圖；未滿一年、淨值還沒回補、讀取失敗或跟官網對不上時 undefined（開關不能開，圖卡照常產生） */
+async function loadCardTrend(deps: ApiDeps, data: ApiData, code: string): Promise<CardTrend | undefined> {
+  const c = cardTrendCode(data, code);
+  if (!c) return undefined;
+  const [h, d] = await Promise.all([deps.getHistory(c), trendDists(deps, data, c, siblings(data.catalog, c))]);
+  return cardTrend(data.perf?.[c] as PerfLike | undefined, h, d);
 }
 
 export interface CardStore {
@@ -386,14 +394,15 @@ export async function handleApi(req: ApiRequest, deps: ApiDeps): Promise<ApiResp
       const code = card[1].toUpperCase();
       const data = await deps.loadData();
       if (!data.catalog.funds.has(code)) return error(404, '找不到這檔標的');
-      const available = cardAvailability(data, code);
-      // 開關預設打開；沒資料的部分不印
+      const trend = await loadCardTrend(deps, data, code).catch(() => undefined);
+      const available = cardAvailability(data, code, trend);
+      // 撥回、一年報酬預設打開，績效圖預設關閉（要明確帶 trend=1）；沒資料的部分不印
       const on = (k: string) => req.query?.get(k) !== '0';
-      const view = cardView(data, code, { dist: on('dist') && available.dist, perf: on('perf') && available.perf });
+      const view = cardView(data, code, { dist: on('dist') && available.dist, perf: on('perf') && available.perf, trend: req.query?.get('trend') === '1' }, trend);
       if (!view) return error(404, '這檔今天沒有淨值，暫時不能產生圖卡');
       const key = cardKey(view);
       if (!(await deps.cards.exists(key))) await deps.cards.save(key, await deps.cards.render(view));
-      return json(200, { url: deps.cards.url(key), available, width: 1080, height: 1350 }, PRIVATE_CACHE);
+      return json(200, { url: deps.cards.url(key), available, width: CARD_WIDTH, height: cardHeight(view) }, PRIVATE_CACHE);
     }
     if (path === '/api/me/opened' && method === 'POST') {
       await deps.recordOpen(user.userId);

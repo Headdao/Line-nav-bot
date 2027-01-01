@@ -50,6 +50,8 @@ describe('app config', () => {
     const c = resolveAppConfig({ disclaimers: { report: '  自訂頁尾 ', page: '' }, perfPeriods: ['一年', 3] });
     expect(c.disclaimers.report).toBe('自訂頁尾');
     expect(c.disclaimers.page).toBe(DEFAULT_APP_CONFIG.disclaimers.page);
+    expect(c.disclaimers.share).toContain('撥回金額非固定。資產撥回比率並不代表報酬率。投資帳戶具有');
+    expect(c.disclaimers.page).not.toContain('並不代表報酬率');
     expect(c.perfPeriods).toEqual(['一年']);
     expect(resolveAppConfig(undefined)).toEqual(DEFAULT_APP_CONFIG);
     expect(JSON.stringify(DEFAULT_APP_CONFIG)).not.toMatch(/個人整理|非官方/);
